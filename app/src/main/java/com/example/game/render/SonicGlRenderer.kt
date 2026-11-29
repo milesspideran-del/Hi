@@ -39,6 +39,8 @@ class SonicGlRenderer(
     private var uColorLoc = 0
     private var uLightDirLoc = 0
     private var uUseLightingLoc = 0
+    private var uFogColorLoc = 0
+    private var uFogRangeLoc = 0
     private var aPosLoc = 0
     private var aNormLoc = 0
     private var aColorLoc = 0
@@ -94,6 +96,8 @@ class SonicGlRenderer(
         uColorLoc = GLES20.glGetUniformLocation(program3D, "uTintColor")
         uLightDirLoc = GLES20.glGetUniformLocation(program3D, "uLightDir")
         uUseLightingLoc = GLES20.glGetUniformLocation(program3D, "uUseLighting")
+        uFogColorLoc = GLES20.glGetUniformLocation(program3D, "uFogColor")
+        uFogRangeLoc = GLES20.glGetUniformLocation(program3D, "uFogRange")
         aPosLoc = GLES20.glGetAttribLocation(program3D, "aPos")
         aNormLoc = GLES20.glGetAttribLocation(program3D, "aNormal")
         aColorLoc = GLES20.glGetAttribLocation(program3D, "aColor")
@@ -146,12 +150,14 @@ class SonicGlRenderer(
         GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
         GLES20.glScissor(vx, vy, vw, vh)
 
-        // Bright Green Hill sunny tropical sky
-        when (snap.zone.info.id) {
-            "mach_hypertunnel" -> GLES20.glClearColor(0.95f, 0.48f, 0.25f, 1f)
-            "sky_citadel" -> GLES20.glClearColor(0.15f, 0.56f, 0.98f, 1f)
-            else -> GLES20.glClearColor(0.24f, 0.72f, 1.0f, 1f)
+        // Smooth zone-matched sky & distance fog color
+        val (skyR, skyG, skyB) = when (snap.zone.info.id) {
+            "mach_hypertunnel" -> Triple(0.95f, 0.48f, 0.25f)
+            "sakura_forest" -> Triple(0.42f, 0.80f, 0.72f)
+            "sky_citadel" -> Triple(0.15f, 0.56f, 0.98f)
+            else -> Triple(0.24f, 0.72f, 1.0f)
         }
+        GLES20.glClearColor(skyR, skyG, skyB, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
         val aspect = vw.toFloat() / vh.coerceAtLeast(1).toFloat()
@@ -169,6 +175,8 @@ class SonicGlRenderer(
 
         GLES20.glUseProgram(program3D)
         GLES20.glUniform3f(uLightDirLoc, 0.45f, 0.88f, 0.32f)
+        GLES20.glUniform3f(uFogColorLoc, skyR, skyG, skyB)
+        GLES20.glUniform2f(uFogRangeLoc, 130f, 390f)
 
         // Tropical ocean water plane + comfort grid
         val gx = ((snap.playerPos.x / 12f).toInt()) * 12f
@@ -275,7 +283,7 @@ class SonicGlRenderer(
                     boxBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y, entity.pos.z)
-                        Matrix.scaleM(modelMatrix, 0, 1.5f, 0.45f, 1.5f)
+                        Matrix.scaleM(modelMatrix, 0, 1.05f, 0.45f, 1.05f)
                         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                         GLES20.glUniform4f(uColorLoc, 1.0f, 0.2f, 0.18f, 1f)
@@ -288,11 +296,11 @@ class SonicGlRenderer(
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y, entity.pos.z)
                         Matrix.rotateM(modelMatrix, 0, snap.timeSec * 90f, 0f, 1f, 0f)
-                        Matrix.scaleM(modelMatrix, 0, 1.8f, 0.25f, 1.8f)
+                        Matrix.scaleM(modelMatrix, 0, 1.25f, 0.28f, 1.25f)
                         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                         GLES20.glUniform4f(uColorLoc, 1.0f, 0.86f, 0.1f, 1f)
-                        GLES20.glUniform1f(uUseLightingLoc, 0f)
+                        GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, boxVertexCount)
                     }
                 }
@@ -377,27 +385,29 @@ class SonicGlRenderer(
         renderHand(snap.leftHand.x, snap.leftHand.y, snap.leftHand.z)
         renderHand(snap.rightHand.x, snap.rightHand.y, snap.rightHand.z)
 
-        // Red-and-White Sneakers visible when looking down!
+        // Smooth Rounded Red-and-White Sneakers visible when looking down!
         val stride = sin(snap.timeSec * (4f + snap.speedMps * 0.5f)) * (if (snap.speedMps > 2f) 0.14f else 0f)
         fun renderShoe(xPos: Float, zStep: Float) {
-            boxBuffer?.let { buf ->
+            sphereBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, xPos, -1.25f, -0.35f + zStep)
-                Matrix.scaleM(modelMatrix, 0, 0.13f, 0.09f, 0.28f)
+                Matrix.scaleM(modelMatrix, 0, 0.085f, 0.058f, 0.165f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 0.92f, 0.12f, 0.16f, 1f)
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
-                drawTrianglesBuffer(buf, boxVertexCount)
-
-                // White shoe strap
+                drawTrianglesBuffer(buf, sphereVertexCount)
+            }
+            ringBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, xPos, -1.24f, -0.35f + zStep)
-                Matrix.scaleM(modelMatrix, 0, 0.138f, 0.045f, 0.07f)
+                Matrix.rotateM(modelMatrix, 0, 90f, 0f, 1f, 0f)
+                Matrix.scaleM(modelMatrix, 0, 0.082f, 0.068f, 0.095f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
-                drawTrianglesBuffer(buf, boxVertexCount)
+                GLES20.glUniform1f(uUseLightingLoc, 1f)
+                drawTrianglesBuffer(buf, ringVertexCount)
             }
         }
         renderShoe(-0.14f, stride)
@@ -468,6 +478,7 @@ class SonicGlRenderer(
         val wallFloats = ArrayList<Float>()
         val sceneryFloats = ArrayList<Float>()
 
+        val isForest = zone.info.id == "sakura_forest"
         val samples = zone.samples
 
         for (i in 0 until samples.lastIndex) {
@@ -483,116 +494,194 @@ class SonicGlRenderer(
             val ma = (la + ra) * 0.5f
             val mb = (lb + rb) * 0.5f
 
-            val checker = (i / 2) % 2 == 0
             val s = a.s
-            val isBridge = !a.isLoop && ((s in 100f..136f) || (s in 596f..628f))
-            val isTunnel = !a.isLoop && ((s in 186f..220f) || (s in 410f..442f))
+            val isBridge = !a.isLoop && (
+                (isForest && ((s in 120f..164f) || (s in 630f..676f))) ||
+                (!isForest && ((s in 100f..136f) || (s in 596f..628f)))
+            )
+            val isTunnel = !a.isLoop && (
+                (isForest && ((s in 224f..262f) || (s in 818f..854f))) ||
+                (!isForest && ((s in 186f..220f) || (s in 410f..442f)))
+            )
 
+            // Smooth curved cross-section grass / wood track with beveled rounded edges
+            val wave = sin(i * 0.35f) * 0.035f
             val (c1r, c1g, c1b) = when {
                 a.isBoostPad -> Triple(1.0f, 0.86f, 0.08f)
-                isBridge && checker -> Triple(0.66f, 0.38f, 0.15f)
-                isBridge -> Triple(0.48f, 0.26f, 0.09f)
-                checker -> Triple(0.16f, 0.92f, 0.38f)
-                else -> Triple(0.08f, 0.72f, 0.27f)
+                isBridge -> Triple(0.58f + wave, 0.34f, 0.13f)
+                isForest -> Triple(0.14f, 0.74f + wave, 0.32f)
+                else -> Triple(0.14f, 0.84f + wave, 0.36f)
             }
             val (c2r, c2g, c2b) = when {
                 a.isBoostPad -> Triple(0.0f, 0.92f, 1.0f)
-                isBridge && !checker -> Triple(0.66f, 0.38f, 0.15f)
-                isBridge -> Triple(0.48f, 0.26f, 0.09f)
-                !checker -> Triple(0.16f, 0.92f, 0.38f)
-                else -> Triple(0.08f, 0.72f, 0.27f)
+                isBridge -> Triple(0.54f - wave, 0.31f, 0.11f)
+                isForest -> Triple(0.12f, 0.70f - wave, 0.29f)
+                else -> Triple(0.12f, 0.80f - wave, 0.34f)
             }
+            val edgeR = if (isBridge) 0.44f else if (isForest) 0.16f else 0.16f
+            val edgeG = if (isBridge) 0.25f else if (isForest) 0.62f else 0.72f
+            val edgeB = if (isBridge) 0.09f else if (isForest) 0.24f else 0.28f
 
-            pushTri(trackFloats, la, mb, ma, a.up, c1r, c1g, c1b)
-            pushTri(trackFloats, la, lb, mb, a.up, c1r, c1g, c1b)
-            pushTri(trackFloats, ma, rb, ra, a.up, c2r, c2g, c2b)
-            pushTri(trackFloats, ma, mb, rb, a.up, c2r, c2g, c2b)
+            val laOuter = a.pos - a.right * (a.halfWidth * 1.08f) - a.up * 0.24f
+            val lbOuter = b.pos - b.right * (b.halfWidth * 1.08f) - b.up * 0.24f
+            val raOuter = a.pos + a.right * (a.halfWidth * 1.08f) - a.up * 0.24f
+            val rbOuter = b.pos + b.right * (b.halfWidth * 1.08f) - b.up * 0.24f
+
+            val nLaOuter = (a.up * 0.65f - a.right * 0.76f).normalized()
+            val nLbOuter = (b.up * 0.65f - b.right * 0.76f).normalized()
+            val nRaOuter = (a.up * 0.65f + a.right * 0.76f).normalized()
+            val nRbOuter = (b.up * 0.65f + b.right * 0.76f).normalized()
+            val nLa = (a.up * 0.96f - a.right * 0.22f).normalized()
+            val nLb = (b.up * 0.96f - b.right * 0.22f).normalized()
+            val nRa = (a.up * 0.96f + a.right * 0.22f).normalized()
+            val nRb = (b.up * 0.96f + b.right * 0.22f).normalized()
+
+            // Outer left rounded lip
+            pushTriColorSmooth(trackFloats, laOuter, nLaOuter, edgeR, edgeG, edgeB, lb, nLb, c1r, c1g, c1b, la, nLa, c1r, c1g, c1b)
+            pushTriColorSmooth(trackFloats, laOuter, nLaOuter, edgeR, edgeG, edgeB, lbOuter, nLbOuter, edgeR, edgeG, edgeB, lb, nLb, c1r, c1g, c1b)
+            // Center-left smooth surface
+            pushTriColorSmooth(trackFloats, la, nLa, c1r, c1g, c1b, mb, b.up, c1r, c1g, c1b, ma, a.up, c1r, c1g, c1b)
+            pushTriColorSmooth(trackFloats, la, nLa, c1r, c1g, c1b, lb, nLb, c1r, c1g, c1b, mb, b.up, c1r, c1g, c1b)
+            // Center-right smooth surface
+            pushTriColorSmooth(trackFloats, ma, a.up, c2r, c2g, c2b, rb, nRb, c2r, c2g, c2b, ra, nRa, c2r, c2g, c2b)
+            pushTriColorSmooth(trackFloats, ma, a.up, c2r, c2g, c2b, mb, b.up, c2r, c2g, c2b, rb, nRb, c2r, c2g, c2b)
+            // Outer right rounded lip
+            pushTriColorSmooth(trackFloats, ra, nRa, c2r, c2g, c2b, rbOuter, nRbOuter, edgeR, edgeG, edgeB, raOuter, nRaOuter, edgeR, edgeG, edgeB)
+            pushTriColorSmooth(trackFloats, ra, nRa, c2r, c2g, c2b, rb, nRb, c2r, c2g, c2b, rbOuter, nRbOuter, edgeR, edgeG, edgeB)
 
             if (isBridge && i % 3 == 0) {
-                addColoredBox(sceneryFloats, la + a.up * 0.65f, 0.35f, 1.3f, 0.35f, 0.50f, 0.28f, 0.10f, 0.38f, 0.20f, 0.06f)
-                addColoredBox(sceneryFloats, ra + a.up * 0.65f, 0.35f, 1.3f, 0.35f, 0.50f, 0.28f, 0.10f, 0.38f, 0.20f, 0.06f)
+                addCylinder(sceneryFloats, la + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, 0.48f, 0.27f, 0.10f)
+                addCylinder(sceneryFloats, ra + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, 0.48f, 0.27f, 0.10f)
             }
 
             if (isTunnel && i % 2 == 0) {
                 val archH = 4.6f
-                addColoredBox(sceneryFloats, la + a.up * (archH * 0.5f), 0.9f, archH, 1.6f, 0.79f, 0.45f, 0.16f, 0.48f, 0.23f, 0.07f)
-                addColoredBox(sceneryFloats, ra + a.up * (archH * 0.5f), 0.9f, archH, 1.6f, 0.79f, 0.45f, 0.16f, 0.48f, 0.23f, 0.07f)
-                addColoredBox(sceneryFloats, a.pos + a.up * archH, a.halfWidth * 2.2f, 0.9f, 1.6f, 0.14f, 0.89f, 0.36f, 0.79f, 0.45f, 0.16f)
+                val rStone = if (isForest) 0.40f else 0.72f
+                val gStone = if (isForest) 0.46f else 0.44f
+                val bStone = if (isForest) 0.38f else 0.20f
+                addCylinder(sceneryFloats, la + a.up * (archH * 0.5f), 0.55f, 0.65f, archH, 14, rStone, gStone, bStone)
+                addCylinder(sceneryFloats, ra + a.up * (archH * 0.5f), 0.55f, 0.65f, archH, 14, rStone, gStone, bStone)
+                addSmoothSphere(sceneryFloats, a.pos + a.up * archH, a.halfWidth + 0.6f, 1.0f, 1.2f, 0.16f, 0.76f, 0.34f)
             }
 
-            // Extruded Brown & Tan Checkerboard Green Hill Cliffs under non-loop non-bridge track!
+            // Smooth Curved S-Profile Hillside Slopes beneath solid track (no sheer seams!)
             if (!a.isLoop && !b.isLoop && !isBridge) {
-                val drop = 9.0f
-                val midDrop = 4.5f
-                val laM = la - Vec3(0f, midDrop, 0f)
-                val lbM = lb - Vec3(0f, midDrop, 0f)
-                val raM = ra - Vec3(0f, midDrop, 0f)
-                val rbM = rb - Vec3(0f, midDrop, 0f)
+                val dropMid = 4.2f
+                val flareMid = 2.6f
+                val dropBot = 11.5f
+                val flareBot = 6.2f
 
-                val laB = la - Vec3(0f, drop, 0f)
-                val lbB = lb - Vec3(0f, drop, 0f)
-                val raB = ra - Vec3(0f, drop, 0f)
-                val rbB = rb - Vec3(0f, drop, 0f)
+                val laM = laOuter - Vec3(0f, dropMid, 0f) - a.right * flareMid
+                val lbM = lbOuter - Vec3(0f, dropMid, 0f) - b.right * flareMid
+                val raM = raOuter - Vec3(0f, dropMid, 0f) + a.right * flareMid
+                val rbM = rbOuter - Vec3(0f, dropMid, 0f) + b.right * flareMid
 
-                val lightSoil = Triple(0.83f, 0.48f, 0.17f)
-                val darkSoil = Triple(0.48f, 0.22f, 0.06f)
-                val topCol = if (checker) lightSoil else darkSoil
-                val botCol = if (!checker) lightSoil else darkSoil
+                val laB = laOuter - Vec3(0f, dropBot, 0f) - a.right * flareBot
+                val lbB = lbOuter - Vec3(0f, dropBot, 0f) - b.right * flareBot
+                val raB = raOuter - Vec3(0f, dropBot, 0f) + a.right * flareBot
+                val rbB = rbOuter - Vec3(0f, dropBot, 0f) + b.right * flareBot
 
-                pushTri(wallFloats, la, lb, lbM, a.right * -1f, topCol.first, topCol.second, topCol.third)
-                pushTri(wallFloats, la, lbM, laM, a.right * -1f, topCol.first, topCol.second, topCol.third)
-                pushTri(wallFloats, laM, lbM, lbB, a.right * -1f, botCol.first, botCol.second, botCol.third)
-                pushTri(wallFloats, laM, lbB, laB, a.right * -1f, botCol.first, botCol.second, botCol.third)
+                val midR = if (isForest) 0.20f else 0.58f
+                val midG = if (isForest) 0.56f else 0.38f
+                val midB = if (isForest) 0.26f else 0.17f
+                val botR = if (isForest) 0.24f else 0.48f
+                val botG = if (isForest) 0.36f else 0.28f
+                val botB = if (isForest) 0.20f else 0.12f
 
-                pushTri(wallFloats, ra, rbM, rb, a.right, topCol.first, topCol.second, topCol.third)
-                pushTri(wallFloats, ra, raM, rbM, a.right, topCol.first, topCol.second, topCol.third)
-                pushTri(wallFloats, raM, rbB, rbM, a.right, botCol.first, botCol.second, botCol.third)
-                pushTri(wallFloats, raM, raB, rbB, a.right, botCol.first, botCol.second, botCol.third)
+                val leftMidN = (a.right * -0.78f + Vec3(0f, 0.62f, 0f)).normalized()
+                val leftMidNB = (b.right * -0.78f + Vec3(0f, 0.62f, 0f)).normalized()
+                val leftBotN = (a.right * -0.88f + Vec3(0f, 0.47f, 0f)).normalized()
+                val leftBotNB = (b.right * -0.88f + Vec3(0f, 0.47f, 0f)).normalized()
+
+                val rightMidN = (a.right * 0.78f + Vec3(0f, 0.62f, 0f)).normalized()
+                val rightMidNB = (b.right * 0.78f + Vec3(0f, 0.62f, 0f)).normalized()
+                val rightBotN = (a.right * 0.88f + Vec3(0f, 0.47f, 0f)).normalized()
+                val rightBotNB = (b.right * 0.88f + Vec3(0f, 0.47f, 0f)).normalized()
+
+                // Upper left slope
+                pushTriColorSmooth(wallFloats, laOuter, nLaOuter, edgeR, edgeG, edgeB, lbM, leftMidNB, midR, midG, midB, laM, leftMidN, midR, midG, midB)
+                pushTriColorSmooth(wallFloats, laOuter, nLaOuter, edgeR, edgeG, edgeB, lbOuter, nLbOuter, edgeR, edgeG, edgeB, lbM, leftMidNB, midR, midG, midB)
+                // Lower left slope
+                pushTriColorSmooth(wallFloats, laM, leftMidN, midR, midG, midB, lbB, leftBotNB, botR, botG, botB, laB, leftBotN, botR, botG, botB)
+                pushTriColorSmooth(wallFloats, laM, leftMidN, midR, midG, midB, lbM, leftMidNB, midR, midG, midB, lbB, leftBotNB, botR, botG, botB)
+
+                // Upper right slope
+                pushTriColorSmooth(wallFloats, raOuter, nRaOuter, edgeR, edgeG, edgeB, raM, rightMidN, midR, midG, midB, rbM, rightMidNB, midR, midG, midB)
+                pushTriColorSmooth(wallFloats, raOuter, nRaOuter, edgeR, edgeG, edgeB, rbM, rightMidNB, midR, midG, midB, rbOuter, nRbOuter, edgeR, edgeG, edgeB)
+                // Lower right slope
+                pushTriColorSmooth(wallFloats, raM, rightMidN, midR, midG, midB, raB, rightBotN, botR, botG, botB, rbB, rightBotNB, botR, botG, botB)
+                pushTriColorSmooth(wallFloats, raM, rightMidN, midR, midG, midB, rbB, rightBotNB, botR, botG, botB, rbM, rightMidNB, midR, midG, midB)
             }
 
-            // Palm Trees & Sunflowers along Green Hill edges!
-            if (i % 14 == 5 && !a.isLoop && !isBridge && !isTunnel) {
-                val sideSign = if ((i / 14) % 2 == 0) 1f else -1f
-                val base = a.pos + a.right * (sideSign * (a.halfWidth + 1.4f))
-                addColoredBox(sceneryFloats, base + Vec3(0f, 3.2f, 0f), 0.7f, 6.4f, 0.7f, 0.61f, 0.34f, 0.13f, 0.50f, 0.27f, 0.10f)
-                addColoredBox(sceneryFloats, base + Vec3(0f, 6.7f, 0f), 4.4f, 0.7f, 1.4f, 0.12f, 0.84f, 0.32f, 0.08f, 0.64f, 0.22f)
-                addColoredBox(sceneryFloats, base + Vec3(0f, 6.7f, 0f), 1.4f, 0.7f, 4.4f, 0.12f, 0.84f, 0.32f, 0.08f, 0.64f, 0.22f)
-            }
-            if (i % 11 == 2 && !a.isLoop && !isBridge && !isTunnel) {
-                val sideSign = if ((i / 11) % 2 == 0) -1f else 1f
-                val fBase = a.pos + a.right * (sideSign * (a.halfWidth + 0.9f))
-                addColoredBox(sceneryFloats, fBase + Vec3(0f, 1.6f, 0f), 0.25f, 3.2f, 0.25f, 0.08f, 0.72f, 0.25f, 0.07f, 0.60f, 0.20f)
-                addColoredBox(sceneryFloats, fBase + Vec3(0f, 3.35f, 0f), 1.5f, 1.5f, 0.35f, 1.0f, 0.86f, 0.06f, 0.95f, 0.72f, 0.04f)
-                addColoredBox(sceneryFloats, fBase + Vec3(0f, 3.35f, 0f), 0.65f, 0.65f, 0.45f, 0.48f, 0.20f, 0.05f, 0.48f, 0.20f, 0.05f)
+            // Smooth Trees & Foliage
+            if (!a.isLoop && !isBridge && !isTunnel) {
+                if (isForest && i % 7 == 1) {
+                    val sideSign = if ((i / 7) % 2 == 0) 1f else -1f
+                    val base = a.pos + a.right * (sideSign * (a.halfWidth + 2.4f))
+                    val sakura = (i % 14 == 1)
+                    addCylinder(sceneryFloats, base + Vec3(0f, 3.6f, 0f), 0.45f, 0.85f, 7.2f, 14, 0.38f, 0.22f, 0.11f)
+                    val cr = if (sakura) 1.0f else 0.13f
+                    val cg = if (sakura) 0.58f else 0.68f
+                    val cb = if (sakura) 0.84f else 0.28f
+                    addSmoothSphere(sceneryFloats, base + Vec3(0f, 8.2f, 0f), 3.4f, 2.5f, 3.4f, cr, cg, cb)
+                    addSmoothSphere(sceneryFloats, base + Vec3(-1.8f, 7.1f, 1.2f), 2.4f, 1.8f, 2.4f, cr * 0.92f, cg * 0.92f, cb * 0.92f)
+                    addSmoothSphere(sceneryFloats, base + Vec3(1.8f, 7.2f, -1.0f), 2.5f, 1.9f, 2.5f, cr, cg, cb)
+                } else if (!isForest && i % 14 == 5) {
+                    val sideSign = if ((i / 14) % 2 == 0) 1f else -1f
+                    val base = a.pos + a.right * (sideSign * (a.halfWidth + 1.6f))
+                    addCylinder(sceneryFloats, base + Vec3(0f, 3.3f, 0f), 0.32f, 0.44f, 6.6f, 14, 0.60f, 0.34f, 0.13f)
+                    addSmoothSphere(sceneryFloats, base + Vec3(0f, 6.8f, 0f), 3.0f, 0.95f, 3.0f, 0.12f, 0.84f, 0.32f)
+                }
+                if (i % 11 == 2) {
+                    val sideSign = if ((i / 11) % 2 == 0) -1f else 1f
+                    val fBase = a.pos + a.right * (sideSign * (a.halfWidth + 0.9f))
+                    addCylinder(sceneryFloats, fBase + Vec3(0f, 1.6f, 0f), 0.12f, 0.16f, 3.2f, 10, 0.08f, 0.72f, 0.25f)
+                    addSmoothSphere(sceneryFloats, fBase + Vec3(0f, 3.35f, 0f), 0.75f, 0.75f, 0.35f, 1.0f, 0.86f, 0.06f)
+                    addSmoothSphere(sceneryFloats, fBase + Vec3(0f, 3.35f, 0f), 0.34f, 0.34f, 0.42f, 0.48f, 0.20f, 0.05f)
+                }
             }
 
-            // Checkerboard Cliff Pillars + Cascading Blue Waterfalls!
+            // Smooth Sculpted Cosine Rock Hills + Waterfalls
             if (i % 24 == 8) {
                 val sideSign = if ((i / 24) % 2 == 0) -1f else 1f
-                val center = a.pos + a.right * (sideSign * (a.halfWidth + 15f)) + Vec3(0f, -3f, 0f)
-                addColoredBox(sceneryFloats, center, 8.5f, 22f, 8.5f, 0.14f, 0.85f, 0.36f, 0.75f, 0.43f, 0.15f)
-                val wfCenter = center - a.right * (sideSign * 4.35f)
-                addColoredBox(sceneryFloats, wfCenter, 0.4f, 20f, 3.4f, 0.45f, 0.90f, 1.0f, 0.08f, 0.62f, 1.0f)
+                val center = a.pos + a.right * (sideSign * (a.halfWidth + 17f)) + Vec3(0f, -15f, 0f)
+                addSculptedHill(
+                    sceneryFloats, center, 10.5f, 26f,
+                    0.56f, 0.36f, 0.18f,
+                    if (isForest) 0.14f else 0.14f, if (isForest) 0.74f else 0.84f, if (isForest) 0.32f else 0.35f
+                )
+                val wfCenter = center + Vec3(0f, 12f, 0f) - a.right * (sideSign * 5.2f)
+                addCylinder(sceneryFloats, wfCenter, 1.3f, 1.9f, 22f, 12, 0.35f, 0.86f, 1.0f)
+                addSmoothSphere(sceneryFloats, wfCenter - Vec3(0f, 10.5f, 0f), 2.5f, 0.9f, 2.5f, 0.85f, 0.97f, 1.0f)
             }
 
-            // White Puffy Clouds
+            // Fluffy Rounded Clouds
             if (i % 26 == 3) {
                 val sideSign = if (i % 2 == 0) 1f else -1f
-                val cPos = a.pos + a.right * (sideSign * 28f) + Vec3(0f, 22f, 0f)
-                addColoredBox(sceneryFloats, cPos, 12f, 3.6f, 7f, 1f, 1f, 1f, 0.92f, 0.96f, 1f)
+                val cPos = a.pos + a.right * (sideSign * 28f) + Vec3(0f, 24f, 0f)
+                addSmoothSphere(sceneryFloats, cPos, 6.2f, 2.6f, 4.4f, 1f, 1f, 1f)
+                addSmoothSphere(sceneryFloats, cPos + Vec3(4.2f, -0.4f, 0.5f), 4.2f, 2.1f, 3.6f, 0.95f, 0.98f, 1f)
             }
         }
 
-        // Distant Green Hill Checkerboard Horizon Mesas
+        // Smooth Rolling Sculpted Horizon Hills (zero sharp cylinders!)
         val endPos = samples.last().pos
         val midPos = samples[samples.size / 2].pos
         val horizonOffsets = listOf(
-            Vec3(-160f, 14f, -180f), Vec3(170f, 18f, -150f),
-            Vec3(-190f, 12f, 60f), Vec3(185f, 20f, 90f)
+            Vec3(-165f, -20f, -185f), Vec3(175f, -16f, -155f),
+            Vec3(-195f, -22f, 65f), Vec3(190f, -14f, 95f)
         )
         for (hOff in horizonOffsets) {
-            addColoredBox(sceneryFloats, midPos + hOff, 42f, 68f, 42f, 0.16f, 0.88f, 0.36f, 0.78f, 0.44f, 0.15f)
-            addColoredBox(sceneryFloats, endPos + hOff, 36f, 54f, 36f, 0.16f, 0.88f, 0.36f, 0.48f, 0.22f, 0.06f)
+            addSculptedHill(
+                sceneryFloats, midPos + hOff, 54f, 68f,
+                0.56f, 0.36f, 0.18f,
+                if (isForest) 0.14f else 0.16f, if (isForest) 0.76f else 0.85f, if (isForest) 0.32f else 0.36f
+            )
+            addSculptedHill(
+                sceneryFloats, endPos + hOff, 46f, 58f,
+                0.52f, 0.33f, 0.16f,
+                if (isForest) 0.14f else 0.16f, if (isForest) 0.76f else 0.85f, if (isForest) 0.32f else 0.36f
+            )
         }
 
         trackBuffer = toFloatBuffer(trackFloats)
@@ -603,10 +692,129 @@ class SonicGlRenderer(
         pillarVertexCount = sceneryFloats.size / 9
     }
 
+    private fun addSculptedHill(
+        out: MutableList<Float>,
+        baseCenter: Vec3,
+        radius: Float,
+        height: Float,
+        baseR: Float,
+        baseG: Float,
+        baseB: Float,
+        topR: Float,
+        topG: Float,
+        topB: Float
+    ) {
+        val rings = 8
+        val slices = 22
+        fun hillProfile(t: Float): Pair<Float, Float> {
+            // t=0 at top, t=1 at skirt base
+            val r = radius * sin(t * (PI.toFloat() * 0.5f))
+            val y = height * 0.5f * (1f + cos(t * PI.toFloat()))
+            return Pair(r, y)
+        }
+        fun hillNormal(t: Float, theta: Float): Vec3 {
+            val dr = radius * (PI.toFloat() * 0.5f) * cos(t * (PI.toFloat() * 0.5f))
+            val dy = -height * 0.5f * PI.toFloat() * sin(t * PI.toFloat())
+            val slopeUp = dr.coerceAtLeast(0.001f)
+            val slopeOut = (-dy).coerceAtLeast(0.0f)
+            return Vec3(slopeOut * cos(theta), slopeUp, slopeOut * sin(theta)).normalized()
+        }
+
+        for (i in 0 until rings) {
+            val t0 = i.toFloat() / rings
+            val t1 = (i + 1).toFloat() / rings
+            val (r0, y0) = hillProfile(t0)
+            val (r1, y1) = hillProfile(t1)
+            val mix0 = (1f - t0).coerceIn(0f, 1f)
+            val mix1 = (1f - t1).coerceIn(0f, 1f)
+            val c0r = baseR + (topR - baseR) * mix0
+            val c0g = baseG + (topG - baseG) * mix0
+            val c0b = baseB + (topB - baseB) * mix0
+            val c1r = baseR + (topR - baseR) * mix1
+            val c1g = baseG + (topG - baseG) * mix1
+            val c1b = baseB + (topB - baseB) * mix1
+
+            for (j in 0 until slices) {
+                val th0 = (j.toFloat() / slices) * 2f * PI.toFloat()
+                val th1 = ((j + 1).toFloat() / slices) * 2f * PI.toFloat()
+                val p00 = Vec3(baseCenter.x + r0 * cos(th0), baseCenter.y + y0, baseCenter.z + r0 * sin(th0))
+                val p01 = Vec3(baseCenter.x + r0 * cos(th1), baseCenter.y + y0, baseCenter.z + r0 * sin(th1))
+                val p10 = Vec3(baseCenter.x + r1 * cos(th0), baseCenter.y + y1, baseCenter.z + r1 * sin(th0))
+                val p11 = Vec3(baseCenter.x + r1 * cos(th1), baseCenter.y + y1, baseCenter.z + r1 * sin(th1))
+                val n00 = hillNormal(t0, th0)
+                val n01 = hillNormal(t0, th1)
+                val n10 = hillNormal(t1, th0)
+                val n11 = hillNormal(t1, th1)
+
+                pushTriColorSmooth(out, p00, n00, c0r, c0g, c0b, p10, n10, c1r, c1g, c1b, p11, n11, c1r, c1g, c1b)
+                pushTriColorSmooth(out, p00, n00, c0r, c0g, c0b, p11, n11, c1r, c1g, c1b, p01, n01, c0r, c0g, c0b)
+            }
+        }
+    }
+
+    private fun addCylinder(
+        out: MutableList<Float>,
+        c: Vec3,
+        topR: Float,
+        botR: Float,
+        height: Float,
+        segs: Int,
+        r: Float,
+        g: Float,
+        b: Float
+    ) {
+        val hy = height * 0.5f
+        val slopeY = ((botR - topR) / height.coerceAtLeast(0.1f)).coerceIn(-0.6f, 0.6f)
+        for (i in 0 until segs) {
+            val a0 = (i.toFloat() / segs) * 2f * PI.toFloat()
+            val a1 = ((i + 1).toFloat() / segs) * 2f * PI.toFloat()
+            val b0 = Vec3(c.x + botR * cos(a0), c.y - hy, c.z + botR * sin(a0))
+            val b1 = Vec3(c.x + botR * cos(a1), c.y - hy, c.z + botR * sin(a1))
+            val t0 = Vec3(c.x + topR * cos(a0), c.y + hy, c.z + topR * sin(a0))
+            val t1 = Vec3(c.x + topR * cos(a1), c.y + hy, c.z + topR * sin(a1))
+            val n0 = Vec3(cos(a0), slopeY, sin(a0)).normalized()
+            val n1 = Vec3(cos(a1), slopeY, sin(a1)).normalized()
+            pushTriSmooth(out, b0, n0, b1, n1, t1, n1, r, g, b)
+            pushTriSmooth(out, b0, n0, t1, n1, t0, n0, r, g, b)
+        }
+    }
+
+    private fun addSmoothSphere(
+        out: MutableList<Float>,
+        c: Vec3,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        r: Float,
+        g: Float,
+        b: Float
+    ) {
+        val stacks = 9
+        val slices = 16
+        for (i in 0 until stacks) {
+            val phi0 = (i.toFloat() / stacks - 0.5f) * PI.toFloat()
+            val phi1 = ((i + 1).toFloat() / stacks - 0.5f) * PI.toFloat()
+            for (j in 0 until slices) {
+                val th0 = (j.toFloat() / slices) * 2f * PI.toFloat()
+                val th1 = ((j + 1).toFloat() / slices) * 2f * PI.toFloat()
+                val n00 = spherePoint(phi0, th0)
+                val n10 = spherePoint(phi1, th0)
+                val n11 = spherePoint(phi1, th1)
+                val n01 = spherePoint(phi0, th1)
+                val p00 = Vec3(c.x + n00.x * sx, c.y + n00.y * sy, c.z + n00.z * sz)
+                val p10 = Vec3(c.x + n10.x * sx, c.y + n10.y * sy, c.z + n10.z * sz)
+                val p11 = Vec3(c.x + n11.x * sx, c.y + n11.y * sy, c.z + n11.z * sz)
+                val p01 = Vec3(c.x + n01.x * sx, c.y + n01.y * sy, c.z + n01.z * sz)
+                pushTriSmooth(out, p00, n00, p10, n10, p11, n11, r, g, b)
+                pushTriSmooth(out, p00, n00, p11, n11, p01, n01, r, g, b)
+            }
+        }
+    }
+
     private fun buildStaticMeshes() {
         val ringF = ArrayList<Float>()
-        val majorSegs = 18
-        val minorSegs = 8
+        val majorSegs = 28
+        val minorSegs = 14
         val R = 0.85f
         val r = 0.18f
         for (i in 0 until majorSegs) {
@@ -619,17 +827,20 @@ class SonicGlRenderer(
                 val p10 = torusPoint(R, r, th1, ph0)
                 val p11 = torusPoint(R, r, th1, ph1)
                 val p01 = torusPoint(R, r, th0, ph1)
-                val n = (p00 - Vec3(R * cos(th0), R * sin(th0), 0f)).normalized()
-                pushTri(ringF, p00, p10, p11, n, 1f, 1f, 1f)
-                pushTri(ringF, p00, p11, p01, n, 1f, 1f, 1f)
+                val n00 = (p00 - Vec3(R * cos(th0), R * sin(th0), 0f)).normalized()
+                val n10 = (p10 - Vec3(R * cos(th1), R * sin(th1), 0f)).normalized()
+                val n11 = (p11 - Vec3(R * cos(th1), R * sin(th1), 0f)).normalized()
+                val n01 = (p01 - Vec3(R * cos(th0), R * sin(th0), 0f)).normalized()
+                pushTriSmooth(ringF, p00, n00, p10, n10, p11, n11, 1f, 1f, 1f)
+                pushTriSmooth(ringF, p00, n00, p11, n11, p01, n01, 1f, 1f, 1f)
             }
         }
         ringBuffer = toFloatBuffer(ringF)
         ringVertexCount = ringF.size / 9
 
         val sphF = ArrayList<Float>()
-        val stacks = 8
-        val slices = 12
+        val stacks = 16
+        val slices = 28
         for (i in 0 until stacks) {
             val phi0 = (i.toFloat() / stacks - 0.5f) * PI.toFloat()
             val phi1 = ((i + 1).toFloat() / stacks - 0.5f) * PI.toFloat()
@@ -640,28 +851,48 @@ class SonicGlRenderer(
                 val p10 = spherePoint(phi1, th0)
                 val p11 = spherePoint(phi1, th1)
                 val p01 = spherePoint(phi0, th1)
-                pushTri(sphF, p00, p10, p11, p00, 1f, 1f, 1f)
-                pushTri(sphF, p00, p11, p01, p00, 1f, 1f, 1f)
+                pushTriSmooth(sphF, p00, p00, p10, p10, p11, p11, 1f, 1f, 1f)
+                pushTriSmooth(sphF, p00, p00, p11, p11, p01, p01, 1f, 1f, 1f)
             }
         }
         sphereBuffer = toFloatBuffer(sphF)
         sphereVertexCount = sphF.size / 9
 
-        val boxF = ArrayList<Float>()
-        addColoredBox(boxF, Vec3(0f, 0f, 0f), 1f, 1f, 1f, 1f, 1f, 1f, 0.9f, 0.9f, 0.9f)
-        boxBuffer = toFloatBuffer(boxF)
-        boxVertexCount = boxF.size / 9
+        // Smooth beveled round bumper/spring pad mesh (replaces sharp box!)
+        val discF = ArrayList<Float>()
+        val discSegs = 24
+        val topC = Vec3(0f, 0.52f, 0f)
+        val topN = Vec3(0f, 1f, 0f)
+        for (i in 0 until discSegs) {
+            val a0 = (i.toFloat() / discSegs) * 2f * PI.toFloat()
+            val a1 = ((i + 1).toFloat() / discSegs) * 2f * PI.toFloat()
+            val t0 = Vec3(0.88f * cos(a0), 0.45f, 0.88f * sin(a0))
+            val t1 = Vec3(0.88f * cos(a1), 0.45f, 0.88f * sin(a1))
+            val b0 = Vec3(1.0f * cos(a0), -0.45f, 1.0f * sin(a0))
+            val b1 = Vec3(1.0f * cos(a1), -0.45f, 1.0f * sin(a1))
+            val nt0 = Vec3(cos(a0) * 0.4f, 0.9f, sin(a0) * 0.4f).normalized()
+            val nt1 = Vec3(cos(a1) * 0.4f, 0.9f, sin(a1) * 0.4f).normalized()
+            val nb0 = Vec3(cos(a0), 0.15f, sin(a0)).normalized()
+            val nb1 = Vec3(cos(a1), 0.15f, sin(a1)).normalized()
+            pushTriSmooth(discF, topC, topN, t1, nt1, t0, nt0, 1f, 1f, 1f)
+            pushTriSmooth(discF, b0, nb0, b1, nb1, t1, nt1, 0.9f, 0.9f, 0.9f)
+            pushTriSmooth(discF, b0, nb0, t1, nt1, t0, nt0, 0.9f, 0.9f, 0.9f)
+        }
+        boxBuffer = toFloatBuffer(discF)
+        boxVertexCount = discF.size / 9
 
         val coneF = ArrayList<Float>()
-        val segs = 10
+        val segs = 20
         val apex = Vec3(0f, 1f, 0f)
         for (i in 0 until segs) {
             val a0 = (i.toFloat() / segs) * 2f * PI.toFloat()
             val a1 = ((i + 1).toFloat() / segs) * 2f * PI.toFloat()
             val b0 = Vec3(cos(a0), -0.5f, sin(a0))
             val b1 = Vec3(cos(a1), -0.5f, sin(a1))
-            val n = Vec3(cos((a0 + a1) * 0.5f), 0.4f, sin((a0 + a1) * 0.5f)).normalized()
-            pushTri(coneF, b0, b1, apex, n, 1f, 1f, 1f)
+            val n0 = Vec3(cos(a0), 0.42f, sin(a0)).normalized()
+            val n1 = Vec3(cos(a1), 0.42f, sin(a1)).normalized()
+            val na = Vec3(cos((a0 + a1) * 0.5f), 0.65f, sin((a0 + a1) * 0.5f)).normalized()
+            pushTriSmooth(coneF, b0, n0, b1, n1, apex, na, 1f, 1f, 1f)
         }
         coneBuffer = toFloatBuffer(coneF)
         coneVertexCount = coneF.size / 9
@@ -700,43 +931,6 @@ class SonicGlRenderer(
         return Vec3(cos(phi) * cos(theta), sin(phi), cos(phi) * sin(theta))
     }
 
-    private fun addColoredBox(
-        out: MutableList<Float>,
-        c: Vec3,
-        sx: Float,
-        sy: Float,
-        sz: Float,
-        topR: Float,
-        topG: Float,
-        topB: Float,
-        sideR: Float,
-        sideG: Float,
-        sideB: Float
-    ) {
-        val hx = sx * 0.5f
-        val hy = sy * 0.5f
-        val hz = sz * 0.5f
-
-        val p000 = Vec3(c.x - hx, c.y - hy, c.z - hz)
-        val p100 = Vec3(c.x + hx, c.y - hy, c.z - hz)
-        val p110 = Vec3(c.x + hx, c.y + hy, c.z - hz)
-        val p010 = Vec3(c.x - hx, c.y + hy, c.z - hz)
-        val p001 = Vec3(c.x - hx, c.y - hy, c.z + hz)
-        val p101 = Vec3(c.x + hx, c.y - hy, c.z + hz)
-        val p111 = Vec3(c.x + hx, c.y + hy, c.z + hz)
-        val p011 = Vec3(c.x - hx, c.y + hy, c.z + hz)
-
-        pushTri(out, p010, p110, p111, Vec3(0f, 1f, 0f), topR, topG, topB)
-        pushTri(out, p010, p111, p011, Vec3(0f, 1f, 0f), topR, topG, topB)
-        pushTri(out, p001, p101, p111, Vec3(0f, 0f, 1f), sideR, sideG, sideB)
-        pushTri(out, p001, p111, p011, Vec3(0f, 0f, 1f), sideR, sideG, sideB)
-        pushTri(out, p100, p000, p010, Vec3(0f, 0f, -1f), sideR, sideG, sideB)
-        pushTri(out, p100, p010, p110, Vec3(0f, 0f, -1f), sideR, sideG, sideB)
-        pushTri(out, p000, p001, p011, Vec3(-1f, 0f, 0f), sideR, sideG, sideB)
-        pushTri(out, p000, p011, p010, Vec3(-1f, 0f, 0f), sideR, sideG, sideB)
-        pushTri(out, p101, p100, p110, Vec3(1f, 0f, 0f), sideR, sideG, sideB)
-        pushTri(out, p101, p110, p111, Vec3(1f, 0f, 0f), sideR, sideG, sideB)
-    }
 
     private fun pushTri(
         out: MutableList<Float>,
@@ -751,6 +945,46 @@ class SonicGlRenderer(
         out.add(a.x); out.add(a.y); out.add(a.z); out.add(n.x); out.add(n.y); out.add(n.z); out.add(r); out.add(g); out.add(bl)
         out.add(b.x); out.add(b.y); out.add(b.z); out.add(n.x); out.add(n.y); out.add(n.z); out.add(r); out.add(g); out.add(bl)
         out.add(c.x); out.add(c.y); out.add(c.z); out.add(n.x); out.add(n.y); out.add(n.z); out.add(r); out.add(g); out.add(bl)
+    }
+
+    private fun pushTriSmooth(
+        out: MutableList<Float>,
+        a: Vec3,
+        na: Vec3,
+        b: Vec3,
+        nb: Vec3,
+        c: Vec3,
+        nc: Vec3,
+        r: Float,
+        g: Float,
+        bl: Float
+    ) {
+        out.add(a.x); out.add(a.y); out.add(a.z); out.add(na.x); out.add(na.y); out.add(na.z); out.add(r); out.add(g); out.add(bl)
+        out.add(b.x); out.add(b.y); out.add(b.z); out.add(nb.x); out.add(nb.y); out.add(nb.z); out.add(r); out.add(g); out.add(bl)
+        out.add(c.x); out.add(c.y); out.add(c.z); out.add(nc.x); out.add(nc.y); out.add(nc.z); out.add(r); out.add(g); out.add(bl)
+    }
+
+    private fun pushTriColorSmooth(
+        out: MutableList<Float>,
+        a: Vec3,
+        na: Vec3,
+        ra: Float,
+        ga: Float,
+        ba: Float,
+        b: Vec3,
+        nb: Vec3,
+        rb: Float,
+        gb: Float,
+        bb: Float,
+        c: Vec3,
+        nc: Vec3,
+        rc: Float,
+        gc: Float,
+        bc: Float
+    ) {
+        out.add(a.x); out.add(a.y); out.add(a.z); out.add(na.x); out.add(na.y); out.add(na.z); out.add(ra); out.add(ga); out.add(ba)
+        out.add(b.x); out.add(b.y); out.add(b.z); out.add(nb.x); out.add(nb.y); out.add(nb.z); out.add(rb); out.add(gb); out.add(bb)
+        out.add(c.x); out.add(c.y); out.add(c.z); out.add(nc.x); out.add(nc.y); out.add(nc.z); out.add(rc); out.add(gc); out.add(bc)
     }
 
     private fun pushLine(out: MutableList<Float>, a: Vec3, b: Vec3) {
@@ -791,10 +1025,13 @@ class SonicGlRenderer(
             attribute vec3 aColor;
             varying vec3 vNormal;
             varying vec3 vColor;
+            varying float vDepth;
             void main() {
                 vNormal = aNormal;
                 vColor = aColor;
-                gl_Position = uMvp * vec4(aPos, 1.0);
+                vec4 clip = uMvp * vec4(aPos, 1.0);
+                vDepth = clip.w;
+                gl_Position = clip;
             }
         """
 
@@ -803,12 +1040,22 @@ class SonicGlRenderer(
             uniform vec4 uTintColor;
             uniform vec3 uLightDir;
             uniform float uUseLighting;
+            uniform vec3 uFogColor;
+            uniform vec2 uFogRange;
             varying vec3 vNormal;
             varying vec3 vColor;
+            varying float vDepth;
             void main() {
-                float diff = max(dot(normalize(vNormal), normalize(uLightDir)), 0.0);
-                float light = mix(1.0, 0.56 + 0.44 * diff, uUseLighting);
-                vec3 col = vColor * uTintColor.rgb * light;
+                vec3 n = normalize(vNormal);
+                vec3 l = normalize(uLightDir);
+                float diff = max(dot(n, l), 0.0);
+                float hemi = 0.5 + 0.5 * n.y;
+                vec3 h = normalize(l + vec3(0.0, 0.35, 0.94));
+                float spec = pow(max(dot(n, h), 0.0), 22.0) * 0.22;
+                float light = mix(1.0, 0.42 + 0.26 * hemi + 0.42 * diff, uUseLighting);
+                vec3 lit = vColor * uTintColor.rgb * light + vec3(spec * uUseLighting);
+                float fog = clamp((vDepth - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
+                vec3 col = mix(lit, uFogColor, fog * 0.88);
                 gl_FragColor = vec4(col, uTintColor.a);
             }
         """

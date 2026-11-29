@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Virtua Sonic VR — Quest 3S 6DoF Green Hill</title>
+  <title>Virtua Sonic VR — Quest 3S 6DoF WebXR</title>
   <style>
     :root {
       --bg: #083378;
@@ -12,7 +12,7 @@
       --gold: #ffd600;
       --green: #1ae066;
       --blue: #1b76ff;
-      --red: #ff2e54;
+      --pink: #ff7ec9;
       --text: #f5f9ff;
       --muted: #b9d5ff;
     }
@@ -39,12 +39,12 @@
       align-items: center;
       justify-content: center;
       padding: 18px;
-      background: rgba(5, 22, 56, 0.56);
-      backdrop-filter: blur(8px);
+      background: rgba(5, 22, 56, 0.54);
+      backdrop-filter: blur(10px);
       z-index: 10;
     }
     .panel {
-      width: min(720px, 100%);
+      width: min(760px, 100%);
       max-height: 92vh;
       overflow-y: auto;
       background: linear-gradient(180deg, rgba(12, 38, 88, 0.96), rgba(7, 22, 54, 0.96));
@@ -79,7 +79,7 @@
     }
     .zones {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
       gap: 10px;
       margin-bottom: 16px;
     }
@@ -201,21 +201,25 @@
 
   <div id="overlay">
     <div class="panel">
-      <div class="badge">GREEN HILL 6DOF VR // NO PC REQUIRED</div>
-      <h1>SONIC VR // GREEN HILL</h1>
+      <div class="badge">QUEST 3S 6DOF VR // NO PC REQUIRED</div>
+      <h1>VIRTUA SONIC VR</h1>
       <p class="sub">
-        Full-immersion Green Hill VR inspired by Virtua Sonic: checkerboard cliffs, wooden bridges,
-        tunnels, rotating sunflowers, item monitors, boost aura, and full Touch Plus gesture controls.
+        Smooth high-speed VR platforming across rolling valley terrain, beveled grassy hillsides,
+        wooden canopy bridges, sculpted stone arches, and the Sakura Forest Sanctuary.
       </p>
       <div id="xr-status">Checking Quest WebXR support...</div>
 
       <div class="zones" id="zone-list">
         <button class="zone-btn active" data-zone="emerald">
-          <strong>GREEN HILL ACT 1</strong>
-          <span>780m • Bridges, Sunflowers, Tunnels &amp; 360° Loop</span>
+          <strong>GREEN HILL VISTA</strong>
+          <span>780m • Rolling Hills, Palms, Sunflowers &amp; 360° Loop</span>
+        </button>
+        <button class="zone-btn" data-zone="forest">
+          <strong>SAKURA FOREST SANCTUARY</strong>
+          <span>960m • Lush Canopy Trees, Petals, Ruins &amp; Forest Loop</span>
         </button>
         <button class="zone-btn" data-zone="citadel">
-          <strong>EMERALD SKY WATERFALL</strong>
+          <strong>SKY WATERFALL CITADEL</strong>
           <span>920m • Aerial Chasms &amp; Buzz Bomber Chains</span>
         </button>
         <button class="zone-btn" data-zone="hyper">
@@ -301,71 +305,118 @@
     }
     const sfx = new SynthAudio();
 
-    // ---------------- PROCEDURAL GREEN HILL TEXTURES ----------------
-    function makeCheckerSoilTexture() {
+    // ---------------- SMOOTH ORGANIC PROCEDURAL TEXTURES ----------------
+    function makeSmoothGrassTexture(isForest = false) {
       const c = document.createElement('canvas');
-      c.width = 128; c.height = 128;
+      c.width = 512; c.height = 512;
       const ctx = c.getContext('2d');
-      const light = '#d47b2a';
-      const dark = '#7a3810';
-      const mid = '#a9581c';
-      for (let y = 0; y < 4; y++) {
-        for (let x = 0; x < 4; x++) {
-          ctx.fillStyle = (x + y) % 2 === 0 ? light : dark;
-          ctx.fillRect(x * 32, y * 32, 32, 32);
-          // Classic Sega beveled tile inner diamond shading
-          ctx.fillStyle = (x + y) % 2 === 0 ? '#e39442' : mid;
-          ctx.fillRect(x * 32 + 4, y * 32 + 4, 24, 6);
-        }
+      const g = ctx.createLinearGradient(0, 0, 512, 0);
+      if (isForest) {
+        g.addColorStop(0, '#136e36');
+        g.addColorStop(0.2, '#1f9e4d');
+        g.addColorStop(0.5, '#35c762');
+        g.addColorStop(0.8, '#1f9e4d');
+        g.addColorStop(1, '#136e36');
+      } else {
+        g.addColorStop(0, '#129c3c');
+        g.addColorStop(0.2, '#23db59');
+        g.addColorStop(0.5, '#3ef26e');
+        g.addColorStop(0.8, '#23db59');
+        g.addColorStop(1, '#129c3c');
       }
-      // Vivid Green Hill hanging grass edge
-      ctx.fillStyle = '#24e35d';
-      ctx.fillRect(0, 0, 128, 22);
-      ctx.fillStyle = '#0ea339';
-      for (let x = 0; x < 128; x += 16) {
-        ctx.fillRect(x, 18, 10, 9);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Silky radial grass mottling (no blocky shapes)
+      for (let i = 0; i < 180; i++) {
+        const x = (i * 113) % 512;
+        const y = (i * 197) % 512;
+        const r = 24 + (i % 5) * 10;
+        const rg = ctx.createRadialGradient(x, y, 2, x, y, r);
+        rg.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,215,0.09)' : 'rgba(4,52,20,0.09)');
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       }
+      // Natural curved dirt footpath center in forest / soft running sheen
+      const trail = ctx.createLinearGradient(168, 0, 344, 0);
+      if (isForest) {
+        trail.addColorStop(0, 'rgba(138,94,52,0)');
+        trail.addColorStop(0.32, 'rgba(138,94,52,0.52)');
+        trail.addColorStop(0.5, 'rgba(170,122,72,0.68)');
+        trail.addColorStop(0.68, 'rgba(138,94,52,0.52)');
+        trail.addColorStop(1, 'rgba(138,94,52,0)');
+      } else {
+        trail.addColorStop(0, 'rgba(255,255,255,0)');
+        trail.addColorStop(0.5, 'rgba(255,255,235,0.14)');
+        trail.addColorStop(1, 'rgba(255,255,255,0)');
+      }
+      ctx.fillStyle = trail;
+      ctx.fillRect(168, 0, 176, 512);
+
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.magFilter = THREE.NearestFilter;
+      tex.anisotropy = 8;
       return tex;
     }
 
-    function makeGrassTexture() {
+    function makeSlopeTerrainTexture(isForest = false) {
       const c = document.createElement('canvas');
-      c.width = 128; c.height = 128;
+      c.width = 512; c.height = 512;
       const ctx = c.getContext('2d');
-      for (let y = 0; y < 4; y++) {
-        for (let x = 0; x < 4; x++) {
-          ctx.fillStyle = (x + y) % 2 === 0 ? '#28eb62' : '#14b844';
-          ctx.fillRect(x * 32, y * 32, 32, 32);
-        }
+      const g = ctx.createLinearGradient(0, 0, 0, 512);
+      if (isForest) {
+        g.addColorStop(0, '#28b85a');
+        g.addColorStop(0.18, '#1e8544');
+        g.addColorStop(0.45, '#5e564d');
+        g.addColorStop(1, '#36302b');
+      } else {
+        g.addColorStop(0, '#2ce864');
+        g.addColorStop(0.18, '#1aa648');
+        g.addColorStop(0.45, '#b86c32');
+        g.addColorStop(1, '#6e3814');
       }
-      // Subtle center path stripe so speed & alignment read crisply in VR
-      ctx.fillStyle = 'rgba(255, 255, 210, 0.14)';
-      ctx.fillRect(58, 0, 12, 128);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 512);
+
+      for (let i = 0; i < 120; i++) {
+        const x = (i * 97) % 512;
+        const y = 90 + ((i * 149) % 410);
+        const r = 28 + (i % 4) * 14;
+        const rg = ctx.createRadialGradient(x, y, 2, x, y, r);
+        rg.addColorStop(0, i % 2 === 0 ? 'rgba(255,230,190,0.10)' : 'rgba(18,10,4,0.14)');
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = 8;
       return tex;
     }
 
     function makeWoodBridgeTexture() {
       const c = document.createElement('canvas');
-      c.width = 128; c.height = 128;
+      c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#8b4e1d';
-      ctx.fillRect(0, 0, 128, 128);
-      for (let y = 0; y < 128; y += 16) {
-        ctx.fillStyle = (y / 16) % 2 === 0 ? '#a86127' : '#7a4216';
-        ctx.fillRect(0, y, 128, 13);
-        ctx.fillStyle = '#3b1c07';
-        ctx.fillRect(0, y + 13, 128, 3);
+      ctx.fillStyle = '#754018';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 32) {
+        const pg = ctx.createLinearGradient(0, y, 0, y + 28);
+        pg.addColorStop(0, '#ba7235');
+        pg.addColorStop(0.5, '#995822');
+        pg.addColorStop(1, '#753f14');
+        ctx.fillStyle = pg;
+        ctx.fillRect(0, y + 2, 256, 27);
+        ctx.fillStyle = 'rgba(40,16,4,0.65)';
+        ctx.fillRect(0, y + 29, 256, 3);
       }
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = 4;
       return tex;
     }
 
@@ -373,13 +424,15 @@
       const c = document.createElement('canvas');
       c.width = 128; c.height = 128;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#181f38';
+      ctx.fillStyle = '#141d38';
       ctx.fillRect(0, 0, 128, 128);
       const colors = ['#ff2e34', '#ffd600', '#00e5ff'];
       for (let i = 0; i < 3; i++) {
         const yOff = 18 + i * 36;
         ctx.strokeStyle = colors[i];
         ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
         ctx.beginPath();
         ctx.moveTo(16, yOff + 24);
         ctx.lineTo(64, yOff);
@@ -394,17 +447,21 @@
 
     function makeWaterfallTexture() {
       const c = document.createElement('canvas');
-      c.width = 64; c.height = 128;
+      c.width = 128; c.height = 256;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#1095ff';
-      ctx.fillRect(0, 0, 64, 128);
-      ctx.fillStyle = '#82e6ff';
-      for (let i = 0; i < 8; i++) {
-        ctx.fillRect((i * 11) % 58, (i * 19) % 100, 7, 40);
-      }
-      ctx.fillStyle = '#ffffff';
-      for (let i = 0; i < 6; i++) {
-        ctx.fillRect((i * 15 + 4) % 58, (i * 27) % 105, 5, 24);
+      const g = ctx.createLinearGradient(0, 0, 128, 0);
+      g.addColorStop(0, 'rgba(30,175,255,0)');
+      g.addColorStop(0.18, 'rgba(40,190,255,0.72)');
+      g.addColorStop(0.5, 'rgba(170,245,255,0.95)');
+      g.addColorStop(0.82, 'rgba(40,190,255,0.72)');
+      g.addColorStop(1, 'rgba(30,175,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 256);
+      for (let i = 0; i < 24; i++) {
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.roundRect(18 + ((i * 19) % 86), (i * 37) % 210, 6, 48, 3);
+        ctx.fill();
       }
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = THREE.RepeatWrapping;
@@ -421,7 +478,6 @@
       ctx.strokeStyle = '#ffd600';
       ctx.lineWidth = 5;
       if (kind === 'boost') {
-        ctx.strokeStyle = '#00e5ff';
         ctx.beginPath();
         ctx.moveTo(36, 10); ctx.lineTo(18, 34); ctx.lineTo(32, 34);
         ctx.lineTo(26, 54); ctx.lineTo(48, 28); ctx.lineTo(34, 28);
@@ -440,18 +496,20 @@
       return new THREE.CanvasTexture(c);
     }
 
-    const soilTex = makeCheckerSoilTexture();
-    const grassTex = makeGrassTexture();
+    const grassGreenTex = makeSmoothGrassTexture(false);
+    const grassForestTex = makeSmoothGrassTexture(true);
+    const slopeGreenTex = makeSlopeTerrainTexture(false);
+    const slopeForestTex = makeSlopeTerrainTexture(true);
     const woodTex = makeWoodBridgeTexture();
     const dashTex = makeDashChevronTexture();
     const waterfallTex = makeWaterfallTexture();
     const monRingTex = makeMonitorIconTexture('rings');
     const monBoostTex = makeMonitorIconTexture('boost');
 
-    // ---------------- TRACK BUILDER ----------------
+    // ---------------- SMOOTH HIGH-RES TRACK BUILDER ----------------
     function buildZone(zoneId) {
-      const length = zoneId === 'emerald' ? 780 : zoneId === 'citadel' ? 920 : 1080;
-      const step = 2.0;
+      const length = zoneId === 'emerald' ? 780 : zoneId === 'citadel' ? 920 : zoneId === 'forest' ? 960 : 1080;
+      const step = 1.0; // Fine 1m spline sampling for buttery-smooth loops and curves!
       const count = Math.floor(length / step) + 1;
       const rawPos = [];
       const rawUp = [];
@@ -474,7 +532,7 @@
         let isBoost = false;
         let isBridge = false;
         let isTunnel = false;
-        let width = 7.8;
+        let width = 8.4;
 
         if (zoneId === 'emerald') {
           if (s >= 250 && s <= 375) {
@@ -492,16 +550,16 @@
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
             rawBoost.push(s <= 258); rawBridge.push(false); rawTunnel.push(false);
-            rawBank.push(0); rawWidth.push(6.8);
+            rawBank.push(0); rawWidth.push(7.2);
             continue;
           }
           if (s > 375 && s < 375 + step * 1.1) {
             const last = rawPos[rawPos.length - 1];
             x = last.x; y = last.y; z = last.z;
           }
-          const turnRate = s < 90 ? 0.002 : s < 210 ? 0.011 * Math.sin((s - 90) * 0.025) : s < 250 ? 0 : s < 530 ? -0.014 * Math.sin((s - 380) * 0.022) : 0.009 * Math.cos(s * 0.02);
+          const turnRate = (s < 90 ? 0.002 : s < 210 ? 0.011 * Math.sin((s - 90) * 0.025) : s < 250 ? 0 : s < 530 ? -0.014 * Math.sin((s - 380) * 0.022) : 0.009 * Math.cos(s * 0.02)) * 0.5;
           heading += turnRate;
-          bankDeg = THREE.MathUtils.clamp(turnRate * 1400, -22, 22);
+          bankDeg = THREE.MathUtils.clamp(turnRate * 2800, -22, 22);
           const slopeY = (s >= 70 && s <= 170) ? 0.14 * Math.sin((s - 70) / 100 * Math.PI) :
                          (s >= 420 && s <= 530) ? -0.16 * Math.sin((s - 420) / 110 * Math.PI) :
                          (s >= 570 && s <= 670) ? 0.15 * Math.sin((s - 570) / 100 * Math.PI) : 0;
@@ -512,6 +570,43 @@
           isBoost = (s >= 44 && s <= 56) || (s >= 228 && s <= 242) || (s >= 560 && s <= 572);
           isBridge = (s >= 100 && s <= 136) || (s >= 596 && s <= 628);
           isTunnel = (s >= 186 && s <= 220) || (s >= 410 && s <= 442);
+        } else if (zoneId === 'forest') {
+          if (s >= 460 && s <= 590) {
+            isLoop = true;
+            const frac = (s - 460) / 130;
+            const theta = frac * Math.PI * 2;
+            const radius = 20.0;
+            const fwd = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
+            const right = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
+            const p = new THREE.Vector3(
+              x + fwd.x * (radius * Math.sin(theta)) + right.x * (frac * 9.5),
+              y + (radius - radius * Math.cos(theta)),
+              z + fwd.z * (radius * Math.sin(theta)) + right.z * (frac * 9.5)
+            );
+            up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
+            rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
+            rawBoost.push(s <= 470); rawBridge.push(false); rawTunnel.push(false);
+            rawBank.push(0); rawWidth.push(7.4);
+            continue;
+          }
+          if (s > 590 && s < 590 + step * 1.1) {
+            const last = rawPos[rawPos.length - 1];
+            x = last.x; y = last.y; z = last.z;
+          }
+          const turnRate = (s < 70 ? 0.003 : s < 420 ? 0.013 * Math.sin((s - 70) * 0.019) : s < 460 ? 0 : 0.015 * Math.cos((s - 590) * 0.02)) * 0.5;
+          heading += turnRate;
+          bankDeg = THREE.MathUtils.clamp(turnRate * 3000, -24, 24);
+          const slopeY = (s >= 80 && s <= 210) ? 0.16 * Math.sin((s - 80) / 130 * Math.PI) :
+                         (s >= 250 && s <= 370) ? -0.15 * Math.sin((s - 250) / 120 * Math.PI) :
+                         (s >= 640 && s <= 810) ? 0.14 * Math.sin((s - 640) / 170 * Math.PI) : 0;
+          x += Math.sin(heading) * step;
+          z -= Math.cos(heading) * step;
+          y += slopeY * step;
+          isGap = (s >= 325 && s <= 345) || (s >= 735 && s <= 757);
+          isBoost = (s >= 42 && s <= 56) || (s >= 432 && s <= 448) || (s >= 705 && s <= 718);
+          isBridge = (s >= 120 && s <= 164) || (s >= 630 && s <= 676);
+          isTunnel = (s >= 224 && s <= 262) || (s >= 818 && s <= 854);
+          width = 8.6;
         } else if (zoneId === 'citadel') {
           if (s >= 620 && s <= 740) {
             isLoop = true;
@@ -528,23 +623,23 @@
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
             rawBoost.push(false); rawBridge.push(false); rawTunnel.push(false);
-            rawBank.push(0); rawWidth.push(6.4);
+            rawBank.push(0); rawWidth.push(6.8);
             continue;
           }
           if (s > 740 && s < 740 + step * 1.1) {
             const last = rawPos[rawPos.length - 1];
             x = last.x; y = last.y; z = last.z;
           }
-          const turnRate = 0.015 * Math.sin(s * 0.016);
+          const turnRate = (0.015 * Math.sin(s * 0.016)) * 0.5;
           heading += turnRate;
-          bankDeg = THREE.MathUtils.clamp(turnRate * 1600, -28, 28);
+          bankDeg = THREE.MathUtils.clamp(turnRate * 3200, -28, 28);
           const slopeY = (s >= 90 && s <= 220) ? 0.22 : (s >= 260 && s <= 360) ? -0.15 : (s >= 440 && s <= 560) ? 0.18 * Math.cos((s - 440) * 0.025) : 0.02 * Math.sin(s * 0.05);
           x += Math.sin(heading) * step; z -= Math.cos(heading) * step; y += slopeY * step;
           isGap = (s >= 165 && s <= 185) || (s >= 310 && s <= 334) || (s >= 510 && s <= 534);
           isBoost = (s >= 44 && s <= 54) || (s >= 390 && s <= 402) || (s >= 600 && s <= 614);
           isBridge = (s >= 215 && s <= 250) || (s >= 770 && s <= 804);
           isTunnel = (s >= 360 && s <= 394) || (s >= 565 && s <= 596);
-          width = 6.6;
+          width = 7.0;
         } else {
           if (s >= 420 && s <= 555) {
             isLoop = true;
@@ -561,23 +656,23 @@
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
             rawBoost.push(false); rawBridge.push(false); rawTunnel.push(false);
-            rawBank.push(0); rawWidth.push(7.0);
+            rawBank.push(0); rawWidth.push(7.4);
             continue;
           }
           if (s > 555 && s < 555 + step * 1.1) {
             const last = rawPos[rawPos.length - 1];
             x = last.x; y = last.y; z = last.z;
           }
-          const turnRate = 0.018 * Math.sin(s * 0.021);
+          const turnRate = (0.018 * Math.sin(s * 0.021)) * 0.5;
           heading += turnRate;
-          bankDeg = THREE.MathUtils.clamp(turnRate * 1700, -30, 30);
+          bankDeg = THREE.MathUtils.clamp(turnRate * 3400, -30, 30);
           const slopeY = -0.04 + 0.18 * Math.sin(s * 0.018);
           x += Math.sin(heading) * step; z -= Math.cos(heading) * step; y += slopeY * step;
           isGap = (s >= 230 && s <= 252) || (s >= 710 && s <= 736) || (s >= 900 && s <= 924);
           isBoost = (s >= 36 && s <= 48) || (s >= 180 && s <= 194) || (s >= 398 && s <= 414) || (s >= 670 && s <= 684) || (s >= 840 && s <= 856);
           isBridge = (s >= 120 && s <= 156) || (s >= 770 && s <= 808);
           isTunnel = (s >= 340 && s <= 380) || (s >= 620 && s <= 660);
-          width = 7.2;
+          width = 7.6;
         }
         rawPos.push(new THREE.Vector3(x, y, z));
         rawUp.push(up);
@@ -638,9 +733,10 @@
         }
       }
 
-      // Ground Moto-Bugs + Aerial Buzz Bombers above gaps for Homing Attack chains!
       const bots = zoneId === 'emerald'
         ? [118, 130, 195, 415, 496, 504, 650, 710]
+        : zoneId === 'forest'
+        ? [105, 190, 332, 340, 410, 650, 742, 750, 885]
         : zoneId === 'citadel'
         ? [115, 174, 182, 248, 318, 326, 428, 518, 528, 825]
         : [110, 122, 238, 248, 340, 610, 718, 728, 908, 918, 995];
@@ -652,8 +748,10 @@
         entities.push({ id: nextId++, type: 'bot', isFlyer: sm.isGap, s: bs, lat, lift, pos, dead: false });
       });
 
-      // Classic Item Monitors (10 Rings & Boost!)
-      const monitors = zoneId === 'emerald' ? [82, 204, 465, 608] : zoneId === 'citadel' ? [78, 236, 455, 785] : [80, 355, 635, 790];
+      const monitors = zoneId === 'emerald' ? [82, 204, 465, 608]
+        : zoneId === 'forest' ? [88, 242, 652, 834]
+        : zoneId === 'citadel' ? [78, 236, 455, 785]
+        : [80, 355, 635, 790];
       monitors.forEach((ms, idx) => {
         const sm = sampleAt(ms);
         const lat = idx % 2 === 0 ? -1.4 : 1.4;
@@ -661,14 +759,20 @@
         entities.push({ id: nextId++, type: 'monitor', kind: idx % 2 === 0 ? 'rings' : 'boost', s: ms, lat, lift: 1.05, pos, dead: false });
       });
 
-      const springs = zoneId === 'emerald' ? [484, 638] : zoneId === 'citadel' ? [158, 304, 504] : [224, 704, 894];
+      const springs = zoneId === 'emerald' ? [484, 638]
+        : zoneId === 'forest' ? [318, 728]
+        : zoneId === 'citadel' ? [158, 304, 504]
+        : [224, 704, 894];
       springs.forEach((ss) => {
         const sm = sampleAt(ss);
         const pos = sm.pos.clone().addScaledVector(sm.up, 0.45);
         entities.push({ id: nextId++, type: 'spring', s: ss, lat: 0, lift: 0.45, pos, dead: false });
       });
 
-      const spikes = zoneId === 'emerald' ? [170, 455] : zoneId === 'citadel' ? [280, 470, 800] : [155, 370, 645, 870];
+      const spikes = zoneId === 'emerald' ? [170, 455]
+        : zoneId === 'forest' ? [205, 615, 795]
+        : zoneId === 'citadel' ? [280, 470, 800]
+        : [155, 370, 645, 870];
       spikes.forEach((ks, idx) => {
         const sm = sampleAt(ks);
         const lat = idx % 2 === 0 ? 1.3 : -1.3;
@@ -688,10 +792,10 @@
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x2eb2ff);
-    scene.fog = new THREE.FogExp2(0x75dcff, 0.0020);
+    scene.fog = new THREE.FogExp2(0x75dcff, 0.0017);
 
-    // Gradient Sky Dome Shader (Virtua Sonic azure zenith -> bright tropical horizon)
-    const skyGeo = new THREE.SphereGeometry(460, 24, 16);
+    // Smooth Sky Dome Shader
+    const skyGeo = new THREE.SphereGeometry(520, 40, 24);
     const skyUniforms = {
       topColor: { value: new THREE.Color(0x0b5ee8) },
       midColor: { value: new THREE.Color(0x3ec6ff) },
@@ -716,49 +820,66 @@
     const playerRig = new THREE.Group();
     scene.add(playerRig);
 
-    const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.1, 520);
+    const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.1, 600);
     playerRig.add(camera);
 
-    // Sparkling ocean water + distant Green Hill checkerboard stepped mesas
-    const waterMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1600, 1600, 1, 1),
-      new THREE.MeshBasicMaterial({ color: 0x0b7be6 })
-    );
+    // Sparkling Water Plane + Rolling Undulating Valley Meadow Floor + Smooth Sculpted Horizon Hills
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x0d7ee8, roughness: 0.22, metalness: 0.18 });
+    const waterMesh = new THREE.Mesh(new THREE.CircleGeometry(820, 64), waterMat);
     waterMesh.rotation.x = -Math.PI / 2;
-    waterMesh.position.y = -15;
+    waterMesh.position.y = -15.5;
     scene.add(waterMesh);
 
-    const comfortGrid = new THREE.GridHelper(360, 36, 0x8aeaff, 0x269df5);
-    comfortGrid.position.y = -14.85;
-    comfortGrid.material.transparent = true;
-    comfortGrid.material.opacity = 0.28;
-    scene.add(comfortGrid);
+    // Continuous smooth rolling terrain skirt around horizon
+    const valleyGeo = new THREE.PlaneGeometry(900, 900, 48, 48);
+    valleyGeo.rotateX(-Math.PI / 2);
+    const vPosAttr = valleyGeo.attributes.position;
+    for (let i = 0; i < vPosAttr.count; i++) {
+      const vx = vPosAttr.getX(i);
+      const vz = vPosAttr.getZ(i);
+      const dist = Math.hypot(vx, vz);
+      const h = -17.0 + Math.sin(vx * 0.025) * Math.cos(vz * 0.025) * 4.5 + Math.max(0, (dist - 180) * 0.08);
+      vPosAttr.setY(i, h);
+    }
+    valleyGeo.computeVertexNormals();
+    const valleyMat = new THREE.MeshStandardMaterial({ map: grassGreenTex, roughness: 0.85 });
+    const valleyMesh = new THREE.Mesh(valleyGeo, valleyMat);
+    scene.add(valleyMesh);
 
-    const horizonMesas = new THREE.Group();
-    const mesaMat = new THREE.MeshStandardMaterial({ map: soilTex, roughness: 0.7 });
-    const mesaWfMat = new THREE.MeshBasicMaterial({ map: waterfallTex });
-    for (let a = 0; a < 16; a++) {
-      const ang = (a / 16) * Math.PI * 2;
-      const dist = 280 + (a % 3) * 45;
-      const h = 42 + (a % 4) * 22;
-      const w = 44 + (a % 3) * 16;
-      const mesa = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), mesaMat);
-      mesa.position.set(Math.cos(ang) * dist, h * 0.5 - 18, Math.sin(ang) * dist);
-      mesa.lookAt(0, mesa.position.y, 0);
-      horizonMesas.add(mesa);
-      if (a % 2 === 0) {
-        const mwf = new THREE.Mesh(new THREE.PlaneGeometry(10, h - 6), mesaWfMat);
-        mwf.position.copy(mesa.position).add(new THREE.Vector3(-Math.cos(ang) * (w * 0.51), 0, -Math.sin(ang) * (w * 0.51)));
+    const horizonHills = new THREE.Group();
+    const hillMat = new THREE.MeshStandardMaterial({ map: grassGreenTex, roughness: 0.72 });
+    const horizonWfMat = new THREE.MeshBasicMaterial({ map: waterfallTex, transparent: true, opacity: 0.90, side: THREE.DoubleSide });
+    // Sculpted smooth cosine hill profile via LatheGeometry (zero faceted seams!)
+    const hillProfile = [];
+    for (let k = 0; k <= 16; k++) {
+      const t = k / 16;
+      const r = 1.0 - Math.pow(t, 1.35) * 0.92;
+      const y = Math.sin(t * Math.PI * 0.5);
+      hillProfile.push(new THREE.Vector2(r, y));
+    }
+    const smoothHillGeo = new THREE.LatheGeometry(hillProfile, 28);
+    for (let a = 0; a < 18; a++) {
+      const ang = (a / 18) * Math.PI * 2;
+      const dist = 270 + (a % 3) * 45;
+      const rad = 52 + (a % 3) * 18;
+      const h = 48 + (a % 4) * 20;
+      const hill = new THREE.Mesh(smoothHillGeo, hillMat);
+      hill.scale.set(rad, h, rad);
+      hill.position.set(Math.cos(ang) * dist, -19, Math.sin(ang) * dist);
+      horizonHills.add(hill);
+      if (a % 3 === 0) {
+        const mwf = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 8.5, h * 0.78, 14, 1, true, -0.45, 0.9), horizonWfMat);
+        mwf.position.set(Math.cos(ang) * (dist - rad * 0.62), h * 0.36 - 19, Math.sin(ang) * (dist - rad * 0.62));
         mwf.lookAt(0, mwf.position.y, 0);
-        horizonMesas.add(mwf);
+        horizonHills.add(mwf);
       }
     }
-    scene.add(horizonMesas);
+    scene.add(horizonHills);
 
-    const hemiLight = new THREE.HemisphereLight(0xe6f8ff, 0x452c14, 1.25);
+    const hemiLight = new THREE.HemisphereLight(0xeef9ff, 0x3b2a17, 1.3);
     scene.add(hemiLight);
-    const dirLight = new THREE.DirectionalLight(0xfff9e8, 1.4);
-    dirLight.position.set(50, 105, 40);
+    const dirLight = new THREE.DirectionalLight(0xfff9e8, 1.45);
+    dirLight.position.set(55, 115, 45);
     scene.add(dirLight);
 
     // Dynamic Comfort Vignette
@@ -778,53 +899,76 @@
     vigPlane.renderOrder = 999;
     camera.add(vigPlane);
 
-    // 3D Radial Speed Lines + Sonic Boost Wind Cone
+    // 3D Radial Speed Lines + Smooth Fresnel Boost Aura Cone (Zero Wireframe Triangles!)
     const speedLinesGroup = new THREE.Group();
     const speedLineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
     for (let i = 0; i < 18; i++) {
       const ang = (i / 18) * Math.PI * 2;
-      const line = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.007, 0.95), speedLineMat);
+      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.95, 8), speedLineMat);
+      line.rotation.x = Math.PI / 2;
       line.position.set(Math.cos(ang) * 0.44, Math.sin(ang) * 0.34, -0.7 - (i % 3) * 0.25);
       speedLinesGroup.add(line);
     }
     camera.add(speedLinesGroup);
 
-    const boostAuraMat = new THREE.MeshBasicMaterial({
-      color: 0x1ae6ff,
+    const boostUniforms = { uAlpha: { value: 0 }, uTime: { value: 0 } };
+    const boostAuraMat = new THREE.ShaderMaterial({
+      uniforms: boostUniforms,
       transparent: true,
-      opacity: 0,
-      wireframe: true,
-      side: THREE.DoubleSide
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      vertexShader: `varying vec2 vUv; varying vec3 vNormalV; void main() { vUv = uv; vNormalV = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform float uAlpha; uniform float uTime; varying vec2 vUv; varying vec3 vNormalV;
+        void main() {
+          float rim = pow(1.0 - abs(vNormalV.z), 1.8);
+          float streak = 0.55 + 0.45 * sin(vUv.y * 24.0 + uTime * 18.0);
+          float fade = smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.1, vUv.y);
+          gl_FragColor = vec4(vec3(0.15, 0.90, 1.0), uAlpha * rim * streak * fade);
+        }`
     });
-    const boostAuraCone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.6, 12, 1, true), boostAuraMat);
+    const boostAuraCone = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.7, 32, 8, true), boostAuraMat);
     boostAuraCone.rotation.x = Math.PI / 2;
     boostAuraCone.position.set(0, -0.05, -0.95);
     camera.add(boostAuraCone);
 
-    // Translucent Blue Spin Ball Shell visible around Sonic during Roll / Spin Dash / Homing Attack
+    // Smooth Glowing Fresnel Spin Ball Shell (Zero Wireframe Triangles!)
+    const spinUniforms = { uAlpha: { value: 0 }, uTime: { value: 0 } };
+    const spinShellMat = new THREE.ShaderMaterial({
+      uniforms: spinUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec3 vNormalV; varying vec2 vUv; void main() { vUv = uv; vNormalV = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform float uAlpha; uniform float uTime; varying vec3 vNormalV; varying vec2 vUv;
+        void main() {
+          float rim = pow(1.0 - abs(vNormalV.z), 1.6);
+          float band = 0.6 + 0.4 * sin(vUv.y * 18.0 - uTime * 22.0);
+          gl_FragColor = vec4(vec3(0.1, 0.72, 1.0), uAlpha * (0.25 + rim * 0.85) * band);
+        }`
+    });
     const spinShellGroup = new THREE.Group();
-    const spinShellMat = new THREE.MeshBasicMaterial({ color: 0x008cff, transparent: true, opacity: 0, wireframe: true });
-    const spinShellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 10), spinShellMat);
-    const spinRingMat = new THREE.MeshBasicMaterial({ color: 0x70f3ff, transparent: true, opacity: 0 });
-    const spinRingMesh = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.04, 6, 20), spinRingMat);
+    const spinShellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.88, 28, 20), spinShellMat);
+    const spinRingMat = new THREE.MeshBasicMaterial({ color: 0x70f3ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const spinRingMesh = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.032, 12, 36), spinRingMat);
     spinShellGroup.add(spinShellMesh, spinRingMesh);
     spinShellGroup.position.set(0, 0.95, 0);
     playerRig.add(spinShellGroup);
 
-    // Subtle Sonic Nose Tip in bottom peripheral vision (signature Virtua Sonic touch!)
+    // Subtle Sonic Nose Tip
     const noseGroup = new THREE.Group();
-    const blueFurMat = new THREE.MeshStandardMaterial({ color: 0x1668eb, roughness: 0.45 });
-    const peachMat = new THREE.MeshStandardMaterial({ color: 0xf4c493, roughness: 0.55 });
-    const blackMat = new THREE.MeshStandardMaterial({ color: 0x11151f, roughness: 0.25 });
-    const snoutMesh = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), peachMat);
+    const blueFurMat = new THREE.MeshStandardMaterial({ color: 0x1668eb, roughness: 0.40 });
+    const peachMat = new THREE.MeshStandardMaterial({ color: 0xf4c493, roughness: 0.50 });
+    const blackMat = new THREE.MeshStandardMaterial({ color: 0x11151f, roughness: 0.20 });
+    const snoutMesh = new THREE.Mesh(new THREE.SphereGeometry(0.048, 20, 14), peachMat);
     snoutMesh.scale.set(1.15, 0.72, 1.25);
-    const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), blackMat);
+    const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.017, 16, 12), blackMat);
     noseTip.position.set(0, 0.014, -0.055);
     noseGroup.add(snoutMesh, noseTip);
     noseGroup.position.set(0, -0.145, -0.185);
     camera.add(noseGroup);
 
-    // Classic Virtua Sonic Visor HUD (Top-Left SCORE / TIME / RINGS + Speedometer Gauge)
+    // Classic Retro Arcade Visor HUD
     const hudCanvas = document.createElement('canvas');
     hudCanvas.width = 560; hudCanvas.height = 190;
     const hctx = hudCanvas.getContext('2d');
@@ -838,7 +982,6 @@
     hudMesh.renderOrder = 998;
     camera.add(hudMesh);
 
-    // Bottom Gesture Prompt Bar
     const promptCanvas = document.createElement('canvas');
     promptCanvas.width = 512; promptCanvas.height = 72;
     const pctx = promptCanvas.getContext('2d');
@@ -852,30 +995,27 @@
     promptMesh.renderOrder = 998;
     camera.add(promptMesh);
 
-    // Green Diamond Homing Lock-On Reticle
     const reticleMesh = new THREE.Mesh(
-      new THREE.TorusGeometry(1.35, 0.12, 8, 4),
+      new THREE.TorusGeometry(1.35, 0.10, 16, 32),
       new THREE.MeshBasicMaterial({ color: 0x1ae066 })
     );
     reticleMesh.visible = false;
     scene.add(reticleMesh);
 
-    // Articulated Sonic White Gloves + Folded Cuffs + Blue Arms
+    // High-Res Smooth Sonic Gloves + Arms
     function createSonicGlove(isRight) {
       const g = new THREE.Group();
-      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfafcff, roughness: 0.30 });
-      const cuffMat = new THREE.MeshStandardMaterial({ color: 0xe6eefc, roughness: 0.42 });
-      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), whiteMat);
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfafcff, roughness: 0.28 });
+      const cuffMat = new THREE.MeshStandardMaterial({ color: 0xe6eefc, roughness: 0.38 });
+      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.058, 20, 14), whiteMat);
       palm.scale.set(1.0, 0.76, 1.24);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.062, 0.064, 12), cuffMat);
-      cuff.rotation.x = Math.PI / 2;
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.022, 12, 24), cuffMat);
       cuff.position.z = 0.072;
-      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.034, 4, 8), whiteMat);
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.034, 8, 12), whiteMat);
       thumb.position.set(isRight ? -0.052 : 0.052, 0.015, -0.02);
       thumb.rotation.z = isRight ? 0.55 : -0.55;
-      // Curled fingers silhouette
       for (let f = -1; f <= 1; f++) {
-        const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.028, 4, 6), whiteMat);
+        const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.028, 8, 12), whiteMat);
         finger.position.set(f * 0.024, -0.008, -0.055);
         finger.rotation.x = Math.PI * 0.38;
         g.add(finger);
@@ -885,8 +1025,8 @@
     }
     const leftGlove = createSonicGlove(false);
     const rightGlove = createSonicGlove(true);
-    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 1, 8), blueFurMat);
-    const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 1, 8), blueFurMat);
+    const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 1, 14), blueFurMat);
+    const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 1, 14), blueFurMat);
     playerRig.add(leftGlove, rightGlove, leftArm, rightArm);
 
     function orientLimb(mesh, pStart, pEnd) {
@@ -897,24 +1037,30 @@
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
     }
 
-    // Sonic Red-and-White Sneakers + Blue Legs visible when looking down in VR!
+    // Smooth High-Res Sonic Sneakers
     function createSonicShoe(xOffset) {
       const shoe = new THREE.Group();
-      const redMat = new THREE.MeshStandardMaterial({ color: 0xe61a24, roughness: 0.28 });
-      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38 });
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xe61a24, roughness: 0.24 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32 });
       const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd600, metalness: 0.55, roughness: 0.22 });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.088, 0.27), redMat);
-      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.122, 0.044, 0.068), whiteMat);
-      strap.position.y = 0.012;
-      const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.06, 10), whiteMat);
-      sock.position.set(0, 0.068, 0.04);
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.36, 8), blueFurMat);
-      leg.position.set(0, 0.26, 0.04);
-      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.042, 0.052), goldMat);
-      buckle.position.set(xOffset > 0 ? 0.062 : -0.062, 0.012, 0);
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.024, 0.28), whiteMat);
-      sole.position.y = -0.045;
-      shoe.add(body, strap, sock, leg, buckle, sole);
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.145, 12, 20), redMat);
+      upper.rotation.x = Math.PI / 2;
+      upper.scale.set(1.05, 1.0, 0.78);
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.015, 12, 24), whiteMat);
+      strap.scale.set(1.08, 0.76, 1.25);
+      const sole = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.155, 12, 20), whiteMat);
+      sole.rotation.x = Math.PI / 2;
+      sole.scale.set(1.08, 1.05, 0.34);
+      sole.position.y = -0.036;
+      const sock = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.02, 12, 24), whiteMat);
+      sock.rotation.x = Math.PI / 2;
+      sock.position.set(0, 0.062, 0.052);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.36, 14), blueFurMat);
+      leg.position.set(0, 0.25, 0.052);
+      const buckle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.018, 16), goldMat);
+      buckle.rotation.z = Math.PI / 2;
+      buckle.position.set(xOffset > 0 ? 0.064 : -0.064, 0.008, 0);
+      shoe.add(upper, strap, sole, sock, leg, buckle);
       shoe.position.set(xOffset, 0.065, -0.05);
       return shoe;
     }
@@ -922,11 +1068,11 @@
     const rightShoe = createSonicShoe(0.14);
     playerRig.add(leftShoe, rightShoe);
 
-    // Burst Particle Pool (Golden Ring Sparkles & Badnik Explosion Stars)
+    // Burst Particle Pool + Ambient Drifting Forest Petals
     const particleGroup = new THREE.Group();
     scene.add(particleGroup);
     const particles = [];
-    const pGeo = new THREE.OctahedronGeometry(0.22, 0);
+    const pGeo = new THREE.SphereGeometry(0.18, 10, 8);
     for (let i = 0; i < 36; i++) {
       const m = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: 0xffd600 }));
       m.visible = false;
@@ -947,6 +1093,18 @@
       }
     }
 
+    const petalGroup = new THREE.Group();
+    scene.add(petalGroup);
+    const petals = [];
+    const petalGeo = new THREE.CircleGeometry(0.13, 12);
+    const petalMat = new THREE.MeshBasicMaterial({ color: 0xff9ed8, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+    for (let i = 0; i < 70; i++) {
+      const m = new THREE.Mesh(petalGeo, petalMat);
+      m.position.set((Math.random() - 0.5) * 26, Math.random() * 14, (Math.random() - 0.5) * 26);
+      petalGroup.add(m);
+      petals.push({ mesh: m, speedY: 0.7 + Math.random() * 0.8, sway: Math.random() * 6 });
+    }
+
     // World Meshes Container
     const worldGroup = new THREE.Group();
     scene.add(worldGroup);
@@ -955,27 +1113,75 @@
     const entityMeshes = new Map();
     const animatedProps = [];
 
+    const frondCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(1.4, 0.9, 0),
+      new THREE.Vector3(2.9, 0.4, 0),
+      new THREE.Vector3(4.1, -0.9, 0)
+    ]);
+    const frondGeo = new THREE.TubeGeometry(frondCurve, 14, 0.30, 8, false);
+    frondGeo.scale(1, 0.24, 1.8);
+
     function createPalmTree(pos) {
       const tree = new THREE.Group();
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa25920, roughness: 0.8 });
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0x16d148, roughness: 0.5, side: THREE.DoubleSide });
-      let y = 0, lean = 0;
-      for (let i = 0; i < 6; i++) {
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.32 - i * 0.025, 0.38 - i * 0.025, 1.35, 7), trunkMat);
-        seg.position.set(lean, y + 0.65, 0);
-        seg.rotation.z = -0.07 * i;
-        tree.add(seg);
-        y += 1.25;
-        lean += 0.14 * i;
-      }
-      for (let f = 0; f < 6; f++) {
-        const ang = (f / 6) * Math.PI * 2;
-        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.75, 4.4, 4), leafMat);
-        frond.position.set(lean + Math.cos(ang) * 1.9, y + 0.2, Math.sin(ang) * 1.9);
-        frond.rotation.z = -Math.PI * 0.42;
-        frond.rotation.y = -ang;
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0xa25920, roughness: 0.72 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x16d148, roughness: 0.45 });
+      const trunkCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.4, 2.8, 0),
+        new THREE.Vector3(1.2, 5.6, 0),
+        new THREE.Vector3(2.2, 8.2, 0)
+      ]);
+      const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 14, 0.34, 12, false), trunkMat);
+      tree.add(trunk);
+      for (let f = 0; f < 7; f++) {
+        const ang = (f / 7) * Math.PI * 2;
+        const frond = new THREE.Mesh(frondGeo, leafMat);
+        frond.position.set(2.2, 8.2, 0);
+        frond.rotation.y = ang;
         tree.add(frond);
       }
+      tree.position.copy(pos);
+      return tree;
+    }
+
+    // Smooth Curved Woodland & Sakura Blossom Trees
+    const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.82 });
+    const foliageGreenMat = new THREE.MeshStandardMaterial({ color: 0x1e9e44, roughness: 0.62 });
+    const foliageDeepMat = new THREE.MeshStandardMaterial({ color: 0x13702f, roughness: 0.68 });
+    const sakuraPinkMat = new THREE.MeshStandardMaterial({ color: 0xff8ed1, emissive: 0x330820, roughness: 0.50 });
+    const sakuraSoftMat = new THREE.MeshStandardMaterial({ color: 0xffbce6, emissive: 0x240618, roughness: 0.45 });
+    const canopyPuffGeo = new THREE.SphereGeometry(1, 20, 14);
+
+    function createForestTree(pos, isSakura, scale = 1.0, seed = 0) {
+      const tree = new THREE.Group();
+      const swayX = Math.sin(seed * 1.7) * 0.75;
+      const swayZ = Math.cos(seed * 2.1) * 0.65;
+      const trunkCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(swayX * 0.3, 2.6, swayZ * 0.3),
+        new THREE.Vector3(swayX * 0.8, 5.4, swayZ * 0.7),
+        new THREE.Vector3(swayX, 7.6, swayZ)
+      ]);
+      const trunk = new THREE.Mesh(new THREE.TubeGeometry(trunkCurve, 10, 0.54, 12, false), treeTrunkMat);
+      tree.add(trunk);
+
+      const matA = isSakura ? sakuraPinkMat : foliageGreenMat;
+      const matB = isSakura ? sakuraSoftMat : foliageDeepMat;
+      const puffs = [
+        [swayX, 8.7, swayZ, 3.7, matA],
+        [swayX - 2.3, 7.5, swayZ + 1.4, 2.8, matB],
+        [swayX + 2.4, 7.7, swayZ - 1.1, 2.9, matA],
+        [swayX + 0.4, 7.3, swayZ + 2.4, 2.6, matB],
+        [swayX - 1.1, 9.9, swayZ - 1.2, 2.5, matB]
+      ];
+      for (const [px, py, pz, r, m] of puffs) {
+        const puff = new THREE.Mesh(canopyPuffGeo, m);
+        puff.scale.set(r * 1.15, r * 0.76, r * 1.15);
+        puff.position.set(px, py, pz);
+        tree.add(puff);
+      }
+      tree.scale.setScalar(scale);
       tree.position.copy(pos);
       return tree;
     }
@@ -983,22 +1189,24 @@
     function createSunflower(pos) {
       const flower = new THREE.Group();
       const stem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.18, 3.2, 7),
+        new THREE.CylinderGeometry(0.13, 0.17, 3.2, 12),
         new THREE.MeshStandardMaterial({ color: 0x12aa3b })
       );
       stem.position.y = 1.6;
       const head = new THREE.Group();
       head.position.y = 3.35;
       const center = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.58, 0.58, 0.28, 12),
+        new THREE.SphereGeometry(0.58, 18, 12),
         new THREE.MeshStandardMaterial({ color: 0x73320d })
       );
-      center.rotation.x = Math.PI / 2;
+      center.scale.z = 0.38;
       head.add(center);
       const petalMat = new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0x442a00 });
+      const petalGeo = new THREE.SphereGeometry(0.24, 14, 10);
+      petalGeo.scale(0.85, 1.65, 0.38);
       for (let p = 0; p < 10; p++) {
         const ang = (p / 10) * Math.PI * 2;
-        const petal = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.65, 0.14), petalMat);
+        const petal = new THREE.Mesh(petalGeo, petalMat);
         petal.position.set(Math.cos(ang) * 0.72, Math.sin(ang) * 0.72, 0);
         petal.rotation.z = ang - Math.PI / 2;
         head.add(petal);
@@ -1009,27 +1217,60 @@
       return flower;
     }
 
-    function createTotemPole(pos) {
+    function createTotemPole(pos, isForest) {
       const totem = new THREE.Group();
+      const stoneColor = isForest ? 0x627366 : 0xb36426;
       const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.68, 0.74, 5.2, 8),
-        new THREE.MeshStandardMaterial({ color: 0xb36426, roughness: 0.75 })
+        new THREE.CylinderGeometry(0.66, 0.78, 5.4, 18),
+        new THREE.MeshStandardMaterial({ color: stoneColor, roughness: 0.75 })
       );
-      body.position.y = 2.6;
+      body.position.y = 2.7;
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.75, 16, 12),
+        new THREE.MeshStandardMaterial({ color: isForest ? 0x26a34c : 0xffd600 })
+      );
+      cap.position.y = 5.4;
       const wings = new THREE.Mesh(
-        new THREE.BoxGeometry(3.8, 0.7, 0.35),
-        new THREE.MeshStandardMaterial({ color: 0x18c448 })
+        new THREE.CapsuleGeometry(0.26, 3.2, 8, 14),
+        new THREE.MeshStandardMaterial({ color: isForest ? 0xff8ed1 : 0x18c448 })
       );
+      wings.rotation.z = Math.PI / 2;
       wings.position.y = 4.2;
-      const beak = new THREE.Mesh(
-        new THREE.ConeGeometry(0.36, 0.9, 6),
-        new THREE.MeshStandardMaterial({ color: 0xffd600 })
-      );
-      beak.rotation.x = Math.PI / 2;
-      beak.position.set(0, 4.3, 0.85);
-      totem.add(body, wings, beak);
+      totem.add(body, cap, wings);
       totem.position.copy(pos);
       return totem;
+    }
+
+    // Helper: Build a continuous shared-vertex strip mesh so computeVertexNormals() is 100% silky smooth!
+    function buildSmoothRibbonMesh(rows, mat) {
+      if (rows.length < 2) return null;
+      const cols = rows[0].pts.length;
+      const pos = [];
+      const uv = [];
+      const idx = [];
+      for (let r = 0; r < rows.length; r++) {
+        const row = rows[r];
+        for (let c = 0; c < cols; c++) {
+          const p = row.pts[c];
+          pos.push(p.x, p.y, p.z);
+          uv.push(row.u[c], row.v);
+        }
+      }
+      for (let r = 0; r < rows.length - 1; r++) {
+        for (let c = 0; c < cols - 1; c++) {
+          const i00 = r * cols + c;
+          const i10 = (r + 1) * cols + c;
+          const i01 = r * cols + (c + 1);
+          const i11 = (r + 1) * cols + (c + 1);
+          idx.push(i00, i01, i10, i01, i11, i10);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return new THREE.Mesh(geo, mat);
     }
 
     function populateWorld(zoneId) {
@@ -1038,85 +1279,125 @@
       animatedProps.length = 0;
       zone = buildZone(zoneId);
 
-      // Update sky gradient per zone
-      if (zoneId === 'hyper') {
+      const isForest = zoneId === 'forest';
+      const activeGrassTex = isForest ? grassForestTex : grassGreenTex;
+      const activeSlopeTex = isForest ? slopeForestTex : slopeGreenTex;
+      petalGroup.visible = isForest;
+
+      if (isForest) {
+        skyUniforms.topColor.value.setHex(0x1f5278);
+        skyUniforms.midColor.value.setHex(0x7ad4b6);
+        skyUniforms.botColor.value.setHex(0xffe1c7);
+        scene.fog.color.setHex(0xbbe8d2);
+        waterMat.color.setHex(0x16888a);
+        hillMat.map = grassForestTex;
+        valleyMat.map = grassForestTex;
+      } else if (zoneId === 'hyper') {
         skyUniforms.topColor.value.setHex(0x6b1d78);
         skyUniforms.midColor.value.setHex(0xff723b);
         skyUniforms.botColor.value.setHex(0xffcc70);
         scene.fog.color.setHex(0xffa66b);
+        waterMat.color.setHex(0x1266c9);
+        hillMat.map = grassGreenTex;
+        valleyMat.map = grassGreenTex;
       } else if (zoneId === 'citadel') {
         skyUniforms.topColor.value.setHex(0x0945bd);
         skyUniforms.midColor.value.setHex(0x2198ff);
         skyUniforms.botColor.value.setHex(0xa6e9ff);
         scene.fog.color.setHex(0x68cfff);
+        waterMat.color.setHex(0x0b7be6);
+        hillMat.map = grassGreenTex;
+        valleyMat.map = grassGreenTex;
       } else {
         skyUniforms.topColor.value.setHex(0x0b5ee8);
         skyUniforms.midColor.value.setHex(0x3ec6ff);
         skyUniforms.botColor.value.setHex(0xbef0ff);
         scene.fog.color.setHex(0x7be2ff);
+        waterMat.color.setHex(0x0d7ee8);
+        hillMat.map = grassGreenTex;
+        valleyMat.map = grassGreenTex;
       }
+      hillMat.needsUpdate = true;
+      valleyMat.needsUpdate = true;
 
-      // 1. Track Surfaces: Emerald Grass vs Wooden Suspension Bridges + Checkerboard Cliffs + Tunnels
-      const topPos = [], topUv = [], topIdx = [];
-      const bridgePos = [], bridgeUv = [], bridgeIdx = [];
-      const wallPos = [], wallUv = [], wallIdx = [];
-      let tv = 0, bv = 0, wv = 0;
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x69340e, roughness: 0.72 });
+      const tunnelMat = new THREE.MeshStandardMaterial({ map: activeSlopeTex, roughness: 0.70, side: THREE.DoubleSide });
+      const grassMat = new THREE.MeshStandardMaterial({ map: activeGrassTex, roughness: 0.55, side: THREE.DoubleSide });
+      const slopeMat = new THREE.MeshStandardMaterial({ map: activeSlopeTex, roughness: 0.75, side: THREE.DoubleSide });
+      const bridgeMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.72, side: THREE.DoubleSide });
 
-      const postMat = new THREE.MeshStandardMaterial({ color: 0x69340e, roughness: 0.8 });
-      const tunnelMat = new THREE.MeshStandardMaterial({ map: soilTex, roughness: 0.75, side: THREE.DoubleSide });
+      // Build continuous contiguous strips separated only at gaps/bridges so every curve & hill is silky smooth!
+      let grassRows = [];
+      let slopeRows = [];
+      let bridgeRows = [];
 
-      for (let i = 0; i < zone.samples.length - 1; i++) {
+      const flushGrass = () => {
+        if (grassRows.length >= 2) worldGroup.add(buildSmoothRibbonMesh(grassRows, grassMat));
+        grassRows = [];
+      };
+      const flushSlope = () => {
+        if (slopeRows.length >= 2) worldGroup.add(buildSmoothRibbonMesh(slopeRows, slopeMat));
+        slopeRows = [];
+      };
+      const flushBridge = () => {
+        if (bridgeRows.length >= 2) worldGroup.add(buildSmoothRibbonMesh(bridgeRows, bridgeMat));
+        bridgeRows = [];
+      };
+
+      for (let i = 0; i < zone.samples.length; i++) {
         const a = zone.samples[i];
-        const b = zone.samples[i + 1];
-        if (a.isGap && b.isGap) continue;
+        const hw = a.halfWidth;
 
-        const la = a.pos.clone().addScaledVector(a.right, -a.halfWidth);
-        const ra = a.pos.clone().addScaledVector(a.right, a.halfWidth);
-        const lb = b.pos.clone().addScaledVector(b.right, -b.halfWidth);
-        const rb = b.pos.clone().addScaledVector(b.right, b.halfWidth);
-
-        if (a.isBridge) {
-          bridgePos.push(la.x, la.y, la.z, ra.x, ra.y, ra.z, lb.x, lb.y, lb.z, rb.x, rb.y, rb.z);
-          bridgeUv.push(0, i * 0.6, 1, i * 0.6, 0, (i + 1) * 0.6, 1, (i + 1) * 0.6);
-          bridgeIdx.push(bv, bv + 1, bv + 2, bv + 1, bv + 3, bv + 2);
-          bv += 4;
-          if (i % 3 === 0) {
-            const postL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.35, 0.28), postMat);
-            postL.position.copy(la).addScaledVector(a.up, 0.65);
+        if (a.isGap) {
+          flushGrass();
+          flushSlope();
+          flushBridge();
+        } else if (a.isBridge) {
+          flushGrass();
+          flushSlope();
+          const p0 = a.pos.clone().addScaledVector(a.right, -hw);
+          const p1 = a.pos.clone();
+          const p2 = a.pos.clone().addScaledVector(a.right, hw);
+          bridgeRows.push({ pts: [p0, p1, p2], u: [0, 0.5, 1], v: i * 0.25 });
+          if (i % 6 === 0) {
+            const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.35, 12), postMat);
+            postL.position.copy(p0).addScaledVector(a.up, 0.65);
             const postR = postL.clone();
-            postR.position.copy(ra).addScaledVector(a.up, 0.65);
+            postR.position.copy(p2).addScaledVector(a.up, 0.65);
             worldGroup.add(postL, postR);
           }
         } else {
-          topPos.push(la.x, la.y, la.z, ra.x, ra.y, ra.z, lb.x, lb.y, lb.z, rb.x, rb.y, rb.z);
-          topUv.push(0, i * 0.5, 2, i * 0.5, 0, (i + 1) * 0.5, 2, (i + 1) * 0.5);
-          topIdx.push(tv, tv + 1, tv + 2, tv + 1, tv + 3, tv + 2);
-          tv += 4;
+          flushBridge();
+          // Smooth 5-point curved grass cross-section with rounded lip edges!
+          const g0 = a.pos.clone().addScaledVector(a.right, -hw * 1.08).addScaledVector(a.up, -0.35);
+          const g1 = a.pos.clone().addScaledVector(a.right, -hw * 0.92).addScaledVector(a.up, 0.04);
+          const g2 = a.pos.clone();
+          const g3 = a.pos.clone().addScaledVector(a.right, hw * 0.92).addScaledVector(a.up, 0.04);
+          const g4 = a.pos.clone().addScaledVector(a.right, hw * 1.08).addScaledVector(a.up, -0.35);
+          grassRows.push({ pts: [g0, g1, g2, g3, g4], u: [0, 0.12, 0.5, 0.88, 1], v: i * 0.18 });
+
+          if (!a.isLoop) {
+            // Smooth S-curved rolling grassy embankment flaring organically outward to valley floor
+            const lShoulder = g0;
+            const lMid = g0.clone().addScaledVector(a.right, -3.4).add(new THREE.Vector3(0, -5.2, 0));
+            const lFoot = g0.clone().addScaledVector(a.right, -9.5).add(new THREE.Vector3(0, -14.5, 0));
+            const rShoulder = g4;
+            const rMid = g4.clone().addScaledVector(a.right, 3.4).add(new THREE.Vector3(0, -5.2, 0));
+            const rFoot = g4.clone().addScaledVector(a.right, 9.5).add(new THREE.Vector3(0, -14.5, 0));
+            slopeRows.push({
+              pts: [lFoot, lMid, lShoulder, rShoulder, rMid, rFoot],
+              u: [0, 0.18, 0.35, 0.65, 0.82, 1],
+              v: i * 0.12
+            });
+          } else {
+            flushSlope();
+          }
         }
 
-        // Checkerboard cliff walls hanging below solid non-bridge non-loop track
-        if (!a.isLoop && !b.isLoop && !a.isBridge) {
-          const drop = 11.5;
-          const laB = la.clone().add(new THREE.Vector3(0, -drop, 0));
-          const lbB = lb.clone().add(new THREE.Vector3(0, -drop, 0));
-          const raB = ra.clone().add(new THREE.Vector3(0, -drop, 0));
-          const rbB = rb.clone().add(new THREE.Vector3(0, -drop, 0));
-
-          wallPos.push(la.x, la.y, la.z, lb.x, lb.y, lb.z, laB.x, laB.y, laB.z, lbB.x, lbB.y, lbB.z);
-          wallUv.push(i * 0.25, 0, (i + 1) * 0.25, 0, i * 0.25, 2, (i + 1) * 0.25, 2);
-          wallIdx.push(wv, wv + 1, wv + 2, wv + 1, wv + 3, wv + 2);
-          wv += 4;
-
-          wallPos.push(ra.x, ra.y, ra.z, rb.x, rb.y, rb.z, raB.x, raB.y, raB.z, rbB.x, rbB.y, rbB.z);
-          wallUv.push(i * 0.25, 0, (i + 1) * 0.25, 0, i * 0.25, 2, (i + 1) * 0.25, 2);
-          wallIdx.push(wv, wv + 2, wv + 1, wv + 1, wv + 2, wv + 3);
-          wv += 4;
-        }
-
-        // Checkerboard Stone S-Tunnel Arches
-        if (a.isTunnel && i % 2 === 0) {
+        // Smooth Stone/Moss Tunnel Arches
+        if (a.isTunnel && i % 4 === 0) {
           const arch = new THREE.Mesh(
-            new THREE.TorusGeometry(a.halfWidth + 0.4, 0.72, 6, 12, Math.PI),
+            new THREE.TorusGeometry(hw + 0.6, 0.82, 14, 28, Math.PI),
             tunnelMat
           );
           arch.position.copy(a.pos);
@@ -1126,7 +1407,8 @@
         }
 
         // Dash Panel Chevrons
-        if (a.isBoost && i % 2 === 0) {
+        if (a.isBoost && i % 4 === 0 && i < zone.samples.length - 1) {
+          const b = zone.samples[i + 1];
           const pad = new THREE.Mesh(
             new THREE.PlaneGeometry(3.2, 3.6),
             new THREE.MeshBasicMaterial({ map: dashTex, side: THREE.DoubleSide })
@@ -1137,122 +1419,116 @@
           worldGroup.add(pad);
         }
 
-        // Palm Trees, Sunflowers, Totems, Checkerboard Waterfall Cliffs & Clouds
-        if (!a.isLoop && !a.isBridge && !a.isTunnel) {
-          if (i % 14 === 5) {
-            const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
-            const treePos = a.pos.clone().addScaledVector(a.right, side * (a.halfWidth + 1.6));
-            worldGroup.add(createPalmTree(treePos));
+        // Flora & Scenery
+        if (!a.isLoop && !a.isBridge && !a.isTunnel && !a.isGap) {
+          if (isForest) {
+            if (i % 14 === 2) {
+              const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
+              const isSakura = (i % 28 === 2);
+              const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.2 + (i % 3) * 1.4)).add(new THREE.Vector3(0, -1.4, 0));
+              worldGroup.add(createForestTree(tPos, isSakura, 1.0 + (i % 4) * 0.15, i));
+            }
+            if (i % 24 === 8) {
+              const side = (i % 2 === 0) ? -1 : 1;
+              const farPos = a.pos.clone().addScaledVector(a.right, side * (hw + 14 + (i % 5) * 2)).add(new THREE.Vector3(0, -4.5, 0));
+              worldGroup.add(createForestTree(farPos, (i % 3 === 0), 1.45, i));
+            }
+          } else {
+            if (i % 28 === 10) {
+              const side = (Math.floor(i / 28) % 2 === 0) ? 1 : -1;
+              const treePos = a.pos.clone().addScaledVector(a.right, side * (hw + 2.6)).add(new THREE.Vector3(0, -1.2, 0));
+              worldGroup.add(createPalmTree(treePos));
+            }
           }
-          if (i % 11 === 2) {
-            const side = (Math.floor(i / 11) % 2 === 0) ? -1 : 1;
-            const flPos = a.pos.clone().addScaledVector(a.right, side * (a.halfWidth + 0.9));
+          if (i % 22 === 4) {
+            const side = (Math.floor(i / 22) % 2 === 0) ? -1 : 1;
+            const flPos = a.pos.clone().addScaledVector(a.right, side * (hw + 1.1));
             const fl = createSunflower(flPos);
             fl.lookAt(a.pos.x, flPos.y, a.pos.z);
             worldGroup.add(fl);
           }
-          if (i % 34 === 16) {
-            const side = (Math.floor(i / 34) % 2 === 0) ? 1 : -1;
-            const tPos = a.pos.clone().addScaledVector(a.right, side * (a.halfWidth + 2.4));
-            const totem = createTotemPole(tPos);
+          if (i % 68 === 32) {
+            const side = (Math.floor(i / 68) % 2 === 0) ? 1 : -1;
+            const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.4)).add(new THREE.Vector3(0, -1.5, 0));
+            const totem = createTotemPole(tPos, isForest);
             totem.lookAt(a.pos.x, tPos.y, a.pos.z);
             worldGroup.add(totem);
           }
         }
 
-        if (i % 24 === 8) {
-          const side = (Math.floor(i / 24) % 2 === 0) ? -1 : 1;
-          const cliffPos = a.pos.clone().addScaledVector(a.right, side * (a.halfWidth + 16)).add(new THREE.Vector3(0, -2, 0));
-          const cliff = new THREE.Mesh(new THREE.BoxGeometry(10, 26, 10), tunnelMat);
-          cliff.position.copy(cliffPos);
-          worldGroup.add(cliff);
+        // Smooth Sculpted Natural Hills + Soft Waterfalls (Zero Blocky Pillars!)
+        if (i % 48 === 16) {
+          const side = (Math.floor(i / 48) % 2 === 0) ? -1 : 1;
+          const cliffPos = a.pos.clone().addScaledVector(a.right, side * (hw + 24)).add(new THREE.Vector3(0, -19, 0));
+          const mound = new THREE.Mesh(smoothHillGeo, hillMat);
+          mound.scale.set(16, 26, 16);
+          mound.position.copy(cliffPos);
+          worldGroup.add(mound);
 
           const wf = new THREE.Mesh(
-            new THREE.PlaneGeometry(4.4, 24),
-            new THREE.MeshBasicMaterial({ map: waterfallTex, side: THREE.DoubleSide })
+            new THREE.CylinderGeometry(2.4, 3.6, 21, 14, 1, true, -0.55, 1.1),
+            horizonWfMat
           );
-          wf.position.copy(cliffPos).addScaledVector(a.right, -side * 5.05);
-          wf.lookAt(a.pos.x, cliffPos.y, a.pos.z);
+          wf.position.copy(cliffPos).add(new THREE.Vector3(0, 11.5, 0)).addScaledVector(a.right, -side * 10.5);
+          wf.lookAt(a.pos.x, wf.position.y, a.pos.z);
           worldGroup.add(wf);
         }
 
-        if (i % 26 === 3) {
+        if (i % 52 === 6) {
           const cloud = new THREE.Group();
-          const cMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-          const c1 = new THREE.Mesh(new THREE.SphereGeometry(4.2, 8, 6), cMat);
-          const c2 = new THREE.Mesh(new THREE.SphereGeometry(3.2, 8, 6), cMat);
-          c2.position.set(3.5, -0.6, 0.5);
-          const c3 = new THREE.Mesh(new THREE.SphereGeometry(3.0, 8, 6), cMat);
-          c3.position.set(-3.4, -0.7, -0.4);
+          const cMat = new THREE.MeshBasicMaterial({ color: isForest ? 0xfff0f8 : 0xffffff });
+          const c1 = new THREE.Mesh(new THREE.SphereGeometry(4.5, 16, 12), cMat);
+          const c2 = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 10), cMat);
+          c2.position.set(3.6, -0.5, 0.5);
+          const c3 = new THREE.Mesh(new THREE.SphereGeometry(3.2, 14, 10), cMat);
+          c3.position.set(-3.5, -0.6, -0.4);
           cloud.add(c1, c2, c3);
-          cloud.scale.set(1.5, 0.72, 1.1);
-          cloud.position.copy(a.pos).addScaledVector(a.right, (i % 2 === 0 ? 1 : -1) * 32).add(new THREE.Vector3(0, 24, 0));
+          cloud.scale.set(1.6, 0.68, 1.15);
+          cloud.position.copy(a.pos).addScaledVector(a.right, (i % 2 === 0 ? 1 : -1) * 34).add(new THREE.Vector3(0, 27, 0));
           worldGroup.add(cloud);
         }
       }
-
-      const trackGeo = new THREE.BufferGeometry();
-      trackGeo.setAttribute('position', new THREE.Float32BufferAttribute(topPos, 3));
-      trackGeo.setAttribute('uv', new THREE.Float32BufferAttribute(topUv, 2));
-      trackGeo.setIndex(topIdx);
-      trackGeo.computeVertexNormals();
-      worldGroup.add(new THREE.Mesh(trackGeo, new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.48, side: THREE.DoubleSide })));
-
-      if (bridgePos.length > 0) {
-        const bGeo = new THREE.BufferGeometry();
-        bGeo.setAttribute('position', new THREE.Float32BufferAttribute(bridgePos, 3));
-        bGeo.setAttribute('uv', new THREE.Float32BufferAttribute(bridgeUv, 2));
-        bGeo.setIndex(bridgeIdx);
-        bGeo.computeVertexNormals();
-        worldGroup.add(new THREE.Mesh(bGeo, new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.75, side: THREE.DoubleSide })));
-      }
-
-      const wallGeo = new THREE.BufferGeometry();
-      wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
-      wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2));
-      wallGeo.setIndex(wallIdx);
-      wallGeo.computeVertexNormals();
-      worldGroup.add(new THREE.Mesh(wallGeo, tunnelMat));
+      flushGrass();
+      flushSlope();
+      flushBridge();
 
       // Giant Goal Ring
       const endS = zone.samples[zone.samples.length - 1];
       const goalMesh = new THREE.Mesh(
-        new THREE.TorusGeometry(3.6, 0.45, 12, 28),
+        new THREE.TorusGeometry(3.6, 0.45, 20, 44),
         new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xffaa00, emissiveIntensity: 0.6 })
       );
       goalMesh.position.copy(endS.pos).add(new THREE.Vector3(0, 3.8, 0));
       animatedProps.push({ kind: 'goal', obj: goalMesh });
       worldGroup.add(goalMesh);
 
-      // Entities: Rings, Moto-Bugs, Buzz Bombers, CRT Item Monitors, Star Springs, Spikes
-      const ringGeo = new THREE.TorusGeometry(0.72, 0.17, 8, 18);
-      const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.4 });
-      const spikeGeo = new THREE.ConeGeometry(0.7, 1.45, 10);
-      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.65, roughness: 0.22 });
+      // Entities: Smooth High-Segment Rings, Badniks, Item Monitors, Star Springs, Spikes
+      const ringGeo = new THREE.TorusGeometry(0.72, 0.17, 16, 32);
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.5 });
+      const spikeGeo = new THREE.ConeGeometry(0.68, 1.45, 24);
+      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.65, roughness: 0.20 });
 
       zone.entities.forEach((e) => {
         let mesh;
         if (e.type === 'bot') {
           mesh = new THREE.Group();
           if (e.isFlyer) {
-            // Buzz Bomber hovering Badnik with translucent wings!
-            const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.85, 6, 10), new THREE.MeshStandardMaterial({ color: 0x1680ff }));
+            const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.85, 12, 18), new THREE.MeshStandardMaterial({ color: 0x1680ff }));
             body.rotation.x = Math.PI / 2;
-            const tail = new THREE.Mesh(new THREE.SphereGeometry(0.42), new THREE.MeshStandardMaterial({ color: 0xffd600 }));
+            const tail = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffd600 }));
             tail.position.z = 0.68;
-            const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.05, 0.45), new THREE.MeshBasicMaterial({ color: 0xb0f4ff, transparent: true, opacity: 0.75 }));
-            wingL.position.set(-0.7, 0.45, 0);
-            wingL.rotation.z = 0.3;
+            const wingL = new THREE.Mesh(new THREE.CircleGeometry(0.62, 18), new THREE.MeshBasicMaterial({ color: 0xb0f4ff, transparent: true, opacity: 0.72, side: THREE.DoubleSide }));
+            wingL.scale.set(1.3, 0.45, 1);
+            wingL.rotation.x = Math.PI / 2;
+            wingL.position.set(-0.65, 0.45, 0);
             const wingR = wingL.clone();
-            wingR.position.x = 0.7;
-            wingR.rotation.z = -0.3;
+            wingR.position.x = 0.65;
             mesh.add(body, tail, wingL, wingR);
           } else {
-            // Classic Moto-Bug Badnik
-            const shell = new THREE.Mesh(new THREE.SphereGeometry(0.9, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: 0xff2438 }));
-            const chassis = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.45, 12), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+            const shell = new THREE.Mesh(new THREE.SphereGeometry(0.9, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: 0xff2438 }));
+            const chassis = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.45, 22), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
             chassis.position.y = -0.15;
-            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.17), new THREE.MeshBasicMaterial({ color: 0xfff08a }));
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff08a }));
             eyeL.position.set(-0.32, 0.16, 0.78);
             const eyeR = eyeL.clone();
             eyeR.position.x = 0.32;
@@ -1260,23 +1536,24 @@
           }
         } else if (e.type === 'monitor') {
           mesh = new THREE.Group();
-          const box = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.2), new THREE.MeshStandardMaterial({ color: 0x7c879c, metalness: 0.5, roughness: 0.3 }));
-          const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), new THREE.MeshBasicMaterial({ map: e.kind === 'boost' ? monBoostTex : monRingTex }));
-          screen.position.z = 0.62;
+          const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 1.35, 24), new THREE.MeshStandardMaterial({ color: 0x7c879c, metalness: 0.5, roughness: 0.25 }));
+          const screen = new THREE.Mesh(new THREE.CircleGeometry(0.56, 28), new THREE.MeshBasicMaterial({ map: e.kind === 'boost' ? monBoostTex : monRingTex }));
+          screen.position.z = 0.94;
           const screenBack = screen.clone();
-          screenBack.position.z = -0.62;
+          screenBack.position.z = -0.94;
           screenBack.rotation.y = Math.PI;
-          const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0x263147 }));
+          const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 0.5, 18), new THREE.MeshStandardMaterial({ color: 0x263147 }));
           ped.position.y = -0.85;
-          mesh.add(box, screen, screenBack, ped);
+          mesh.add(pod, screen, screenBack, ped);
         } else if (e.type === 'spring') {
           mesh = new THREE.Group();
-          const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.32, 16), new THREE.MeshStandardMaterial({ color: 0xff2233 }));
+          const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.32, 28), new THREE.MeshStandardMaterial({ color: 0xff2233 }));
           pad.position.y = 0.25;
           const star = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.34, 5), new THREE.MeshBasicMaterial({ color: 0xffd600 }));
           star.position.y = 0.27;
-          const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.45, 10), new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.7 }));
-          coil.position.y = -0.1;
+          const coil = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.10, 10, 22), new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.7 }));
+          coil.rotation.x = Math.PI / 2;
+          coil.position.y = -0.05;
           mesh.add(pad, star, coil);
         } else {
           mesh = new THREE.Mesh(
@@ -1379,7 +1656,6 @@
     }
 
     function drawVrHud() {
-      // Top-left Retro Sonic SCORE / TIME / RINGS + Boost Gauge
       hctx.clearRect(0, 0, 560, 190);
       hctx.fillStyle = 'rgba(4, 14, 38, 0.72)';
       hctx.beginPath();
@@ -1402,13 +1678,11 @@
       drawRow('TIME', formatClock(state.elapsed), 84);
       drawRow('RINGS', String(state.rings), 124, state.rings === 0 ? '#ff4a5e' : '#ffffff');
 
-      // Boost Bar along bottom of arcade panel
       hctx.fillStyle = '#0a1c44';
       hctx.fillRect(21, 142, 300, 18);
       hctx.fillStyle = state.isBoosting ? '#00f0ff' : '#1ae066';
       hctx.fillRect(21, 142, 300 * state.boostEnergy, 18);
 
-      // Circular Speedometer Dial on right side of HUD
       const kmh = Math.round(state.speed * 3.6);
       const cx = 488, cy = 94, rad = 58;
       hctx.fillStyle = 'rgba(4, 14, 38, 0.85)';
@@ -1430,7 +1704,6 @@
       hctx.fillText('KM/H', cx, cy + 28);
       hudTex.needsUpdate = true;
 
-      // Bottom Gesture Label Bar
       pctx.clearRect(0, 0, 512, 72);
       pctx.fillStyle = 'rgba(6, 20, 48, 0.78)';
       pctx.strokeStyle = state.completed ? '#ffd600' : '#00e5ff';
@@ -1450,8 +1723,10 @@
     renderer.setAnimationLoop((time, xrFrame) => {
       const dt = THREE.MathUtils.clamp((time - lastTime) / 1000, 0.001, 0.04);
       lastTime = time;
+      const tSec = time * 0.001;
+      boostUniforms.uTime.value = tSec;
+      spinUniforms.uTime.value = tSec;
 
-      // Animate waterfalls, sunflowers, goal ring, rings & particles
       waterfallTex.offset.y -= dt * 2.5;
       for (const prop of animatedProps) {
         if (prop.kind === 'flower') prop.obj.rotation.z += dt * 1.4;
@@ -1468,10 +1743,18 @@
           p.life -= dt;
           p.vel.y -= 18 * dt;
           p.mesh.position.addScaledVector(p.vel, dt);
-          p.mesh.rotation.x += dt * 8;
-          p.mesh.rotation.y += dt * 8;
           p.mesh.scale.setScalar(Math.max(0.01, p.life * 2.0));
           if (p.life <= 0) p.mesh.visible = false;
+        }
+      }
+      if (petalGroup.visible) {
+        petalGroup.position.copy(playerRig.position);
+        for (const pt of petals) {
+          pt.mesh.position.y -= pt.speedY * dt;
+          pt.mesh.position.x += Math.sin(time * 0.002 + pt.sway) * 0.6 * dt;
+          pt.mesh.rotation.x += dt * 1.8;
+          pt.mesh.rotation.z += dt * 1.3;
+          if (pt.mesh.position.y < -1) pt.mesh.position.y = 13;
         }
       }
 
@@ -1571,11 +1854,9 @@
         rightGlove.position.set(rightLocal.x, rightLocal.y + 1.55, rightLocal.z - 0.18);
       }
 
-      // Connect Sonic's blue arms from shoulders to tracked gloves
       orientLimb(leftArm, new THREE.Vector3(headPosRef.x - 0.20, headPosRef.y - 0.24, headPosRef.z + 0.04), leftGlove.position);
       orientLimb(rightArm, new THREE.Vector3(headPosRef.x + 0.20, headPosRef.y - 0.24, headPosRef.z + 0.04), rightGlove.position);
 
-      // Animate Sonic's red sneakers at floor height proportional to running speed
       const stride = (state.speed > 2 && state.grounded) ? Math.sin(time * (0.012 + state.speed * 0.0007)) * 0.18 : 0;
       leftShoe.position.set(headPosRef.x - 0.14, 0.065 + Math.max(0, stride * 0.35), headPosRef.z - 0.05 + stride);
       rightShoe.position.set(headPosRef.x + 0.14, 0.065 + Math.max(0, -stride * 0.35), headPosRef.z - 0.05 - stride);
@@ -1750,7 +2031,7 @@
           state.vVel -= 27 * dt;
           state.heightAbove += state.vVel * dt;
           if (state.heightAbove <= 0 && !smpNew.isGap && Math.abs(state.lat) <= smpNew.halfWidth + 0.55) {
-            heightClamp();
+            state.heightAbove = 0; state.vVel = 0; state.grounded = true;
             if (state.isStomping) {
               state.isStomping = false;
               spawnBurst(smpNew.pos.clone().addScaledVector(smpNew.right, state.lat), 0x00e5ff, 10);
@@ -1769,10 +2050,6 @@
           }
         }
         if (state.coyote > 0) state.coyote -= dt;
-      }
-
-      function heightClamp() {
-        state.heightAbove = 0; state.vVel = 0; state.grounded = true;
       }
 
       const smpFinal = sampleTrack(state.s);
@@ -1830,7 +2107,6 @@
         state.isRolling ? 'SPIN BALL ROLL' :
         state.pumpDrive > 0.2 ? 'ARM PUMP SPRINT' : 'PUMP ARMS TO RUN';
 
-      // Comfort Vignette + Boost Aura + Spin Ball Shell VFX
       const jerk = Math.abs(state.speed - state.prevSpeed) / dt;
       state.prevSpeed = state.speed;
       const targetVig = useVignette ? THREE.MathUtils.clamp((jerk / 28) * 0.55 + Math.max(0, (state.speed - 22) / 36) * 0.45, 0, 0.82) : 0;
@@ -1847,14 +2123,12 @@
       }
 
       const boostingNow = state.isBoosting || state.boostPadT > 0;
-      boostAuraMat.opacity = THREE.MathUtils.lerp(boostAuraMat.opacity, boostingNow ? 0.34 : 0, Math.min(1, dt * 10));
-      boostAuraCone.rotation.y += dt * 9;
+      boostUniforms.uAlpha.value = THREE.MathUtils.lerp(boostUniforms.uAlpha.value, boostingNow ? 0.58 : 0, Math.min(1, dt * 10));
 
       const ballActive = state.isRolling || state.spinCharge > 0.05 || state.isHoming;
-      spinShellMat.opacity = THREE.MathUtils.lerp(spinShellMat.opacity, ballActive ? 0.28 : 0, Math.min(1, dt * 12));
-      spinRingMat.opacity = THREE.MathUtils.lerp(spinRingMat.opacity, ballActive ? 0.65 : 0, Math.min(1, dt * 12));
+      spinUniforms.uAlpha.value = THREE.MathUtils.lerp(spinUniforms.uAlpha.value, ballActive ? 0.62 : 0, Math.min(1, dt * 12));
+      spinRingMat.opacity = THREE.MathUtils.lerp(spinRingMat.opacity, ballActive ? 0.75 : 0, Math.min(1, dt * 12));
       if (ballActive) {
-        spinShellMesh.rotation.x -= dt * 18;
         spinRingMesh.rotation.y += dt * 14;
         spinRingMesh.rotation.x += dt * 9;
       }
@@ -1885,9 +2159,8 @@
       }
 
       skyDome.position.copy(playerRig.position);
-      horizonMesas.position.set(playerRig.position.x, 0, playerRig.position.z);
-      comfortGrid.position.x = Math.floor(playerRig.position.x / 16) * 16;
-      comfortGrid.position.z = Math.floor(playerRig.position.z / 16) * 16;
+      horizonHills.position.set(playerRig.position.x, 0, playerRig.position.z);
+      valleyMesh.position.set(Math.floor(playerRig.position.x / 60) * 60, 0, Math.floor(playerRig.position.z / 60) * 60);
       waterMesh.position.x = playerRig.position.x;
       waterMesh.position.z = playerRig.position.z;
 

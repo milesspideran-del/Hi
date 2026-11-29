@@ -58,6 +58,15 @@ object ZoneCatalog {
             highlightMechanics = "Arm Pump • Look Steer • 360° Horizon-Locked Loop"
         ),
         ZoneInfo(
+            id = "sakura_forest",
+            title = "SAKURA FOREST SANCTUARY",
+            subtitle = "Lush Canopy Trees • Blossoms • Wooden Bridges & Loop",
+            difficulty = "FOREST",
+            lengthMeters = 960,
+            accentHex = 0xFFFF7EC9,
+            highlightMechanics = "Woodland Curves • Canopy Bridges • 360° Forest Loop"
+        ),
+        ZoneInfo(
             id = "sky_citadel",
             title = "SKY CITADEL GRIND",
             subtitle = "Aerial Chasms • Homing Chains • Meteor Stomp Pads",
@@ -185,6 +194,61 @@ object ZoneBuilder {
                     isGap = (s in 515f..533f) || (s in 665f..681f)
                     isBoostPad = (s in 56f..66f) || (s in 258f..272f) || (s in 580f..592f)
                     width = if (s in 420f..510f) 6.5f else 7.6f
+                }
+
+                "sakura_forest" -> {
+                    if (s in 460f..590f) {
+                        isLoop = true
+                        val loopFrac = (s - 460f) / 130f
+                        val theta = loopFrac * (2f * PI.toFloat())
+                        val radius = 20.0f
+                        val forwardDir = Vec3(sin(heading), 0f, -cos(heading))
+                        val rightDir = Vec3(cos(heading), 0f, sin(heading))
+                        val p = Vec3(
+                            x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 9.5f),
+                            y + (radius - radius * cos(theta)),
+                            z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 9.5f)
+                        )
+                        up = Vec3(
+                            -forwardDir.x * sin(theta),
+                            cos(theta),
+                            -forwardDir.z * sin(theta)
+                        ).normalized()
+                        rawPositions.add(p)
+                        rawUps.add(up)
+                        rawBanks.add(0f)
+                        rawGaps.add(false)
+                        rawLoops.add(true)
+                        rawBoosts.add(s in 446f..468f)
+                        rawWidths.add(7.2f)
+                        continue
+                    }
+                    if (s > 590f && s < 590f + step * 1.1f) {
+                        val prev = rawPositions.last()
+                        x = prev.x
+                        y = prev.y
+                        z = prev.z
+                    }
+                    val turnRate = when {
+                        s < 70f -> 0.003f
+                        s < 420f -> 0.013f * sin((s - 70f) * 0.019f)
+                        s < 460f -> 0f
+                        else -> 0.015f * cos((s - 590f) * 0.02f)
+                    }
+                    heading += turnRate
+                    bankDeg = (turnRate * 1500f).coerceIn(-24f, 24f)
+                    val slopeY = when {
+                        s in 80f..210f -> 0.16f * sin((s - 80f) / 130f * PI.toFloat())
+                        s in 250f..370f -> -0.15f * sin((s - 250f) / 120f * PI.toFloat())
+                        s in 640f..810f -> 0.14f * sin((s - 640f) / 170f * PI.toFloat())
+                        else -> 0f
+                    }
+                    x += sin(heading) * step
+                    z -= cos(heading) * step
+                    y += slopeY * step
+                    isGap = (s in 325f..345f) || (s in 735f..757f)
+                    isBoostPad = (s in 42f..56f) || (s in 432f..448f) || (s in 705f..718f)
+                    width = 8.4f
                 }
 
                 "sky_citadel" -> {
@@ -358,6 +422,7 @@ object ZoneBuilder {
         // Moto-Bots (Homing Attack chain targets!)
         val botPositions = when (info.id) {
             "emerald_loopway" -> listOf(128f, 140f, 215f, 445f, 522f, 530f, 672f, 725f)
+            "sakura_forest" -> listOf(105f, 190f, 332f, 340f, 410f, 650f, 742f, 750f, 885f)
             "sky_citadel" -> listOf(115f, 174f, 182f, 248f, 318f, 326f, 428f, 518f, 528f, 825f)
             else -> listOf(110f, 122f, 238f, 248f, 340f, 610f, 718f, 728f, 908f, 918f, 995f)
         }
@@ -381,6 +446,7 @@ object ZoneBuilder {
         // Springs before big jumps or elevated segments
         val springPositions = when (info.id) {
             "emerald_loopway" -> listOf(508f, 658f)
+            "sakura_forest" -> listOf(318f, 728f)
             "sky_citadel" -> listOf(158f, 304f, 504f)
             else -> listOf(224f, 704f, 894f)
         }
@@ -419,6 +485,7 @@ object ZoneBuilder {
         // Spike Gates (dodgable by Head-Look Steering or jumping over!)
         val spikePositions = when (info.id) {
             "emerald_loopway" -> listOf(185f, 480f)
+            "sakura_forest" -> listOf(205f, 615f, 795f)
             "sky_citadel" -> listOf(280f, 470f, 800f)
             else -> listOf(155f, 370f, 645f, 870f)
         }
