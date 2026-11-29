@@ -27,6 +27,10 @@ data class RenderSnapshot(
     val cameraRight: Vec3,
     val playerTrackS: Float,
     val playerPos: Vec3,
+    val playerGroundPos: Vec3,
+    val playerForward: Vec3,
+    val playerUp: Vec3,
+    val thirdPersonGlb: Boolean,
     val speedMps: Float,
     val fovDeg: Float,
     val vignetteAlpha: Float,
@@ -37,7 +41,8 @@ data class RenderSnapshot(
     val leftHand: HandSample,
     val rightHand: HandSample,
     val lockedTarget: WorldEntity?,
-    val timeSec: Float
+    val timeSec: Float,
+    val headPitchDeg: Float = 0f
 )
 
 class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
@@ -81,6 +86,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
     private var smoothedCameraFwd = Vec3(0f, 0f, -1f)
     private var smoothedCameraUp = Vec3(0f, 1f, 0f)
     private var smoothedHorizonRollDeg = 0f
+    private var lastHeadPitchDeg = 0f
     private var lastCheckpointS = 4f
 
     // Telemetry history rings
@@ -479,27 +485,33 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         }
         smoothedVignette = smoothedVignette * (1f - safeDt * 7f) + targetVignette * (safeDt * 7f)
 
-        // Compute horizon-stabilized camera orientation
-        val camTargetPos = if (isHoming) {
-            homingPos + updatedSample.up * 1.1f
+        // Compute horizon-stabilized camera orientation (with optional 3rd-person .GLB chase offset)
+        val rawPlayerGround = if (isHoming) {
+            homingPos - updatedSample.up * 0.6f
         } else {
-            updatedSample.pos + updatedSample.right * lateralOffset + updatedSample.up * (heightAboveTrack + 1.65f)
+            updatedSample.pos + updatedSample.right * lateralOffset + updatedSample.up * heightAboveTrack
+        }
+        val trackUp = if (comfort.horizonLockEnabled && !updatedSample.isLoop) {
+            Vec3(0f, 1f, 0f)
+        } else if (comfort.horizonLockEnabled && updatedSample.isLoop) {
+            (Vec3(0f, 1f, 0f) * 0.65f + updatedSample.up * 0.35f).normalized()
+        } else {
+            updatedSample.up
+        }
+        val camTargetPos = if (comfort.thirdPersonGlb) {
+            rawPlayerGround - updatedSample.forward * 3.1f + trackUp * 2.05f
+        } else if (isHoming) {
+            homingPos + trackUp * 1.15f
+        } else {
+            rawPlayerGround + trackUp * 1.25f + updatedSample.forward * 0.18f
         }
         val camLerp = (safeDt * 18f).coerceIn(0f, 1f)
         smoothedCameraPos = smoothedCameraPos * (1f - camLerp) + camTargetPos * camLerp
 
         // Apply head-look yaw & pitch cleanly on top of track tangent
+        lastHeadPitchDeg = headPitchDeg.coerceIn(-45f, 35f)
         val yawRad = headYawDeg * (PI.toFloat() / 180f)
-        val pitchRad = headPitchDeg.coerceIn(-35f, 35f) * (PI.toFloat() / 180f)
-        val trackUp = if (comfort.horizonLockEnabled && !updatedSample.isLoop) {
-            // Keep world horizon upright on banked curves!
-            Vec3(0f, 1f, 0f)
-        } else if (comfort.horizonLockEnabled && updatedSample.isLoop) {
-            // Inside 360° loop: gently blend only 35% of loop pitch and lock lateral roll
-            (Vec3(0f, 1f, 0f) * 0.65f + updatedSample.up * 0.35f).normalized()
-        } else {
-            updatedSample.up
-        }
+        val pitchRad = (headPitchDeg.coerceIn(-35f, 35f) + (if (comfort.thirdPersonGlb) -7f else -3f)) * (PI.toFloat() / 180f)
         val baseRight = updatedSample.forward.cross(trackUp).normalized()
         val lookYawFwd = (updatedSample.forward * cos(yawRad) + baseRight * sin(yawRad)).normalized()
         val lookFwd = (lookYawFwd * cos(pitchRad) + trackUp * sin(pitchRad)).normalized()
@@ -606,7 +618,12 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         val right = smoothedCameraFwd.cross(smoothedCameraUp).normalized()
         val up = right.cross(smoothedCameraFwd).normalized()
         val sample = sampleTrack(trackS)
-        val playerPos = sample.pos + sample.right * lateralOffset + sample.up * (heightAboveTrack + 0.9f)
+        val groundPos = if (isHoming) {
+            homingPos - sample.up * 0.6f
+        } else {
+            sample.pos + sample.right * lateralOffset + sample.up * heightAboveTrack
+        }
+        val playerPos = groundPos + sample.up * 0.9f
         return RenderSnapshot(
             zone = zone,
             cameraPos = smoothedCameraPos,
@@ -615,6 +632,10 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             cameraRight = right,
             playerTrackS = trackS,
             playerPos = playerPos,
+            playerGroundPos = groundPos,
+            playerForward = sample.forward,
+            playerUp = sample.up,
+            thirdPersonGlb = comfort.thirdPersonGlb,
             speedMps = forwardSpeed,
             fovDeg = fovDeg,
             vignetteAlpha = if (comfort.vignetteStrength > 0f) smoothedVignette else 0f,
@@ -625,7 +646,8 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             leftHand = leftHand,
             rightHand = rightHand,
             lockedTarget = lockTarget,
-            timeSec = elapsedSec
+            timeSec = elapsedSec,
+            headPitchDeg = lastHeadPitchDeg
         )
     }
 

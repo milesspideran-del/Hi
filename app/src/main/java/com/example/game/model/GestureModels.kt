@@ -61,7 +61,8 @@ data class ComfortSettings(
     val headSteeringSensitivity: Float = 1.15f,
     val gyroTrackingEnabled: Boolean = true,
     val soundEnabled: Boolean = true,
-    val hapticsEnabled: Boolean = true
+    val hapticsEnabled: Boolean = true,
+    val thirdPersonGlb: Boolean = true
 )
 
 data class GestureEvents(

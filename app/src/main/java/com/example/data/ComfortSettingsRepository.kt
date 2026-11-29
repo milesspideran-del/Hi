@@ -25,6 +25,7 @@ class ComfortSettingsRepository(private val context: Context) {
         val GYRO_TRACKING = booleanPreferencesKey("gyro_tracking")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val THIRD_PERSON_GLB = booleanPreferencesKey("third_person_glb")
     }
 
     val settingsFlow: Flow<ComfortSettings> = context.comfortDataStore.data.map { prefs ->
@@ -35,7 +36,8 @@ class ComfortSettingsRepository(private val context: Context) {
             headSteeringSensitivity = prefs[Keys.HEAD_STEER_SENSITIVITY] ?: 1.15f,
             gyroTrackingEnabled = prefs[Keys.GYRO_TRACKING] ?: true,
             soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
-            hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true
+            hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+            thirdPersonGlb = prefs[Keys.THIRD_PERSON_GLB] ?: true
         )
     }
 
@@ -48,7 +50,8 @@ class ComfortSettingsRepository(private val context: Context) {
                 headSteeringSensitivity = prefs[Keys.HEAD_STEER_SENSITIVITY] ?: 1.15f,
                 gyroTrackingEnabled = prefs[Keys.GYRO_TRACKING] ?: true,
                 soundEnabled = prefs[Keys.SOUND_ENABLED] ?: true,
-                hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true
+                hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+                thirdPersonGlb = prefs[Keys.THIRD_PERSON_GLB] ?: true
             )
             val next = transform(current)
             prefs[Keys.STEREO_VR_MODE] = next.stereoVrMode
@@ -58,6 +61,7 @@ class ComfortSettingsRepository(private val context: Context) {
             prefs[Keys.GYRO_TRACKING] = next.gyroTrackingEnabled
             prefs[Keys.SOUND_ENABLED] = next.soundEnabled
             prefs[Keys.HAPTICS_ENABLED] = next.hapticsEnabled
+            prefs[Keys.THIRD_PERSON_GLB] = next.thirdPersonGlb
         }
     }
 }

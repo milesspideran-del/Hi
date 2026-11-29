@@ -1,8 +1,15 @@
 package com.example.game.render
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.example.game.model.BuiltZone
 import com.example.game.model.EntityType
@@ -16,6 +23,7 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
 class SonicGlSurfaceView(
     context: Context,
@@ -29,8 +37,10 @@ class SonicGlSurfaceView(
 }
 
 class SonicGlRenderer(
+    private val context: Context,
     private val snapshotProvider: () -> RenderSnapshot,
     private val stereoEnabledProvider: () -> Boolean,
+    private val customGlbProvider: () -> Pair<Int, ByteArray?>,
     private val onFrameTick: (Float) -> Unit
 ) : GLSurfaceView.Renderer {
 
@@ -41,9 +51,12 @@ class SonicGlRenderer(
     private var uUseLightingLoc = 0
     private var uFogColorLoc = 0
     private var uFogRangeLoc = 0
+    private var uTexLoc = 0
+    private var uUvOffsetLoc = 0
     private var aPosLoc = 0
     private var aNormLoc = 0
     private var aColorLoc = 0
+    private var aUvLoc = 0
 
     private var vignetteProgram = 0
     private var vPosLoc = 0
@@ -60,30 +73,72 @@ class SonicGlRenderer(
     private val mvpMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
 
+    // Procedural OpenGL textures
+    private var texWhite = 0
+    private var texGrass = 0
+    private var texForestGrass = 0
+    private var texCliff = 0
+    private var texWood = 0
+    private var texBark = 0
+    private var texWater = 0
+    private var texLeafGreen = 0
+    private var texLeafSakura = 0
+    private var texSkyViolet = 0
+    private var texSkyForest = 0
+    private var texSkyHyper = 0
+    private var texSkyCitadel = 0
+
+    // Static reusable meshes (11 floats per vertex: x,y,z, nx,ny,nz, r,g,b, u,v)
     private var ringBuffer: FloatBuffer? = null
     private var ringVertexCount = 0
 
     private var sphereBuffer: FloatBuffer? = null
     private var sphereVertexCount = 0
 
-    private var boxBuffer: FloatBuffer? = null
-    private var boxVertexCount = 0
+    private var discBuffer: FloatBuffer? = null
+    private var discVertexCount = 0
 
     private var coneBuffer: FloatBuffer? = null
     private var coneVertexCount = 0
 
-    private var skyQuadBuffer: FloatBuffer? = null
-    private var gridBuffer: FloatBuffer? = null
-    private var gridVertexCount = 0
-    private var oceanBuffer: FloatBuffer? = null
+    private var cylinderBuffer: FloatBuffer? = null
+    private var cylinderVertexCount = 0
 
+    private var skyQuadBuffer: FloatBuffer? = null
+    private var skyDomeBuffer: FloatBuffer? = null
+    private var skyDomeVertexCount = 0
+    private var oceanBuffer: FloatBuffer? = null
+    private var valleyFloorBuffer: FloatBuffer? = null
+    private var valleyFloorVertexCount = 0
+
+    // Loaded binary glTF 2.0 (.glb) models
+    private var defaultSonicGlb: GlbModel? = null
+    private var customSonicGlb: GlbModel? = null
+    private var motobotGlb: GlbModel? = null
+    private var palmTreeGlb: GlbModel? = null
+    private var loadedCustomGlbVersion: Int = -1
+
+    private data class PalmInstance(val trackS: Float, val matrix: FloatArray)
+    private val palmTreeInstances = ArrayList<PalmInstance>()
+
+    // Pre-built per-zone geometry batches
     private var cachedZoneId: String = ""
     private var trackBuffer: FloatBuffer? = null
     private var trackVertexCount = 0
+    private var bridgeBuffer: FloatBuffer? = null
+    private var bridgeVertexCount = 0
     private var railBuffer: FloatBuffer? = null
     private var railVertexCount = 0
-    private var pillarBuffer: FloatBuffer? = null
-    private var pillarVertexCount = 0
+    private var barkBuffer: FloatBuffer? = null
+    private var barkVertexCount = 0
+    private var canopyBuffer: FloatBuffer? = null
+    private var canopyVertexCount = 0
+    private var waterfallBuffer: FloatBuffer? = null
+    private var waterfallVertexCount = 0
+    private var hillBuffer: FloatBuffer? = null
+    private var hillVertexCount = 0
+    private var propBuffer: FloatBuffer? = null
+    private var propVertexCount = 0
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0.24f, 0.72f, 1.0f, 1f)
@@ -98,16 +153,30 @@ class SonicGlRenderer(
         uUseLightingLoc = GLES20.glGetUniformLocation(program3D, "uUseLighting")
         uFogColorLoc = GLES20.glGetUniformLocation(program3D, "uFogColor")
         uFogRangeLoc = GLES20.glGetUniformLocation(program3D, "uFogRange")
+        uTexLoc = GLES20.glGetUniformLocation(program3D, "uTex")
+        uUvOffsetLoc = GLES20.glGetUniformLocation(program3D, "uUvOffset")
         aPosLoc = GLES20.glGetAttribLocation(program3D, "aPos")
         aNormLoc = GLES20.glGetAttribLocation(program3D, "aNormal")
         aColorLoc = GLES20.glGetAttribLocation(program3D, "aColor")
+        aUvLoc = GLES20.glGetAttribLocation(program3D, "aUv")
 
         vignetteProgram = buildProgram(VERTEX_SHADER_VIGNETTE, FRAGMENT_SHADER_VIGNETTE)
         vPosLoc = GLES20.glGetAttribLocation(vignetteProgram, "aPos")
         vAlphaLoc = GLES20.glGetUniformLocation(vignetteProgram, "uVignetteAlpha")
         vBoostLoc = GLES20.glGetUniformLocation(vignetteProgram, "uBoostPulse")
 
+        buildTextures()
         buildStaticMeshes()
+        defaultSonicGlb = GlbModelLoader.loadFromAsset(context, "models/sonic_character.glb", 1.48f, "sonic_character.glb")?.also {
+            it.uploadTextures(texWhite)
+        }
+        motobotGlb = GlbModelLoader.loadFromAsset(context, "models/motobot.glb", 1.25f, "motobot.glb")?.also {
+            it.uploadTextures(texWhite)
+        }
+        palmTreeGlb = GlbModelLoader.loadFromAsset(context, "models/palm_tree.glb", 8.6f, "palm_tree.glb")?.also {
+            it.uploadTextures(texWhite)
+        }
+        loadedCustomGlbVersion = -1
     }
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
@@ -120,6 +189,18 @@ class SonicGlRenderer(
         val dt = ((now - lastNano) / 1_000_000_000.0f).coerceIn(0.001f, 0.04f)
         lastNano = now
         onFrameTick(dt)
+
+        val (glbVer, glbBytes) = customGlbProvider()
+        if (glbVer != loadedCustomGlbVersion) {
+            loadedCustomGlbVersion = glbVer
+            customSonicGlb = if (glbBytes != null) {
+                GlbModelLoader.loadFromBytes(glbBytes, 1.48f, "custom.glb")?.also {
+                    it.uploadTextures(texWhite)
+                }
+            } else {
+                null
+            }
+        }
 
         val snap = snapshotProvider()
         if (snap.zone.info.id != cachedZoneId) {
@@ -138,6 +219,13 @@ class SonicGlRenderer(
         }
     }
 
+    private fun bindTex(texId: Int, uvOffX: Float = 0f, uvOffY: Float = 0f) {
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+        GLES20.glUniform1i(uTexLoc, 0)
+        GLES20.glUniform2f(uUvOffsetLoc, uvOffX, uvOffY)
+    }
+
     private fun renderEye(
         snap: RenderSnapshot,
         vx: Int,
@@ -150,18 +238,18 @@ class SonicGlRenderer(
         GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
         GLES20.glScissor(vx, vy, vw, vh)
 
-        // Smooth zone-matched sky & distance fog color
-        val (skyR, skyG, skyB) = when (snap.zone.info.id) {
-            "mach_hypertunnel" -> Triple(0.95f, 0.48f, 0.25f)
-            "sakura_forest" -> Triple(0.42f, 0.80f, 0.72f)
-            "sky_citadel" -> Triple(0.15f, 0.56f, 0.98f)
-            else -> Triple(0.24f, 0.72f, 1.0f)
+        val isForest = snap.zone.info.id == "sakura_forest"
+        val (skyTex, fogCol) = when (snap.zone.info.id) {
+            "mach_hypertunnel" -> texSkyHyper to Vec3(0.96f, 0.62f, 0.38f)
+            "sakura_forest" -> texSkyForest to Vec3(0.76f, 0.88f, 0.82f)
+            "sky_citadel" -> texSkyCitadel to Vec3(0.55f, 0.82f, 0.98f)
+            else -> texSkyViolet to Vec3(0.68f, 0.84f, 0.98f)
         }
-        GLES20.glClearColor(skyR, skyG, skyB, 1f)
+        GLES20.glClearColor(fogCol.x, fogCol.y, fogCol.z, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
         val aspect = vw.toFloat() / vh.coerceAtLeast(1).toFloat()
-        Matrix.perspectiveM(projMatrix, 0, snap.fovDeg, aspect, 0.15f, 450f)
+        Matrix.perspectiveM(projMatrix, 0, snap.fovDeg, aspect, 0.04f, 480f)
 
         val eyePos = snap.cameraPos + snap.cameraRight * eyeOffsetMeters
         val lookAt = eyePos + snap.cameraForward * 10f
@@ -174,64 +262,107 @@ class SonicGlRenderer(
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
         GLES20.glUseProgram(program3D)
-        GLES20.glUniform3f(uLightDirLoc, 0.45f, 0.88f, 0.32f)
-        GLES20.glUniform3f(uFogColorLoc, skyR, skyG, skyB)
-        GLES20.glUniform2f(uFogRangeLoc, 130f, 390f)
+        GLES20.glUniform3f(uLightDirLoc, 0.45f, 0.85f, 0.32f)
+        GLES20.glUniform3f(uFogColorLoc, fogCol.x, fogCol.y, fogCol.z)
+        GLES20.glUniform2f(uFogRangeLoc, 140f, 420f)
 
-        // Tropical ocean water plane + comfort grid
-        val gx = ((snap.playerPos.x / 12f).toInt()) * 12f
-        val gz = ((snap.playerPos.z / 12f).toInt()) * 12f
+        // 1. Gradient Sky Dome centered on player
+        skyDomeBuffer?.let { buf ->
+            GLES20.glDepthMask(false)
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, snap.playerPos.x, snap.playerPos.y, snap.playerPos.z)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+            GLES20.glUniform1f(uUseLightingLoc, 0f)
+            GLES20.glUniform2f(uFogRangeLoc, 9999f, 10000f)
+            bindTex(skyTex)
+            drawTrianglesBuffer(buf, skyDomeVertexCount)
+            GLES20.glDepthMask(true)
+            GLES20.glUniform2f(uFogRangeLoc, 140f, 420f)
+        }
+
+        // 2. Grounded Tiled Valley Terrain + Shimmering Textured Water (no cyan wireframe grid!)
+        val gx = ((snap.playerPos.x / 24f).toInt()) * 24f
+        val gz = ((snap.playerPos.z / 24f).toInt()) * 24f
         oceanBuffer?.let { buf ->
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, gx, -15.2f, gz)
+            Matrix.translateM(modelMatrix, 0, gx, -11.5f, gz)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, 0.06f, 0.52f, 0.92f, 1f)
-            GLES20.glUniform1f(uUseLightingLoc, 0f)
+            GLES20.glUniform4f(uColorLoc, 0.95f, 0.98f, 1.0f, 1f)
+            GLES20.glUniform1f(uUseLightingLoc, 1f)
+            bindTex(texWater, snap.timeSec * 0.08f, snap.timeSec * 0.05f)
             drawTrianglesBuffer(buf, 6)
         }
-
-        gridBuffer?.let { buf ->
+        valleyFloorBuffer?.let { buf ->
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, gx, -15.0f, gz)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, 0.52f, 0.92f, 1.0f, 0.32f)
-            GLES20.glUniform1f(uUseLightingLoc, 0f)
-            drawLinesBuffer(buf, gridVertexCount)
-        }
-
-        // Palm trees, waterfalls, checkerboard cliffs & sky clouds
-        pillarBuffer?.let { buf ->
-            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, gx, -12.6f, gz)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
             GLES20.glUniform1f(uUseLightingLoc, 1f)
-            drawTrianglesBuffer(buf, pillarVertexCount)
+            bindTex(if (isForest) texForestGrass else texGrass)
+            drawTrianglesBuffer(buf, valleyFloorVertexCount)
         }
 
-        // Emerald grass track + checkerboard brown cliff walls
-        trackBuffer?.let { buf ->
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
-            GLES20.glUniform1f(uUseLightingLoc, 1f)
-            drawTrianglesBuffer(buf, trackVertexCount)
+        // 3. Textured Sculpted Hills, Cliffs, Track, Wooden Bridges, Trees, Torii Gates, Waterfalls
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+        GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+        GLES20.glUniform1f(uUseLightingLoc, 1f)
+
+        hillBuffer?.let { buf ->
+            bindTex(if (isForest) texForestGrass else texGrass)
+            drawTrianglesBuffer(buf, hillVertexCount)
         }
         railBuffer?.let { buf ->
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
-            GLES20.glUniform1f(uUseLightingLoc, 1f)
+            bindTex(texCliff)
             drawTrianglesBuffer(buf, railVertexCount)
+        }
+        trackBuffer?.let { buf ->
+            bindTex(if (isForest) texForestGrass else texGrass)
+            drawTrianglesBuffer(buf, trackVertexCount)
+        }
+        bridgeBuffer?.let { buf ->
+            bindTex(texWood)
+            drawTrianglesBuffer(buf, bridgeVertexCount)
+        }
+        barkBuffer?.let { buf ->
+            bindTex(texBark)
+            drawTrianglesBuffer(buf, barkVertexCount)
+        }
+        canopyBuffer?.let { buf ->
+            bindTex(if (isForest) texLeafSakura else texLeafGreen)
+            drawTrianglesBuffer(buf, canopyVertexCount)
+        }
+        propBuffer?.let { buf ->
+            bindTex(texWhite)
+            drawTrianglesBuffer(buf, propVertexCount)
+        }
+        palmTreeGlb?.let { treeGlb ->
+            val sMin = snap.playerTrackS - 25f
+            val sMax = snap.playerTrackS + 180f
+            for (inst in palmTreeInstances) {
+                if (inst.trackS < sMin || inst.trackS > sMax) continue
+                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, inst.matrix, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+                GLES20.glUniform1f(uUseLightingLoc, 1f)
+                drawGlbModel(treeGlb)
+            }
+        }
+        waterfallBuffer?.let { buf ->
+            bindTex(texWater, 0f, -snap.timeSec * 0.9f)
+            drawTrianglesBuffer(buf, waterfallVertexCount)
         }
 
         val endSample = snap.zone.samples.last()
         drawGoalGate(endSample.pos, snap.timeSec)
 
+        // 4. Dynamic World Entities
+        bindTex(texWhite)
         val sMin = snap.playerTrackS - 14f
         val sMax = snap.playerTrackS + 190f
         for (entity in snap.zone.entities) {
@@ -248,22 +379,35 @@ class SonicGlRenderer(
                         Matrix.scaleM(modelMatrix, 0, 0.74f, 0.74f, 0.74f)
                         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.86f, 0.08f, 1f)
+                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.84f, 0.08f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, ringVertexCount)
                     }
                 }
                 EntityType.MOTO_BOT -> {
-                    sphereBuffer?.let { buf ->
-                        val hover = sin(snap.timeSec * 5f + entity.bobPhase) * 0.2f
+                    val hover = sin(snap.timeSec * 5f + entity.bobPhase) * 0.2f
+                    val mbGlb = motobotGlb
+                    if (mbGlb != null) {
                         Matrix.setIdentityM(modelMatrix, 0)
-                        Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + hover, entity.pos.z)
-                        Matrix.scaleM(modelMatrix, 0, 0.95f, 0.85f, 1.05f)
+                        Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y - 0.55f + hover, entity.pos.z)
+                        Matrix.rotateM(modelMatrix, 0, sin(snap.timeSec * 2f + entity.bobPhase) * 12f, 0f, 1f, 0f)
                         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.16f, 0.24f, 1f)
+                        GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
-                        drawTrianglesBuffer(buf, sphereVertexCount)
+                        drawGlbModel(mbGlb)
+                        bindTex(texWhite)
+                    } else {
+                        sphereBuffer?.let { buf ->
+                            Matrix.setIdentityM(modelMatrix, 0)
+                            Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + hover, entity.pos.z)
+                            Matrix.scaleM(modelMatrix, 0, 0.95f, 0.85f, 1.05f)
+                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                            GLES20.glUniform4f(uColorLoc, 0.96f, 0.14f, 0.20f, 1f)
+                            GLES20.glUniform1f(uUseLightingLoc, 1f)
+                            drawTrianglesBuffer(buf, sphereVertexCount)
+                        }
                     }
                     if (snap.lockedTarget?.id == entity.id) {
                         ringBuffer?.let { buf ->
@@ -280,7 +424,7 @@ class SonicGlRenderer(
                     }
                 }
                 EntityType.SPRING -> {
-                    boxBuffer?.let { buf ->
+                    discBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y, entity.pos.z)
                         Matrix.scaleM(modelMatrix, 0, 1.05f, 0.45f, 1.05f)
@@ -288,11 +432,11 @@ class SonicGlRenderer(
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                         GLES20.glUniform4f(uColorLoc, 1.0f, 0.2f, 0.18f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
-                        drawTrianglesBuffer(buf, boxVertexCount)
+                        drawTrianglesBuffer(buf, discVertexCount)
                     }
                 }
                 EntityType.STOMP_PAD -> {
-                    boxBuffer?.let { buf ->
+                    discBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y, entity.pos.z)
                         Matrix.rotateM(modelMatrix, 0, snap.timeSec * 90f, 0f, 1f, 0f)
@@ -301,7 +445,7 @@ class SonicGlRenderer(
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                         GLES20.glUniform4f(uColorLoc, 1.0f, 0.86f, 0.1f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
-                        drawTrianglesBuffer(buf, boxVertexCount)
+                        drawTrianglesBuffer(buf, discVertexCount)
                     }
                 }
                 EntityType.SPIKE_GATE -> {
@@ -319,18 +463,75 @@ class SonicGlRenderer(
             }
         }
 
-        // First-Person Articulated Sonic Gloves, Spin Ball Glow & Red Sneakers
-        drawVrGlovedHandsAndShoes(snap)
+        // 5. Render .GLB Sonic Avatar in both 1st-person and 3rd-person
+        val activeGlb = customSonicGlb ?: defaultSonicGlb
+        if (activeGlb != null) {
+            drawSonicGlbAvatar(snap, activeGlb)
 
-        // Dynamic Comfort Vignette + Boost Pulse
+            val goalPos = endSample.pos + endSample.right * 3.2f
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, goalPos.x, goalPos.y, goalPos.z)
+            Matrix.rotateM(modelMatrix, 0, snap.timeSec * 55f, 0f, 1f, 0f)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+            GLES20.glUniform1f(uUseLightingLoc, 1f)
+            drawGlbModel(activeGlb)
+        } else {
+            drawVrGlovedHandsAndShoes(snap)
+        }
+
         val spinOrBoost = if (snap.isBoosting || snap.isRolling || snap.isHoming) 1f else 0f
         drawComfortVignettePass(snap.vignetteAlpha, spinOrBoost)
 
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
     }
 
+    private fun drawGlbModel(model: GlbModel) {
+        for (prim in model.primitives) {
+            bindTex(if (prim.textureId != 0) prim.textureId else texWhite)
+            drawTrianglesBuffer(prim.buffer, prim.vertexCount)
+        }
+    }
+
+    private fun drawSonicGlbAvatar(snap: RenderSnapshot, model: GlbModel) {
+        val fwd = snap.playerForward.normalized()
+        val up = snap.playerUp.normalized()
+        // Basis with +Z pointing along fwd so +Z-facing glTF models run straight down the track
+        val left = up.cross(fwd).normalized()
+        val orthoUp = fwd.cross(left).normalized()
+
+        val basis = FloatArray(16)
+        basis[0] = left.x;    basis[1] = left.y;    basis[2] = left.z;    basis[3] = 0f
+        basis[4] = orthoUp.x; basis[5] = orthoUp.y; basis[6] = orthoUp.z; basis[7] = 0f
+        basis[8] = fwd.x;     basis[9] = fwd.y;     basis[10] = fwd.z;    basis[11] = 0f
+        basis[12] = snap.playerGroundPos.x
+        basis[13] = snap.playerGroundPos.y + (if (snap.speedMps > 2f) kotlin.math.abs(sin(snap.timeSec * 14f)) * 0.08f else 0f)
+        basis[14] = snap.playerGroundPos.z
+        basis[15] = 1f
+
+        val animMat = FloatArray(16)
+        Matrix.setIdentityM(animMat, 0)
+        if (snap.isRolling || snap.isHoming) {
+            Matrix.translateM(animMat, 0, 0f, 0.7f, 0f)
+            Matrix.rotateM(animMat, 0, snap.timeSec * 920f, 1f, 0f, 0f)
+            Matrix.translateM(animMat, 0, 0f, -0.7f, 0f)
+        } else {
+            val leanDeg = (snap.speedMps / 46f).coerceIn(0f, 1f) * 26f
+            Matrix.rotateM(animMat, 0, leanDeg, 1f, 0f, 0f)
+        }
+
+        Matrix.multiplyMM(modelMatrix, 0, basis, 0, animMat, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+        GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+        GLES20.glUniform1f(uUseLightingLoc, 1f)
+        drawGlbModel(model)
+    }
+
     private fun drawGoalGate(pos: Vec3, timeSec: Float) {
         ringBuffer?.let { buf ->
+            bindTex(texWhite)
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, pos.x, pos.y + 3.4f, pos.z)
             Matrix.rotateM(modelMatrix, 0, timeSec * 70f, 0f, 1f, 0f)
@@ -347,17 +548,67 @@ class SonicGlRenderer(
         Matrix.setIdentityM(viewMatrix, 0)
         val vpCam = FloatArray(16)
         Matrix.multiplyMM(vpCam, 0, projMatrix, 0, viewMatrix, 0)
+        bindTex(texWhite)
 
-        fun renderHand(xNorm: Float, yNorm: Float, zNorm: Float) {
+        // Subtle peripheral Sonic nose cue tucked low so VR view stays completely clear
+        sphereBuffer?.let { buf ->
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, 0f, -0.195f, -0.245f)
+            Matrix.scaleM(modelMatrix, 0, 0.025f, 0.017f, 0.030f)
+            Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniform4f(uColorLoc, 0.96f, 0.77f, 0.58f, 1f)
+            GLES20.glUniform1f(uUseLightingLoc, 1f)
+            drawTrianglesBuffer(buf, sphereVertexCount)
+
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, 0f, -0.188f, -0.273f)
+            Matrix.scaleM(modelMatrix, 0, 0.009f, 0.008f, 0.010f)
+            Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniform4f(uColorLoc, 0.08f, 0.09f, 0.12f, 1f)
+            drawTrianglesBuffer(buf, sphereVertexCount)
+        }
+
+        val armMat = FloatArray(16)
+        fun renderHand(sideSign: Float, xNorm: Float, yNorm: Float, zNorm: Float) {
             val worldX = xNorm * 0.28f
-            val worldY = -0.25f + yNorm * 0.30f
-            val worldZ = -0.58f - zNorm * 0.22f
+            val worldY = -0.24f + yNorm * 0.28f
+            val worldZ = -0.52f - zNorm * 0.22f
+
+            // Royal Blue Sonic Arm aligned dynamically from shoulder to wrist cuff
+            cylinderBuffer?.let { buf ->
+                val sx = sideSign * 0.21f
+                val sy = -0.26f
+                val sz = -0.06f
+                val wx = worldX
+                val wy = worldY - 0.008f
+                val wz = worldZ + 0.07f
+                val mx = (sx + wx) * 0.5f
+                val my = (sy + wy) * 0.5f
+                val mz = (sz + wz) * 0.5f
+                val uy = Vec3(wx - sx, wy - sy, wz - sz)
+                val len = uy.length().coerceAtLeast(0.05f)
+                val uyN = Vec3(uy.x / len, uy.y / len, uy.z / len)
+                val refFwd = if (kotlin.math.abs(uyN.z) < 0.9f) Vec3(0f, 0f, -1f) else Vec3(1f, 0f, 0f)
+                val ux = uyN.cross(refFwd).normalized()
+                val uz = ux.cross(uyN).normalized()
+                armMat[0] = ux.x * 0.026f;  armMat[1] = ux.y * 0.026f;  armMat[2] = ux.z * 0.026f;  armMat[3] = 0f
+                armMat[4] = uyN.x * len;    armMat[5] = uyN.y * len;    armMat[6] = uyN.z * len;    armMat[7] = 0f
+                armMat[8] = uz.x * 0.026f;  armMat[9] = uz.y * 0.026f;  armMat[10] = uz.z * 0.026f; armMat[11] = 0f
+                armMat[12] = mx;            armMat[13] = my;            armMat[14] = mz;            armMat[15] = 1f
+                Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, armMat, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                GLES20.glUniform4f(uColorLoc, 0.08f, 0.42f, 0.94f, 1f)
+                GLES20.glUniform1f(uUseLightingLoc, 1f)
+                drawTrianglesBuffer(buf, cylinderVertexCount)
+            }
 
             // White Sonic Glove Palm
             sphereBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, worldX, worldY, worldZ)
-                Matrix.scaleM(modelMatrix, 0, 0.082f, 0.068f, 0.105f)
+                Matrix.scaleM(modelMatrix, 0, 0.072f, 0.058f, 0.095f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 if (snap.isBoosting) {
@@ -369,11 +620,11 @@ class SonicGlRenderer(
                 drawTrianglesBuffer(buf, sphereVertexCount)
             }
 
-            // Iconic Folded White Wrist Cuff
+            // Folded White Wrist Cuff
             ringBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, worldX, worldY - 0.01f, worldZ + 0.07f)
-                Matrix.scaleM(modelMatrix, 0, 0.072f, 0.072f, 0.12f)
+                Matrix.translateM(modelMatrix, 0, worldX, worldY - 0.008f, worldZ + 0.07f)
+                Matrix.scaleM(modelMatrix, 0, 0.064f, 0.064f, 0.105f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 0.88f, 0.93f, 0.99f, 1f)
@@ -382,28 +633,51 @@ class SonicGlRenderer(
             }
         }
 
-        renderHand(snap.leftHand.x, snap.leftHand.y, snap.leftHand.z)
-        renderHand(snap.rightHand.x, snap.rightHand.y, snap.rightHand.z)
+        renderHand(-1f, snap.leftHand.x, snap.leftHand.y, snap.leftHand.z)
+        renderHand(1f, snap.rightHand.x, snap.rightHand.y, snap.rightHand.z)
 
-        // Smooth Rounded Red-and-White Sneakers visible when looking down!
-        val stride = sin(snap.timeSec * (4f + snap.speedMps * 0.5f)) * (if (snap.speedMps > 2f) 0.14f else 0f)
+        // Detailed Red-and-White Sonic Sneakers + Blue Legs tilted by headPitchDeg so looking down shows feet
+        val shoeView = FloatArray(16)
+        Matrix.setRotateM(shoeView, 0, -snap.headPitchDeg, 1f, 0f, 0f)
+        val vpShoes = FloatArray(16)
+        Matrix.multiplyMM(vpShoes, 0, projMatrix, 0, shoeView, 0)
+
+        val stride = sin(snap.timeSec * (4f + snap.speedMps * 0.5f)) * (if (snap.speedMps > 2f) 0.16f else 0f)
         fun renderShoe(xPos: Float, zStep: Float) {
+            cylinderBuffer?.let { buf ->
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, xPos, -1.04f, -0.30f + zStep * 0.5f)
+                Matrix.scaleM(modelMatrix, 0, 0.035f, 0.42f, 0.035f)
+                Matrix.multiplyMM(mvpMatrix, 0, vpShoes, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                GLES20.glUniform4f(uColorLoc, 0.08f, 0.42f, 0.94f, 1f)
+                GLES20.glUniform1f(uUseLightingLoc, 1f)
+                drawTrianglesBuffer(buf, cylinderVertexCount)
+            }
             sphereBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, xPos, -1.25f, -0.35f + zStep)
+                Matrix.translateM(modelMatrix, 0, xPos, -1.25f, -0.36f + zStep)
                 Matrix.scaleM(modelMatrix, 0, 0.085f, 0.058f, 0.165f)
-                Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+                Matrix.multiplyMM(mvpMatrix, 0, vpShoes, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 0.92f, 0.12f, 0.16f, 1f)
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
                 drawTrianglesBuffer(buf, sphereVertexCount)
+                // White sole
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, xPos, -1.29f, -0.36f + zStep)
+                Matrix.scaleM(modelMatrix, 0, 0.09f, 0.025f, 0.172f)
+                Matrix.multiplyMM(mvpMatrix, 0, vpShoes, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                GLES20.glUniform4f(uColorLoc, 0.97f, 0.98f, 1f, 1f)
+                drawTrianglesBuffer(buf, sphereVertexCount)
             }
             ringBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, xPos, -1.24f, -0.35f + zStep)
+                Matrix.translateM(modelMatrix, 0, xPos, -1.24f, -0.36f + zStep)
                 Matrix.rotateM(modelMatrix, 0, 90f, 0f, 1f, 0f)
                 Matrix.scaleM(modelMatrix, 0, 0.082f, 0.068f, 0.095f)
-                Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+                Matrix.multiplyMM(mvpMatrix, 0, vpShoes, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
@@ -431,7 +705,8 @@ class SonicGlRenderer(
     }
 
     private fun drawTrianglesBuffer(buf: FloatBuffer, count: Int) {
-        val stride = 9 * 4
+        if (count <= 0) return
+        val stride = 11 * 4
         buf.position(0)
         GLES20.glEnableVertexAttribArray(aPosLoc)
         GLES20.glVertexAttribPointer(aPosLoc, 3, GLES20.GL_FLOAT, false, stride, buf)
@@ -443,40 +718,29 @@ class SonicGlRenderer(
         buf.position(6)
         GLES20.glEnableVertexAttribArray(aColorLoc)
         GLES20.glVertexAttribPointer(aColorLoc, 3, GLES20.GL_FLOAT, false, stride, buf)
+
+        buf.position(9)
+        GLES20.glEnableVertexAttribArray(aUvLoc)
+        GLES20.glVertexAttribPointer(aUvLoc, 2, GLES20.GL_FLOAT, false, stride, buf)
 
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count)
 
         GLES20.glDisableVertexAttribArray(aPosLoc)
         GLES20.glDisableVertexAttribArray(aNormLoc)
         GLES20.glDisableVertexAttribArray(aColorLoc)
-    }
-
-    private fun drawLinesBuffer(buf: FloatBuffer, count: Int) {
-        val stride = 9 * 4
-        buf.position(0)
-        GLES20.glEnableVertexAttribArray(aPosLoc)
-        GLES20.glVertexAttribPointer(aPosLoc, 3, GLES20.GL_FLOAT, false, stride, buf)
-
-        buf.position(3)
-        GLES20.glEnableVertexAttribArray(aNormLoc)
-        GLES20.glVertexAttribPointer(aNormLoc, 3, GLES20.GL_FLOAT, false, stride, buf)
-
-        buf.position(6)
-        GLES20.glEnableVertexAttribArray(aColorLoc)
-        GLES20.glVertexAttribPointer(aColorLoc, 3, GLES20.GL_FLOAT, false, stride, buf)
-
-        GLES20.glLineWidth(2f)
-        GLES20.glDrawArrays(GLES20.GL_LINES, 0, count)
-
-        GLES20.glDisableVertexAttribArray(aPosLoc)
-        GLES20.glDisableVertexAttribArray(aNormLoc)
-        GLES20.glDisableVertexAttribArray(aColorLoc)
+        GLES20.glDisableVertexAttribArray(aUvLoc)
     }
 
     private fun rebuildZoneTrackMeshes(zone: BuiltZone) {
         val trackFloats = ArrayList<Float>()
+        val bridgeFloats = ArrayList<Float>()
         val wallFloats = ArrayList<Float>()
-        val sceneryFloats = ArrayList<Float>()
+        val barkFloats = ArrayList<Float>()
+        val canopyFloats = ArrayList<Float>()
+        val wfFloats = ArrayList<Float>()
+        val hillFloats = ArrayList<Float>()
+        val propFloats = ArrayList<Float>()
+        palmTreeInstances.clear()
 
         val isForest = zone.info.id == "sakura_forest"
         val samples = zone.samples
@@ -490,7 +754,6 @@ class SonicGlRenderer(
             val ra = a.pos + a.right * a.halfWidth
             val lb = b.pos - b.right * b.halfWidth
             val rb = b.pos + b.right * b.halfWidth
-
             val ma = (la + ra) * 0.5f
             val mb = (lb + rb) * 0.5f
 
@@ -504,192 +767,209 @@ class SonicGlRenderer(
                 (!isForest && ((s in 186f..220f) || (s in 410f..442f)))
             )
 
-            // Smooth curved cross-section grass / wood track with beveled rounded edges
-            val wave = sin(i * 0.35f) * 0.035f
-            val (c1r, c1g, c1b) = when {
-                a.isBoostPad -> Triple(1.0f, 0.86f, 0.08f)
-                isBridge -> Triple(0.58f + wave, 0.34f, 0.13f)
-                isForest -> Triple(0.14f, 0.74f + wave, 0.32f)
-                else -> Triple(0.14f, 0.84f + wave, 0.36f)
-            }
-            val (c2r, c2g, c2b) = when {
-                a.isBoostPad -> Triple(0.0f, 0.92f, 1.0f)
-                isBridge -> Triple(0.54f - wave, 0.31f, 0.11f)
-                isForest -> Triple(0.12f, 0.70f - wave, 0.29f)
-                else -> Triple(0.12f, 0.80f - wave, 0.34f)
-            }
-            val edgeR = if (isBridge) 0.44f else if (isForest) 0.16f else 0.16f
-            val edgeG = if (isBridge) 0.25f else if (isForest) 0.62f else 0.72f
-            val edgeB = if (isBridge) 0.09f else if (isForest) 0.24f else 0.28f
+            val v0 = i * 0.35f
+            val v1 = (i + 1) * 0.35f
 
-            val laOuter = a.pos - a.right * (a.halfWidth * 1.08f) - a.up * 0.24f
-            val lbOuter = b.pos - b.right * (b.halfWidth * 1.08f) - b.up * 0.24f
-            val raOuter = a.pos + a.right * (a.halfWidth * 1.08f) - a.up * 0.24f
-            val rbOuter = b.pos + b.right * (b.halfWidth * 1.08f) - b.up * 0.24f
+            if (isBridge) {
+                pushTriUv(bridgeFloats, la, a.up, 1f, 1f, 1f, 0f, v0, mb, b.up, 1f, 1f, 1f, 0.5f, v1, ma, a.up, 1f, 1f, 1f, 0.5f, v0)
+                pushTriUv(bridgeFloats, la, a.up, 1f, 1f, 1f, 0f, v0, lb, b.up, 1f, 1f, 1f, 0f, v1, mb, b.up, 1f, 1f, 1f, 0.5f, v1)
+                pushTriUv(bridgeFloats, ma, a.up, 1f, 1f, 1f, 0.5f, v0, rb, b.up, 1f, 1f, 1f, 1f, v1, ra, a.up, 1f, 1f, 1f, 1f, v0)
+                pushTriUv(bridgeFloats, ma, a.up, 1f, 1f, 1f, 0.5f, v0, mb, b.up, 1f, 1f, 1f, 0.5f, v1, rb, b.up, 1f, 1f, 1f, 1f, v1)
+                if (i % 3 == 0) {
+                    addCylinder(barkFloats, la + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, 1f, 0.9f, 0.8f)
+                    addCylinder(barkFloats, ra + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, 1f, 0.9f, 0.8f)
+                }
+            } else {
+                val tintR = if (a.isBoostPad) 1.25f else 1.0f
+                val tintG = if (a.isBoostPad) 1.15f else 1.0f
+                val tintB = if (a.isBoostPad) 0.45f else 1.0f
 
-            val nLaOuter = (a.up * 0.65f - a.right * 0.76f).normalized()
-            val nLbOuter = (b.up * 0.65f - b.right * 0.76f).normalized()
-            val nRaOuter = (a.up * 0.65f + a.right * 0.76f).normalized()
-            val nRbOuter = (b.up * 0.65f + b.right * 0.76f).normalized()
-            val nLa = (a.up * 0.96f - a.right * 0.22f).normalized()
-            val nLb = (b.up * 0.96f - b.right * 0.22f).normalized()
-            val nRa = (a.up * 0.96f + a.right * 0.22f).normalized()
-            val nRb = (b.up * 0.96f + b.right * 0.22f).normalized()
+                val laOuter = a.pos - a.right * (a.halfWidth * 1.08f) - a.up * 0.28f
+                val lbOuter = b.pos - b.right * (b.halfWidth * 1.08f) - b.up * 0.28f
+                val raOuter = a.pos + a.right * (a.halfWidth * 1.08f) - a.up * 0.28f
+                val rbOuter = b.pos + b.right * (b.halfWidth * 1.08f) - b.up * 0.28f
 
-            // Outer left rounded lip
-            pushTriColorSmooth(trackFloats, laOuter, nLaOuter, edgeR, edgeG, edgeB, lb, nLb, c1r, c1g, c1b, la, nLa, c1r, c1g, c1b)
-            pushTriColorSmooth(trackFloats, laOuter, nLaOuter, edgeR, edgeG, edgeB, lbOuter, nLbOuter, edgeR, edgeG, edgeB, lb, nLb, c1r, c1g, c1b)
-            // Center-left smooth surface
-            pushTriColorSmooth(trackFloats, la, nLa, c1r, c1g, c1b, mb, b.up, c1r, c1g, c1b, ma, a.up, c1r, c1g, c1b)
-            pushTriColorSmooth(trackFloats, la, nLa, c1r, c1g, c1b, lb, nLb, c1r, c1g, c1b, mb, b.up, c1r, c1g, c1b)
-            // Center-right smooth surface
-            pushTriColorSmooth(trackFloats, ma, a.up, c2r, c2g, c2b, rb, nRb, c2r, c2g, c2b, ra, nRa, c2r, c2g, c2b)
-            pushTriColorSmooth(trackFloats, ma, a.up, c2r, c2g, c2b, mb, b.up, c2r, c2g, c2b, rb, nRb, c2r, c2g, c2b)
-            // Outer right rounded lip
-            pushTriColorSmooth(trackFloats, ra, nRa, c2r, c2g, c2b, rbOuter, nRbOuter, edgeR, edgeG, edgeB, raOuter, nRaOuter, edgeR, edgeG, edgeB)
-            pushTriColorSmooth(trackFloats, ra, nRa, c2r, c2g, c2b, rb, nRb, c2r, c2g, c2b, rbOuter, nRbOuter, edgeR, edgeG, edgeB)
+                val nLaOuter = (a.up * 0.65f - a.right * 0.76f).normalized()
+                val nLbOuter = (b.up * 0.65f - b.right * 0.76f).normalized()
+                val nRaOuter = (a.up * 0.65f + a.right * 0.76f).normalized()
+                val nRbOuter = (b.up * 0.65f + b.right * 0.76f).normalized()
+                val nLa = (a.up * 0.96f - a.right * 0.22f).normalized()
+                val nLb = (b.up * 0.96f - b.right * 0.22f).normalized()
+                val nRa = (a.up * 0.96f + a.right * 0.22f).normalized()
+                val nRb = (b.up * 0.96f + b.right * 0.22f).normalized()
 
-            if (isBridge && i % 3 == 0) {
-                addCylinder(sceneryFloats, la + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, 0.48f, 0.27f, 0.10f)
-                addCylinder(sceneryFloats, ra + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, 0.48f, 0.27f, 0.10f)
-            }
+                pushTriUv(trackFloats, laOuter, nLaOuter, 0.86f, 0.92f, 0.86f, 0f, v0, lb, nLb, tintR, tintG, tintB, 0.1f, v1, la, nLa, tintR, tintG, tintB, 0.1f, v0)
+                pushTriUv(trackFloats, laOuter, nLaOuter, 0.86f, 0.92f, 0.86f, 0f, v0, lbOuter, nLbOuter, 0.86f, 0.92f, 0.86f, 0f, v1, lb, nLb, tintR, tintG, tintB, 0.1f, v1)
+                pushTriUv(trackFloats, la, nLa, tintR, tintG, tintB, 0.1f, v0, mb, b.up, tintR, tintG, tintB, 0.5f, v1, ma, a.up, tintR, tintG, tintB, 0.5f, v0)
+                pushTriUv(trackFloats, la, nLa, tintR, tintG, tintB, 0.1f, v0, lb, nLb, tintR, tintG, tintB, 0.1f, v1, mb, b.up, tintR, tintG, tintB, 0.5f, v1)
+                pushTriUv(trackFloats, ma, a.up, tintR, tintG, tintB, 0.5f, v0, rb, nRb, tintR, tintG, tintB, 0.9f, v1, ra, nRa, tintR, tintG, tintB, 0.9f, v0)
+                pushTriUv(trackFloats, ma, a.up, tintR, tintG, tintB, 0.5f, v0, mb, b.up, tintR, tintG, tintB, 0.5f, v1, rb, nRb, tintR, tintG, tintB, 0.9f, v1)
+                pushTriUv(trackFloats, ra, nRa, tintR, tintG, tintB, 0.9f, v0, rbOuter, nRbOuter, 0.86f, 0.92f, 0.86f, 1f, v1, raOuter, nRaOuter, 0.86f, 0.92f, 0.86f, 1f, v0)
+                pushTriUv(trackFloats, ra, nRa, tintR, tintG, tintB, 0.9f, v0, rb, nRb, tintR, tintG, tintB, 0.9f, v1, rbOuter, nRbOuter, 0.86f, 0.92f, 0.86f, 1f, v1)
 
-            if (isTunnel && i % 2 == 0) {
-                val archH = 4.6f
-                val rStone = if (isForest) 0.40f else 0.72f
-                val gStone = if (isForest) 0.46f else 0.44f
-                val bStone = if (isForest) 0.38f else 0.20f
-                addCylinder(sceneryFloats, la + a.up * (archH * 0.5f), 0.55f, 0.65f, archH, 14, rStone, gStone, bStone)
-                addCylinder(sceneryFloats, ra + a.up * (archH * 0.5f), 0.55f, 0.65f, archH, 14, rStone, gStone, bStone)
-                addSmoothSphere(sceneryFloats, a.pos + a.up * archH, a.halfWidth + 0.6f, 1.0f, 1.2f, 0.16f, 0.76f, 0.34f)
-            }
+                if (!a.isLoop && !b.isLoop) {
+                    val dropMid = 4.2f
+                    val flareMid = 3.2f
+                    val dropBot = 12.2f
+                    val flareBot = 8.4f
 
-            // Smooth Curved S-Profile Hillside Slopes beneath solid track (no sheer seams!)
-            if (!a.isLoop && !b.isLoop && !isBridge) {
-                val dropMid = 4.2f
-                val flareMid = 2.6f
-                val dropBot = 11.5f
-                val flareBot = 6.2f
+                    val laM = laOuter - Vec3(0f, dropMid, 0f) - a.right * flareMid
+                    val lbM = lbOuter - Vec3(0f, dropMid, 0f) - b.right * flareMid
+                    val raM = raOuter - Vec3(0f, dropMid, 0f) + a.right * flareMid
+                    val rbM = rbOuter - Vec3(0f, dropMid, 0f) + b.right * flareMid
 
-                val laM = laOuter - Vec3(0f, dropMid, 0f) - a.right * flareMid
-                val lbM = lbOuter - Vec3(0f, dropMid, 0f) - b.right * flareMid
-                val raM = raOuter - Vec3(0f, dropMid, 0f) + a.right * flareMid
-                val rbM = rbOuter - Vec3(0f, dropMid, 0f) + b.right * flareMid
+                    val laB = laOuter - Vec3(0f, dropBot, 0f) - a.right * flareBot
+                    val lbB = lbOuter - Vec3(0f, dropBot, 0f) - b.right * flareBot
+                    val raB = raOuter - Vec3(0f, dropBot, 0f) + a.right * flareBot
+                    val rbB = rbOuter - Vec3(0f, dropBot, 0f) + b.right * flareBot
 
-                val laB = laOuter - Vec3(0f, dropBot, 0f) - a.right * flareBot
-                val lbB = lbOuter - Vec3(0f, dropBot, 0f) - b.right * flareBot
-                val raB = raOuter - Vec3(0f, dropBot, 0f) + a.right * flareBot
-                val rbB = rbOuter - Vec3(0f, dropBot, 0f) + b.right * flareBot
+                    val leftMidN = (a.right * -0.78f + Vec3(0f, 0.62f, 0f)).normalized()
+                    val leftMidNB = (b.right * -0.78f + Vec3(0f, 0.62f, 0f)).normalized()
+                    val leftBotN = (a.right * -0.88f + Vec3(0f, 0.47f, 0f)).normalized()
+                    val leftBotNB = (b.right * -0.88f + Vec3(0f, 0.47f, 0f)).normalized()
 
-                val midR = if (isForest) 0.20f else 0.58f
-                val midG = if (isForest) 0.56f else 0.38f
-                val midB = if (isForest) 0.26f else 0.17f
-                val botR = if (isForest) 0.24f else 0.48f
-                val botG = if (isForest) 0.36f else 0.28f
-                val botB = if (isForest) 0.20f else 0.12f
+                    val rightMidN = (a.right * 0.78f + Vec3(0f, 0.62f, 0f)).normalized()
+                    val rightMidNB = (b.right * 0.78f + Vec3(0f, 0.62f, 0f)).normalized()
+                    val rightBotN = (a.right * 0.88f + Vec3(0f, 0.47f, 0f)).normalized()
+                    val rightBotNB = (b.right * 0.88f + Vec3(0f, 0.47f, 0f)).normalized()
 
-                val leftMidN = (a.right * -0.78f + Vec3(0f, 0.62f, 0f)).normalized()
-                val leftMidNB = (b.right * -0.78f + Vec3(0f, 0.62f, 0f)).normalized()
-                val leftBotN = (a.right * -0.88f + Vec3(0f, 0.47f, 0f)).normalized()
-                val leftBotNB = (b.right * -0.88f + Vec3(0f, 0.47f, 0f)).normalized()
+                    val topTint = if (isForest) 0.86f else 0.95f
+                    pushTriUv(wallFloats, laOuter, nLaOuter, topTint, 1f, topTint, v0, 0f, lbM, leftMidNB, 0.92f, 0.88f, 0.82f, v1, 0.45f, laM, leftMidN, 0.92f, 0.88f, 0.82f, v0, 0.45f)
+                    pushTriUv(wallFloats, laOuter, nLaOuter, topTint, 1f, topTint, v0, 0f, lbOuter, nLbOuter, topTint, 1f, topTint, v1, 0f, lbM, leftMidNB, 0.92f, 0.88f, 0.82f, v1, 0.45f)
+                    pushTriUv(wallFloats, laM, leftMidN, 0.92f, 0.88f, 0.82f, v0, 0.45f, lbB, leftBotNB, 0.72f, 0.68f, 0.62f, v1, 1f, laB, leftBotN, 0.72f, 0.68f, 0.62f, v0, 1f)
+                    pushTriUv(wallFloats, laM, leftMidN, 0.92f, 0.88f, 0.82f, v0, 0.45f, lbM, leftMidNB, 0.92f, 0.88f, 0.82f, v1, 0.45f, lbB, leftBotNB, 0.72f, 0.68f, 0.62f, v1, 1f)
 
-                val rightMidN = (a.right * 0.78f + Vec3(0f, 0.62f, 0f)).normalized()
-                val rightMidNB = (b.right * 0.78f + Vec3(0f, 0.62f, 0f)).normalized()
-                val rightBotN = (a.right * 0.88f + Vec3(0f, 0.47f, 0f)).normalized()
-                val rightBotNB = (b.right * 0.88f + Vec3(0f, 0.47f, 0f)).normalized()
-
-                // Upper left slope
-                pushTriColorSmooth(wallFloats, laOuter, nLaOuter, edgeR, edgeG, edgeB, lbM, leftMidNB, midR, midG, midB, laM, leftMidN, midR, midG, midB)
-                pushTriColorSmooth(wallFloats, laOuter, nLaOuter, edgeR, edgeG, edgeB, lbOuter, nLbOuter, edgeR, edgeG, edgeB, lbM, leftMidNB, midR, midG, midB)
-                // Lower left slope
-                pushTriColorSmooth(wallFloats, laM, leftMidN, midR, midG, midB, lbB, leftBotNB, botR, botG, botB, laB, leftBotN, botR, botG, botB)
-                pushTriColorSmooth(wallFloats, laM, leftMidN, midR, midG, midB, lbM, leftMidNB, midR, midG, midB, lbB, leftBotNB, botR, botG, botB)
-
-                // Upper right slope
-                pushTriColorSmooth(wallFloats, raOuter, nRaOuter, edgeR, edgeG, edgeB, raM, rightMidN, midR, midG, midB, rbM, rightMidNB, midR, midG, midB)
-                pushTriColorSmooth(wallFloats, raOuter, nRaOuter, edgeR, edgeG, edgeB, rbM, rightMidNB, midR, midG, midB, rbOuter, nRbOuter, edgeR, edgeG, edgeB)
-                // Lower right slope
-                pushTriColorSmooth(wallFloats, raM, rightMidN, midR, midG, midB, raB, rightBotN, botR, botG, botB, rbB, rightBotNB, botR, botG, botB)
-                pushTriColorSmooth(wallFloats, raM, rightMidN, midR, midG, midB, rbB, rightBotNB, botR, botG, botB, rbM, rightMidNB, midR, midG, midB)
+                    pushTriUv(wallFloats, raOuter, nRaOuter, topTint, 1f, topTint, v0, 0f, raM, rightMidN, 0.92f, 0.88f, 0.82f, v0, 0.45f, rbM, rightMidNB, 0.92f, 0.88f, 0.82f, v1, 0.45f)
+                    pushTriUv(wallFloats, raOuter, nRaOuter, topTint, 1f, topTint, v0, 0f, rbM, rightMidNB, 0.92f, 0.88f, 0.82f, v1, 0.45f, rbOuter, nRbOuter, topTint, 1f, topTint, v1, 0f)
+                    pushTriUv(wallFloats, raM, rightMidN, 0.92f, 0.88f, 0.82f, v0, 0.45f, raB, rightBotN, 0.72f, 0.68f, 0.62f, v0, 1f, rbB, rightBotNB, 0.72f, 0.68f, 0.62f, v1, 1f)
+                    pushTriUv(wallFloats, raM, rightMidN, 0.92f, 0.88f, 0.82f, v0, 0.45f, rbB, rightBotNB, 0.72f, 0.68f, 0.62f, v1, 1f, rbM, rightMidNB, 0.92f, 0.88f, 0.82f, v1, 0.45f)
+                }
             }
 
-            // Smooth Trees & Foliage
+            // Crimson Japanese Torii Gates in Forest / Stone Viaducts in Violet Vista
+            if (isTunnel && i % 4 == 0) {
+                val archH = 6.2f
+                if (isForest) {
+                    addCylinder(propFloats, la + a.up * (archH * 0.5f), 0.30f, 0.36f, archH, 12, 0.78f, 0.14f, 0.12f)
+                    addCylinder(propFloats, ra + a.up * (archH * 0.5f), 0.30f, 0.36f, archH, 12, 0.78f, 0.14f, 0.12f)
+                    addHorizontalBeam(propFloats, a.pos + a.up * archH, a.right, a.up, a.halfWidth * 2.5f, 0.36f, 0.14f, 0.14f, 0.18f)
+                    addHorizontalBeam(propFloats, a.pos + a.up * (archH - 1.1f), a.right, a.up, a.halfWidth * 2.1f, 0.25f, 0.78f, 0.14f, 0.12f)
+                } else {
+                    addCylinder(wallFloats, la + a.up * (archH * 0.4f), 0.55f, 0.68f, archH * 0.8f, 14, 0.82f, 0.78f, 0.72f)
+                    addCylinder(wallFloats, ra + a.up * (archH * 0.4f), 0.55f, 0.68f, archH * 0.8f, 14, 0.82f, 0.78f, 0.72f)
+                    addSmoothSphere(canopyFloats, a.pos + a.up * (archH * 0.85f), a.halfWidth + 0.6f, 0.95f, 1.2f, 0.85f, 0.95f, 0.85f)
+                }
+            }
+
+            // Detailed Bark + Leaf/Sakura Canopy Trees & Stone Lanterns
             if (!a.isLoop && !isBridge && !isTunnel) {
-                if (isForest && i % 7 == 1) {
-                    val sideSign = if ((i / 7) % 2 == 0) 1f else -1f
+                if (isForest && i % 6 == 1) {
+                    val sideSign = if ((i / 6) % 2 == 0) 1f else -1f
+                    val base = a.pos + a.right * (sideSign * (a.halfWidth + 2.6f))
+                    val sakura = (i % 12 == 1)
+                    addCylinder(barkFloats, base + Vec3(0f, 3.6f, 0f), 0.42f, 0.78f, 7.2f, 12, 1f, 1f, 1f)
+                    val cr = if (sakura) 1.0f else 0.72f
+                    val cg = if (sakura) 0.90f else 0.95f
+                    val cb = if (sakura) 0.96f else 0.74f
+                    addSmoothSphere(canopyFloats, base + Vec3(0f, 8.2f, 0f), 3.4f, 2.3f, 3.4f, cr, cg, cb)
+                    addSmoothSphere(canopyFloats, base + Vec3(-1.9f, 7.0f, 1.2f), 2.5f, 1.7f, 2.5f, cr * 0.94f, cg * 0.94f, cb * 0.94f)
+                    addSmoothSphere(canopyFloats, base + Vec3(1.9f, 7.2f, -1.0f), 2.6f, 1.8f, 2.6f, cr, cg, cb)
+                } else if (!isForest && i % 12 == 5) {
+                    val sideSign = if ((i / 12) % 2 == 0) 1f else -1f
                     val base = a.pos + a.right * (sideSign * (a.halfWidth + 2.4f))
-                    val sakura = (i % 14 == 1)
-                    addCylinder(sceneryFloats, base + Vec3(0f, 3.6f, 0f), 0.45f, 0.85f, 7.2f, 14, 0.38f, 0.22f, 0.11f)
-                    val cr = if (sakura) 1.0f else 0.13f
-                    val cg = if (sakura) 0.58f else 0.68f
-                    val cb = if (sakura) 0.84f else 0.28f
-                    addSmoothSphere(sceneryFloats, base + Vec3(0f, 8.2f, 0f), 3.4f, 2.5f, 3.4f, cr, cg, cb)
-                    addSmoothSphere(sceneryFloats, base + Vec3(-1.8f, 7.1f, 1.2f), 2.4f, 1.8f, 2.4f, cr * 0.92f, cg * 0.92f, cb * 0.92f)
-                    addSmoothSphere(sceneryFloats, base + Vec3(1.8f, 7.2f, -1.0f), 2.5f, 1.9f, 2.5f, cr, cg, cb)
-                } else if (!isForest && i % 14 == 5) {
-                    val sideSign = if ((i / 14) % 2 == 0) 1f else -1f
-                    val base = a.pos + a.right * (sideSign * (a.halfWidth + 1.6f))
-                    addCylinder(sceneryFloats, base + Vec3(0f, 3.3f, 0f), 0.32f, 0.44f, 6.6f, 14, 0.60f, 0.34f, 0.13f)
-                    addSmoothSphere(sceneryFloats, base + Vec3(0f, 6.8f, 0f), 3.0f, 0.95f, 3.0f, 0.12f, 0.84f, 0.32f)
+                    val mat = FloatArray(16)
+                    Matrix.setIdentityM(mat, 0)
+                    Matrix.translateM(mat, 0, base.x, base.y - 0.2f, base.z)
+                    Matrix.rotateM(mat, 0, (i * 37f) % 360f, 0f, 1f, 0f)
+                    palmTreeInstances.add(PalmInstance(a.s, mat))
                 }
-                if (i % 11 == 2) {
-                    val sideSign = if ((i / 11) % 2 == 0) -1f else 1f
-                    val fBase = a.pos + a.right * (sideSign * (a.halfWidth + 0.9f))
-                    addCylinder(sceneryFloats, fBase + Vec3(0f, 1.6f, 0f), 0.12f, 0.16f, 3.2f, 10, 0.08f, 0.72f, 0.25f)
-                    addSmoothSphere(sceneryFloats, fBase + Vec3(0f, 3.35f, 0f), 0.75f, 0.75f, 0.35f, 1.0f, 0.86f, 0.06f)
-                    addSmoothSphere(sceneryFloats, fBase + Vec3(0f, 3.35f, 0f), 0.34f, 0.34f, 0.42f, 0.48f, 0.20f, 0.05f)
+                if (i % 14 == 2) {
+                    val sideSign = if ((i / 14) % 2 == 0) -1f else 1f
+                    val fBase = a.pos + a.right * (sideSign * (a.halfWidth + 1.1f))
+                    if (isForest) {
+                        // Glowing Japanese Stone Lantern
+                        addCylinder(wallFloats, fBase + Vec3(0f, 0.9f, 0f), 0.20f, 0.30f, 1.8f, 10, 0.8f, 0.82f, 0.78f)
+                        addSmoothSphere(propFloats, fBase + Vec3(0f, 2.0f, 0f), 0.28f, 0.28f, 0.28f, 1.0f, 0.86f, 0.45f)
+                        addCylinder(wallFloats, fBase + Vec3(0f, 2.4f, 0f), 0.06f, 0.55f, 0.45f, 8, 0.75f, 0.78f, 0.74f)
+                    } else {
+                        addCylinder(barkFloats, fBase + Vec3(0f, 1.5f, 0f), 0.10f, 0.14f, 3.0f, 10, 0.5f, 0.9f, 0.4f)
+                        addSmoothSphere(propFloats, fBase + Vec3(0f, 3.15f, 0f), 0.72f, 0.72f, 0.32f, 1.0f, 0.84f, 0.12f)
+                        addSmoothSphere(propFloats, fBase + Vec3(0f, 3.15f, 0f), 0.32f, 0.32f, 0.38f, 0.35f, 0.16f, 0.05f)
+                    }
                 }
             }
 
-            // Smooth Sculpted Cosine Rock Hills + Waterfalls
+            // Sculpted Natural Cliffs + Waterfalls
             if (i % 24 == 8) {
                 val sideSign = if ((i / 24) % 2 == 0) -1f else 1f
-                val center = a.pos + a.right * (sideSign * (a.halfWidth + 17f)) + Vec3(0f, -15f, 0f)
+                val center = a.pos + a.right * (sideSign * (a.halfWidth + 19f)) + Vec3(0f, -14f, 0f)
                 addSculptedHill(
-                    sceneryFloats, center, 10.5f, 26f,
-                    0.56f, 0.36f, 0.18f,
-                    if (isForest) 0.14f else 0.14f, if (isForest) 0.74f else 0.84f, if (isForest) 0.32f else 0.35f
+                    hillFloats, center, 13.5f, 27f,
+                    0.75f, 0.68f, 0.58f,
+                    1.0f, 1.0f, 1.0f
                 )
-                val wfCenter = center + Vec3(0f, 12f, 0f) - a.right * (sideSign * 5.2f)
-                addCylinder(sceneryFloats, wfCenter, 1.3f, 1.9f, 22f, 12, 0.35f, 0.86f, 1.0f)
-                addSmoothSphere(sceneryFloats, wfCenter - Vec3(0f, 10.5f, 0f), 2.5f, 0.9f, 2.5f, 0.85f, 0.97f, 1.0f)
+                val wfCenter = center + Vec3(0f, 12f, 0f) - a.right * (sideSign * 5.8f)
+                addCylinder(wfFloats, wfCenter, 1.5f, 2.2f, 22f, 12, 0.9f, 0.98f, 1.0f)
+                addSmoothSphere(propFloats, wfCenter - Vec3(0f, 10.5f, 0f), 2.8f, 0.95f, 2.8f, 0.88f, 0.97f, 1.0f)
             }
 
-            // Fluffy Rounded Clouds
+            // Sunlit Fluffy Clouds
             if (i % 26 == 3) {
                 val sideSign = if (i % 2 == 0) 1f else -1f
-                val cPos = a.pos + a.right * (sideSign * 28f) + Vec3(0f, 24f, 0f)
-                addSmoothSphere(sceneryFloats, cPos, 6.2f, 2.6f, 4.4f, 1f, 1f, 1f)
-                addSmoothSphere(sceneryFloats, cPos + Vec3(4.2f, -0.4f, 0.5f), 4.2f, 2.1f, 3.6f, 0.95f, 0.98f, 1f)
+                val cPos = a.pos + a.right * (sideSign * 30f) + Vec3(0f, 26f, 0f)
+                addSmoothSphere(propFloats, cPos, 6.6f, 2.4f, 4.6f, 1f, 1f, 1f)
+                addSmoothSphere(propFloats, cPos + Vec3(4.5f, -0.4f, 0.5f), 4.4f, 1.9f, 3.6f, 0.96f, 0.98f, 1f)
             }
         }
 
-        // Smooth Rolling Sculpted Horizon Hills (zero sharp cylinders!)
+        // Rolling Sculpted Horizon Hills
         val endPos = samples.last().pos
         val midPos = samples[samples.size / 2].pos
         val horizonOffsets = listOf(
-            Vec3(-165f, -20f, -185f), Vec3(175f, -16f, -155f),
-            Vec3(-195f, -22f, 65f), Vec3(190f, -14f, 95f)
+            Vec3(-165f, -16f, -185f), Vec3(175f, -14f, -155f),
+            Vec3(-195f, -18f, 65f), Vec3(190f, -12f, 95f)
         )
         for (hOff in horizonOffsets) {
-            addSculptedHill(
-                sceneryFloats, midPos + hOff, 54f, 68f,
-                0.56f, 0.36f, 0.18f,
-                if (isForest) 0.14f else 0.16f, if (isForest) 0.76f else 0.85f, if (isForest) 0.32f else 0.36f
-            )
-            addSculptedHill(
-                sceneryFloats, endPos + hOff, 46f, 58f,
-                0.52f, 0.33f, 0.16f,
-                if (isForest) 0.14f else 0.16f, if (isForest) 0.76f else 0.85f, if (isForest) 0.32f else 0.36f
-            )
+            addSculptedHill(hillFloats, midPos + hOff, 58f, 70f, 0.75f, 0.70f, 0.62f, 1f, 1f, 1f)
+            addSculptedHill(hillFloats, endPos + hOff, 50f, 60f, 0.75f, 0.70f, 0.62f, 1f, 1f, 1f)
         }
 
-        trackBuffer = toFloatBuffer(trackFloats)
-        trackVertexCount = trackFloats.size / 9
-        railBuffer = toFloatBuffer(wallFloats)
-        railVertexCount = wallFloats.size / 9
-        pillarBuffer = toFloatBuffer(sceneryFloats)
-        pillarVertexCount = sceneryFloats.size / 9
+        trackBuffer = toFloatBuffer(trackFloats); trackVertexCount = trackFloats.size / 11
+        bridgeBuffer = toFloatBuffer(bridgeFloats); bridgeVertexCount = bridgeFloats.size / 11
+        railBuffer = toFloatBuffer(wallFloats); railVertexCount = wallFloats.size / 11
+        barkBuffer = toFloatBuffer(barkFloats); barkVertexCount = barkFloats.size / 11
+        canopyBuffer = toFloatBuffer(canopyFloats); canopyVertexCount = canopyFloats.size / 11
+        waterfallBuffer = toFloatBuffer(wfFloats); waterfallVertexCount = wfFloats.size / 11
+        hillBuffer = toFloatBuffer(hillFloats); hillVertexCount = hillFloats.size / 11
+        propBuffer = toFloatBuffer(propFloats); propVertexCount = propFloats.size / 11
+    }
+
+    private fun addHorizontalBeam(
+        out: MutableList<Float>,
+        center: Vec3,
+        right: Vec3,
+        up: Vec3,
+        length: Float,
+        radius: Float,
+        r: Float,
+        g: Float,
+        b: Float
+    ) {
+        val segs = 10
+        val half = length * 0.5f
+        val fwd = Vec3(right.y * up.z - right.z * up.y, right.z * up.x - right.x * up.z, right.x * up.y - right.y * up.x).normalized()
+        for (i in 0 until segs) {
+            val a0 = (i.toFloat() / segs) * 2f * PI.toFloat()
+            val a1 = ((i + 1).toFloat() / segs) * 2f * PI.toFloat()
+            val n0 = (up * cos(a0) + fwd * sin(a0)).normalized()
+            val n1 = (up * cos(a1) + fwd * sin(a1)).normalized()
+            val l0 = center - right * half + n0 * radius
+            val l1 = center - right * half + n1 * radius
+            val r0 = center + right * half + n0 * radius
+            val r1 = center + right * half + n1 * radius
+            pushTriUv(out, l0, n0, r, g, b, 0f, 0f, r0, n0, r, g, b, 1f, 0f, r1, n1, r, g, b, 1f, 1f)
+            pushTriUv(out, l0, n0, r, g, b, 0f, 0f, r1, n1, r, g, b, 1f, 1f, l1, n1, r, g, b, 0f, 1f)
+        }
     }
 
     private fun addSculptedHill(
@@ -705,9 +985,8 @@ class SonicGlRenderer(
         topB: Float
     ) {
         val rings = 8
-        val slices = 22
+        val slices = 20
         fun hillProfile(t: Float): Pair<Float, Float> {
-            // t=0 at top, t=1 at skirt base
             val r = radius * sin(t * (PI.toFloat() * 0.5f))
             val y = height * 0.5f * (1f + cos(t * PI.toFloat()))
             return Pair(r, y)
@@ -737,6 +1016,10 @@ class SonicGlRenderer(
             for (j in 0 until slices) {
                 val th0 = (j.toFloat() / slices) * 2f * PI.toFloat()
                 val th1 = ((j + 1).toFloat() / slices) * 2f * PI.toFloat()
+                val u0 = (j.toFloat() / slices) * 4f
+                val u1 = ((j + 1).toFloat() / slices) * 4f
+                val v0 = t0 * 4f
+                val v1 = t1 * 4f
                 val p00 = Vec3(baseCenter.x + r0 * cos(th0), baseCenter.y + y0, baseCenter.z + r0 * sin(th0))
                 val p01 = Vec3(baseCenter.x + r0 * cos(th1), baseCenter.y + y0, baseCenter.z + r0 * sin(th1))
                 val p10 = Vec3(baseCenter.x + r1 * cos(th0), baseCenter.y + y1, baseCenter.z + r1 * sin(th0))
@@ -746,8 +1029,8 @@ class SonicGlRenderer(
                 val n10 = hillNormal(t1, th0)
                 val n11 = hillNormal(t1, th1)
 
-                pushTriColorSmooth(out, p00, n00, c0r, c0g, c0b, p10, n10, c1r, c1g, c1b, p11, n11, c1r, c1g, c1b)
-                pushTriColorSmooth(out, p00, n00, c0r, c0g, c0b, p11, n11, c1r, c1g, c1b, p01, n01, c0r, c0g, c0b)
+                pushTriUv(out, p00, n00, c0r, c0g, c0b, u0, v0, p10, n10, c1r, c1g, c1b, u0, v1, p11, n11, c1r, c1g, c1b, u1, v1)
+                pushTriUv(out, p00, n00, c0r, c0g, c0b, u0, v0, p11, n11, c1r, c1g, c1b, u1, v1, p01, n01, c0r, c0g, c0b, u1, v0)
             }
         }
     }
@@ -766,16 +1049,18 @@ class SonicGlRenderer(
         val hy = height * 0.5f
         val slopeY = ((botR - topR) / height.coerceAtLeast(0.1f)).coerceIn(-0.6f, 0.6f)
         for (i in 0 until segs) {
-            val a0 = (i.toFloat() / segs) * 2f * PI.toFloat()
-            val a1 = ((i + 1).toFloat() / segs) * 2f * PI.toFloat()
+            val u0 = i.toFloat() / segs
+            val u1 = (i + 1).toFloat() / segs
+            val a0 = u0 * 2f * PI.toFloat()
+            val a1 = u1 * 2f * PI.toFloat()
             val b0 = Vec3(c.x + botR * cos(a0), c.y - hy, c.z + botR * sin(a0))
             val b1 = Vec3(c.x + botR * cos(a1), c.y - hy, c.z + botR * sin(a1))
             val t0 = Vec3(c.x + topR * cos(a0), c.y + hy, c.z + topR * sin(a0))
             val t1 = Vec3(c.x + topR * cos(a1), c.y + hy, c.z + topR * sin(a1))
             val n0 = Vec3(cos(a0), slopeY, sin(a0)).normalized()
             val n1 = Vec3(cos(a1), slopeY, sin(a1)).normalized()
-            pushTriSmooth(out, b0, n0, b1, n1, t1, n1, r, g, b)
-            pushTriSmooth(out, b0, n0, t1, n1, t0, n0, r, g, b)
+            pushTriUv(out, b0, n0, r, g, b, u0, 1f, b1, n1, r, g, b, u1, 1f, t1, n1, r, g, b, u1, 0f)
+            pushTriUv(out, b0, n0, r, g, b, u0, 1f, t1, n1, r, g, b, u1, 0f, t0, n0, r, g, b, u0, 0f)
         }
     }
 
@@ -792,9 +1077,13 @@ class SonicGlRenderer(
         val stacks = 9
         val slices = 16
         for (i in 0 until stacks) {
-            val phi0 = (i.toFloat() / stacks - 0.5f) * PI.toFloat()
-            val phi1 = ((i + 1).toFloat() / stacks - 0.5f) * PI.toFloat()
+            val v0 = i.toFloat() / stacks
+            val v1 = (i + 1).toFloat() / stacks
+            val phi0 = (v0 - 0.5f) * PI.toFloat()
+            val phi1 = (v1 - 0.5f) * PI.toFloat()
             for (j in 0 until slices) {
+                val u0 = (j.toFloat() / slices) * 2f
+                val u1 = ((j + 1).toFloat() / slices) * 2f
                 val th0 = (j.toFloat() / slices) * 2f * PI.toFloat()
                 val th1 = ((j + 1).toFloat() / slices) * 2f * PI.toFloat()
                 val n00 = spherePoint(phi0, th0)
@@ -805,8 +1094,8 @@ class SonicGlRenderer(
                 val p10 = Vec3(c.x + n10.x * sx, c.y + n10.y * sy, c.z + n10.z * sz)
                 val p11 = Vec3(c.x + n11.x * sx, c.y + n11.y * sy, c.z + n11.z * sz)
                 val p01 = Vec3(c.x + n01.x * sx, c.y + n01.y * sy, c.z + n01.z * sz)
-                pushTriSmooth(out, p00, n00, p10, n10, p11, n11, r, g, b)
-                pushTriSmooth(out, p00, n00, p11, n11, p01, n01, r, g, b)
+                pushTriUv(out, p00, n00, r, g, b, u0, v0, p10, n10, r, g, b, u0, v1, p11, n11, r, g, b, u1, v1)
+                pushTriUv(out, p00, n00, r, g, b, u0, v0, p11, n11, r, g, b, u1, v1, p01, n01, r, g, b, u1, v0)
             }
         }
     }
@@ -831,12 +1120,12 @@ class SonicGlRenderer(
                 val n10 = (p10 - Vec3(R * cos(th1), R * sin(th1), 0f)).normalized()
                 val n11 = (p11 - Vec3(R * cos(th1), R * sin(th1), 0f)).normalized()
                 val n01 = (p01 - Vec3(R * cos(th0), R * sin(th0), 0f)).normalized()
-                pushTriSmooth(ringF, p00, n00, p10, n10, p11, n11, 1f, 1f, 1f)
-                pushTriSmooth(ringF, p00, n00, p11, n11, p01, n01, 1f, 1f, 1f)
+                pushTriUv(ringF, p00, n00, 1f, 1f, 1f, 0f, 0f, p10, n10, 1f, 1f, 1f, 1f, 0f, p11, n11, 1f, 1f, 1f, 1f, 1f)
+                pushTriUv(ringF, p00, n00, 1f, 1f, 1f, 0f, 0f, p11, n11, 1f, 1f, 1f, 1f, 1f, p01, n01, 1f, 1f, 1f, 0f, 1f)
             }
         }
         ringBuffer = toFloatBuffer(ringF)
-        ringVertexCount = ringF.size / 9
+        ringVertexCount = ringF.size / 11
 
         val sphF = ArrayList<Float>()
         val stacks = 16
@@ -851,14 +1140,13 @@ class SonicGlRenderer(
                 val p10 = spherePoint(phi1, th0)
                 val p11 = spherePoint(phi1, th1)
                 val p01 = spherePoint(phi0, th1)
-                pushTriSmooth(sphF, p00, p00, p10, p10, p11, p11, 1f, 1f, 1f)
-                pushTriSmooth(sphF, p00, p00, p11, p11, p01, p01, 1f, 1f, 1f)
+                pushTriUv(sphF, p00, p00, 1f, 1f, 1f, 0f, 0f, p10, p10, 1f, 1f, 1f, 0f, 1f, p11, p11, 1f, 1f, 1f, 1f, 1f)
+                pushTriUv(sphF, p00, p00, 1f, 1f, 1f, 0f, 0f, p11, p11, 1f, 1f, 1f, 1f, 1f, p01, p01, 1f, 1f, 1f, 1f, 0f)
             }
         }
         sphereBuffer = toFloatBuffer(sphF)
-        sphereVertexCount = sphF.size / 9
+        sphereVertexCount = sphF.size / 11
 
-        // Smooth beveled round bumper/spring pad mesh (replaces sharp box!)
         val discF = ArrayList<Float>()
         val discSegs = 24
         val topC = Vec3(0f, 0.52f, 0f)
@@ -874,12 +1162,12 @@ class SonicGlRenderer(
             val nt1 = Vec3(cos(a1) * 0.4f, 0.9f, sin(a1) * 0.4f).normalized()
             val nb0 = Vec3(cos(a0), 0.15f, sin(a0)).normalized()
             val nb1 = Vec3(cos(a1), 0.15f, sin(a1)).normalized()
-            pushTriSmooth(discF, topC, topN, t1, nt1, t0, nt0, 1f, 1f, 1f)
-            pushTriSmooth(discF, b0, nb0, b1, nb1, t1, nt1, 0.9f, 0.9f, 0.9f)
-            pushTriSmooth(discF, b0, nb0, t1, nt1, t0, nt0, 0.9f, 0.9f, 0.9f)
+            pushTriUv(discF, topC, topN, 1f, 1f, 1f, 0.5f, 0.5f, t1, nt1, 1f, 1f, 1f, 1f, 0.5f, t0, nt0, 1f, 1f, 1f, 0f, 0.5f)
+            pushTriUv(discF, b0, nb0, 0.9f, 0.9f, 0.9f, 0f, 1f, b1, nb1, 0.9f, 0.9f, 0.9f, 1f, 1f, t1, nt1, 0.9f, 0.9f, 0.9f, 1f, 0f)
+            pushTriUv(discF, b0, nb0, 0.9f, 0.9f, 0.9f, 0f, 1f, t1, nt1, 0.9f, 0.9f, 0.9f, 1f, 0f, t0, nt0, 0.9f, 0.9f, 0.9f, 0f, 0f)
         }
-        boxBuffer = toFloatBuffer(discF)
-        boxVertexCount = discF.size / 9
+        discBuffer = toFloatBuffer(discF)
+        discVertexCount = discF.size / 11
 
         val coneF = ArrayList<Float>()
         val segs = 20
@@ -892,10 +1180,15 @@ class SonicGlRenderer(
             val n0 = Vec3(cos(a0), 0.42f, sin(a0)).normalized()
             val n1 = Vec3(cos(a1), 0.42f, sin(a1)).normalized()
             val na = Vec3(cos((a0 + a1) * 0.5f), 0.65f, sin((a0 + a1) * 0.5f)).normalized()
-            pushTriSmooth(coneF, b0, n0, b1, n1, apex, na, 1f, 1f, 1f)
+            pushTriUv(coneF, b0, n0, 1f, 1f, 1f, 0f, 1f, b1, n1, 1f, 1f, 1f, 1f, 1f, apex, na, 1f, 1f, 1f, 0.5f, 0f)
         }
         coneBuffer = toFloatBuffer(coneF)
-        coneVertexCount = coneF.size / 9
+        coneVertexCount = coneF.size / 11
+
+        val cylF = ArrayList<Float>()
+        addCylinder(cylF, Vec3(0f, 0f, 0f), 1f, 1f, 1f, 14, 1f, 1f, 1f)
+        cylinderBuffer = toFloatBuffer(cylF)
+        cylinderVertexCount = cylF.size / 11
 
         val quadData = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
         skyQuadBuffer = ByteBuffer.allocateDirect(quadData.size * 4)
@@ -903,23 +1196,272 @@ class SonicGlRenderer(
             .asFloatBuffer()
             .apply { put(quadData); position(0) }
 
+        // Smooth Sky Dome (zenith at v=0, bright horizon haze at v=1)
+        val skyF = ArrayList<Float>()
+        val sStacks = 12
+        val sSlices = 24
+        val sRad = 410f
+        for (i in 0 until sStacks) {
+            val f0 = i.toFloat() / sStacks
+            val f1 = (i + 1).toFloat() / sStacks
+            val phi0 = (-0.18f + f0 * 0.68f) * PI.toFloat()
+            val phi1 = (-0.18f + f1 * 0.68f) * PI.toFloat()
+            val v0 = 1.0f - f0
+            val v1 = 1.0f - f1
+            for (j in 0 until sSlices) {
+                val th0 = (j.toFloat() / sSlices) * 2f * PI.toFloat()
+                val th1 = ((j + 1).toFloat() / sSlices) * 2f * PI.toFloat()
+                val p00 = spherePoint(phi0, th0) * sRad
+                val p10 = spherePoint(phi1, th0) * sRad
+                val p11 = spherePoint(phi1, th1) * sRad
+                val p01 = spherePoint(phi0, th1) * sRad
+                val nUp = Vec3(0f, 1f, 0f)
+                pushTriUv(skyF, p00, nUp, 1f, 1f, 1f, 0.5f, v0, p11, nUp, 1f, 1f, 1f, 0.5f, v1, p10, nUp, 1f, 1f, 1f, 0.5f, v1)
+                pushTriUv(skyF, p00, nUp, 1f, 1f, 1f, 0.5f, v0, p01, nUp, 1f, 1f, 1f, 0.5f, v0, p11, nUp, 1f, 1f, 1f, 0.5f, v1)
+            }
+        }
+        skyDomeBuffer = toFloatBuffer(skyF)
+        skyDomeVertexCount = skyF.size / 11
+
+        // Textured shimmering ocean
         val oceanF = ArrayList<Float>()
         val oExt = 420f
-        pushTri(oceanF, Vec3(-oExt, 0f, -oExt), Vec3(oExt, 0f, -oExt), Vec3(oExt, 0f, oExt), Vec3(0f, 1f, 0f), 1f, 1f, 1f)
-        pushTri(oceanF, Vec3(-oExt, 0f, -oExt), Vec3(oExt, 0f, oExt), Vec3(-oExt, 0f, oExt), Vec3(0f, 1f, 0f), 1f, 1f, 1f)
+        val nUp = Vec3(0f, 1f, 0f)
+        pushTriUv(oceanF, Vec3(-oExt, 0f, -oExt), nUp, 1f, 1f, 1f, 0f, 0f, Vec3(oExt, 0f, -oExt), nUp, 1f, 1f, 1f, 28f, 0f, Vec3(oExt, 0f, oExt), nUp, 1f, 1f, 1f, 28f, 28f)
+        pushTriUv(oceanF, Vec3(-oExt, 0f, -oExt), nUp, 1f, 1f, 1f, 0f, 0f, Vec3(oExt, 0f, oExt), nUp, 1f, 1f, 1f, 28f, 28f, Vec3(-oExt, 0f, oExt), nUp, 1f, 1f, 1f, 0f, 28f)
         oceanBuffer = toFloatBuffer(oceanF)
 
-        val gridF = ArrayList<Float>()
-        val extent = 120f
-        val step = 12f
-        var p = -extent
-        while (p <= extent) {
-            pushLine(gridF, Vec3(p, 0f, -extent), Vec3(p, 0f, extent))
-            pushLine(gridF, Vec3(-extent, 0f, p), Vec3(extent, 0f, p))
-            p += step
+        // Rolling undulating valley meadows around the islands
+        val valF = ArrayList<Float>()
+        val vGrid = 18
+        val vExt = 360f
+        fun valleyH(vx: Float, vz: Float): Float {
+            return sin(vx * 0.025f) * cos(vz * 0.025f) * 4.5f + ((kotlin.math.hypot(vx, vz) - 160f).coerceAtLeast(0f)) * 0.07f
         }
-        gridBuffer = toFloatBuffer(gridF)
-        gridVertexCount = gridF.size / 9
+        for (gx in 0 until vGrid) {
+            val x0 = -vExt + (gx.toFloat() / vGrid) * (vExt * 2f)
+            val x1 = -vExt + ((gx + 1).toFloat() / vGrid) * (vExt * 2f)
+            val u0 = (gx.toFloat() / vGrid) * 32f
+            val u1 = ((gx + 1).toFloat() / vGrid) * 32f
+            for (gz in 0 until vGrid) {
+                val z0 = -vExt + (gz.toFloat() / vGrid) * (vExt * 2f)
+                val z1 = -vExt + ((gz + 1).toFloat() / vGrid) * (vExt * 2f)
+                val v0 = (gz.toFloat() / vGrid) * 32f
+                val v1 = ((gz + 1).toFloat() / vGrid) * 32f
+                val p00 = Vec3(x0, valleyH(x0, z0), z0)
+                val p10 = Vec3(x1, valleyH(x1, z0), z0)
+                val p11 = Vec3(x1, valleyH(x1, z1), z1)
+                val p01 = Vec3(x0, valleyH(x0, z1), z1)
+                pushTriUv(valF, p00, nUp, 0.92f, 0.96f, 0.92f, u0, v0, p10, nUp, 0.92f, 0.96f, 0.92f, u1, v0, p11, nUp, 0.92f, 0.96f, 0.92f, u1, v1)
+                pushTriUv(valF, p00, nUp, 0.92f, 0.96f, 0.92f, u0, v0, p11, nUp, 0.92f, 0.96f, 0.92f, u1, v1, p01, nUp, 0.92f, 0.96f, 0.92f, u0, v1)
+            }
+        }
+        valleyFloorBuffer = toFloatBuffer(valF)
+        valleyFloorVertexCount = valF.size / 11
+    }
+
+    private fun buildTextures() {
+        texWhite = uploadSolidTexture(255, 255, 255)
+        texGrass = uploadGrassTexture(isForest = false)
+        texForestGrass = uploadGrassTexture(isForest = true)
+        texCliff = uploadCliffTexture()
+        texWood = uploadWoodTexture()
+        texBark = uploadBarkTexture()
+        texWater = uploadWaterTexture()
+        texLeafGreen = uploadFoliageTexture(isSakura = false)
+        texLeafSakura = uploadFoliageTexture(isSakura = true)
+        texSkyViolet = uploadSkyTexture(Color.rgb(24, 92, 208), Color.rgb(104, 178, 248), Color.rgb(220, 232, 255))
+        texSkyForest = uploadSkyTexture(Color.rgb(38, 104, 146), Color.rgb(122, 184, 210), Color.rgb(238, 224, 206))
+        texSkyHyper = uploadSkyTexture(Color.rgb(82, 28, 108), Color.rgb(198, 92, 114), Color.rgb(252, 168, 96))
+        texSkyCitadel = uploadSkyTexture(Color.rgb(16, 76, 194), Color.rgb(90, 176, 246), Color.rgb(196, 236, 255))
+    }
+
+    private fun uploadBitmapTexture(bmp: Bitmap, clampEdge: Boolean = false): Int {
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        val id = ids[0]
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        val wrap = if (clampEdge) GLES20.GL_CLAMP_TO_EDGE else GLES20.GL_REPEAT
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrap)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+        GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+        bmp.recycle()
+        return id
+    }
+
+    private fun uploadSkyTexture(topCol: Int, midCol: Int, horizonCol: Int): Int {
+        val bmp = Bitmap.createBitmap(4, 128, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint()
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, 128f,
+            intArrayOf(topCol, midCol, horizonCol, horizonCol),
+            floatArrayOf(0f, 0.56f, 0.86f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, 4f, 128f, paint)
+        return uploadBitmapTexture(bmp, clampEdge = true)
+    }
+
+    private fun uploadSolidTexture(r: Int, g: Int, b: Int): Int {
+        val bmp = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.rgb(r, g, b))
+        return uploadBitmapTexture(bmp)
+    }
+
+    private fun uploadGrassTexture(isForest: Boolean): Int {
+        val sz = 256
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rng = Random(if (isForest) 7171 else 4242)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor(if (isForest) Color.rgb(34, 92, 42) else Color.rgb(36, 138, 48))
+        for (i in 0 until 2200) {
+            val gx = rng.nextFloat() * sz
+            val gy = rng.nextFloat() * sz
+            val len = 4f + rng.nextFloat() * 8f
+            val lean = (rng.nextFloat() - 0.5f) * 4f
+            val s = rng.nextFloat()
+            paint.color = if (isForest) {
+                if (s > 0.65f) Color.rgb(74, 158, 68) else if (s > 0.25f) Color.rgb(44, 118, 52) else Color.rgb(24, 72, 32)
+            } else {
+                if (s > 0.65f) Color.rgb(92, 208, 80) else if (s > 0.25f) Color.rgb(50, 162, 60) else Color.rgb(24, 108, 36)
+            }
+            paint.strokeWidth = 1.4f
+            canvas.drawLine(gx, gy, gx + lean, gy - len, paint)
+        }
+        // Sun-worn natural footpath down the center
+        paint.shader = LinearGradient(
+            70f, 0f, 186f, 0f,
+            intArrayOf(
+                Color.argb(0, 140, 105, 68),
+                Color.argb(185, 140, 105, 68),
+                Color.argb(215, 178, 140, 92),
+                Color.argb(185, 140, 105, 68),
+                Color.argb(0, 140, 105, 68)
+            ),
+            null, Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(70f, 0f, 186f, sz.toFloat(), paint)
+        paint.shader = null
+        if (isForest) {
+            for (i in 0 until 85) {
+                paint.color = if (i % 2 == 0) Color.argb(190, 255, 175, 215) else Color.argb(190, 255, 220, 240)
+                canvas.drawCircle(rng.nextFloat() * sz, rng.nextFloat() * sz, 2.2f, paint)
+            }
+        }
+        return uploadBitmapTexture(bmp)
+    }
+
+    private fun uploadCliffTexture(): Int {
+        val sz = 256
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, sz.toFloat(),
+            intArrayOf(Color.rgb(48, 134, 58), Color.rgb(112, 92, 64), Color.rgb(128, 92, 56), Color.rgb(78, 56, 36)),
+            floatArrayOf(0f, 0.22f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, sz.toFloat(), sz.toFloat(), paint)
+        paint.shader = null
+        val rng = Random(1108)
+        for (i in 0 until 260) {
+            paint.color = if (rng.nextBoolean()) Color.argb(38, 225, 200, 170) else Color.argb(46, 32, 22, 14)
+            val x = rng.nextFloat() * sz
+            val y = 30f + rng.nextFloat() * (sz - 30f)
+            canvas.drawOval(x - 18f, y - 6f, x + 18f, y + 6f, paint)
+        }
+        return uploadBitmapTexture(bmp)
+    }
+
+    private fun uploadWoodTexture(): Int {
+        val sz = 256
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint()
+        canvas.drawColor(Color.rgb(92, 52, 22))
+        val rng = Random(3091)
+        for (y in 0 until sz step 32) {
+            paint.shader = LinearGradient(
+                0f, y.toFloat(), 0f, (y + 28).toFloat(),
+                Color.rgb(162, 102, 52), Color.rgb(104, 58, 24), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, (y + 2).toFloat(), sz.toFloat(), (y + 29).toFloat(), paint)
+            paint.shader = null
+            paint.color = Color.argb(70, 42, 20, 6)
+            for (k in 0 until 8) {
+                val kx = rng.nextFloat() * 210f
+                val ky = y + 6f + rng.nextFloat() * 18f
+                canvas.drawRect(kx, ky, kx + 28f, ky + 2f, paint)
+            }
+        }
+        return uploadBitmapTexture(bmp)
+    }
+
+    private fun uploadBarkTexture(): Int {
+        val sz = 128
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint()
+        canvas.drawColor(Color.rgb(92, 62, 40))
+        val rng = Random(8812)
+        for (i in 0 until 120) {
+            paint.color = if (rng.nextBoolean()) Color.argb(95, 38, 22, 12) else Color.argb(65, 142, 104, 74)
+            val x = rng.nextFloat() * sz
+            val y = rng.nextFloat() * sz
+            canvas.drawRect(x, y, x + 2f + rng.nextFloat() * 4f, y + 20f + rng.nextFloat() * 34f, paint)
+        }
+        return uploadBitmapTexture(bmp)
+    }
+
+    private fun uploadWaterTexture(): Int {
+        val sz = 256
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor(Color.rgb(16, 124, 218))
+        val rng = Random(5151)
+        for (i in 0 until 180) {
+            paint.color = if (i % 3 == 0) Color.argb(75, 195, 245, 255) else Color.argb(55, 10, 74, 165)
+            val x = rng.nextFloat() * sz
+            val y = rng.nextFloat() * sz
+            canvas.drawOval(x - 16f, y - 5f, x + 16f, y + 5f, paint)
+        }
+        return uploadBitmapTexture(bmp)
+    }
+
+    private fun uploadFoliageTexture(isSakura: Boolean): Int {
+        val sz = 256
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor(if (isSakura) Color.rgb(245, 145, 200) else Color.rgb(32, 122, 44))
+        val rng = Random(if (isSakura) 9012 else 3012)
+        for (i in 0 until 520) {
+            val x = rng.nextFloat() * sz
+            val y = rng.nextFloat() * sz
+            val rad = 5f + rng.nextFloat() * 9f
+            paint.color = if (isSakura) {
+                when (i % 3) {
+                    0 -> Color.rgb(255, 196, 228)
+                    1 -> Color.rgb(255, 134, 194)
+                    else -> Color.rgb(255, 238, 248)
+                }
+            } else {
+                when (i % 3) {
+                    0 -> Color.rgb(66, 168, 62)
+                    1 -> Color.rgb(22, 82, 30)
+                    else -> Color.rgb(42, 134, 48)
+                }
+            }
+            canvas.drawCircle(x, y, rad, paint)
+        }
+        return uploadBitmapTexture(bmp)
     }
 
     private fun torusPoint(R: Float, r: Float, theta: Float, phi: Float): Vec3 {
@@ -931,65 +1473,15 @@ class SonicGlRenderer(
         return Vec3(cos(phi) * cos(theta), sin(phi), cos(phi) * sin(theta))
     }
 
-
-    private fun pushTri(
+    private fun pushTriUv(
         out: MutableList<Float>,
-        a: Vec3,
-        b: Vec3,
-        c: Vec3,
-        n: Vec3,
-        r: Float,
-        g: Float,
-        bl: Float
+        a: Vec3, na: Vec3, ra: Float, ga: Float, ba: Float, ua: Float, va: Float,
+        b: Vec3, nb: Vec3, rb: Float, gb: Float, bb: Float, ub: Float, vb: Float,
+        c: Vec3, nc: Vec3, rc: Float, gc: Float, bc: Float, uc: Float, vc: Float
     ) {
-        out.add(a.x); out.add(a.y); out.add(a.z); out.add(n.x); out.add(n.y); out.add(n.z); out.add(r); out.add(g); out.add(bl)
-        out.add(b.x); out.add(b.y); out.add(b.z); out.add(n.x); out.add(n.y); out.add(n.z); out.add(r); out.add(g); out.add(bl)
-        out.add(c.x); out.add(c.y); out.add(c.z); out.add(n.x); out.add(n.y); out.add(n.z); out.add(r); out.add(g); out.add(bl)
-    }
-
-    private fun pushTriSmooth(
-        out: MutableList<Float>,
-        a: Vec3,
-        na: Vec3,
-        b: Vec3,
-        nb: Vec3,
-        c: Vec3,
-        nc: Vec3,
-        r: Float,
-        g: Float,
-        bl: Float
-    ) {
-        out.add(a.x); out.add(a.y); out.add(a.z); out.add(na.x); out.add(na.y); out.add(na.z); out.add(r); out.add(g); out.add(bl)
-        out.add(b.x); out.add(b.y); out.add(b.z); out.add(nb.x); out.add(nb.y); out.add(nb.z); out.add(r); out.add(g); out.add(bl)
-        out.add(c.x); out.add(c.y); out.add(c.z); out.add(nc.x); out.add(nc.y); out.add(nc.z); out.add(r); out.add(g); out.add(bl)
-    }
-
-    private fun pushTriColorSmooth(
-        out: MutableList<Float>,
-        a: Vec3,
-        na: Vec3,
-        ra: Float,
-        ga: Float,
-        ba: Float,
-        b: Vec3,
-        nb: Vec3,
-        rb: Float,
-        gb: Float,
-        bb: Float,
-        c: Vec3,
-        nc: Vec3,
-        rc: Float,
-        gc: Float,
-        bc: Float
-    ) {
-        out.add(a.x); out.add(a.y); out.add(a.z); out.add(na.x); out.add(na.y); out.add(na.z); out.add(ra); out.add(ga); out.add(ba)
-        out.add(b.x); out.add(b.y); out.add(b.z); out.add(nb.x); out.add(nb.y); out.add(nb.z); out.add(rb); out.add(gb); out.add(bb)
-        out.add(c.x); out.add(c.y); out.add(c.z); out.add(nc.x); out.add(nc.y); out.add(nc.z); out.add(rc); out.add(gc); out.add(bc)
-    }
-
-    private fun pushLine(out: MutableList<Float>, a: Vec3, b: Vec3) {
-        out.add(a.x); out.add(a.y); out.add(a.z); out.add(0f); out.add(1f); out.add(0f); out.add(1f); out.add(1f); out.add(1f)
-        out.add(b.x); out.add(b.y); out.add(b.z); out.add(0f); out.add(1f); out.add(0f); out.add(1f); out.add(1f); out.add(1f)
+        out.add(a.x); out.add(a.y); out.add(a.z); out.add(na.x); out.add(na.y); out.add(na.z); out.add(ra); out.add(ga); out.add(ba); out.add(ua); out.add(va)
+        out.add(b.x); out.add(b.y); out.add(b.z); out.add(nb.x); out.add(nb.y); out.add(nb.z); out.add(rb); out.add(gb); out.add(bb); out.add(ub); out.add(vb)
+        out.add(c.x); out.add(c.y); out.add(c.z); out.add(nc.x); out.add(nc.y); out.add(nc.z); out.add(rc); out.add(gc); out.add(bc); out.add(uc); out.add(vc)
     }
 
     private fun toFloatBuffer(list: List<Float>): FloatBuffer {
@@ -1023,12 +1515,15 @@ class SonicGlRenderer(
             attribute vec3 aPos;
             attribute vec3 aNormal;
             attribute vec3 aColor;
+            attribute vec2 aUv;
             varying vec3 vNormal;
             varying vec3 vColor;
+            varying vec2 vUv;
             varying float vDepth;
             void main() {
                 vNormal = aNormal;
                 vColor = aColor;
+                vUv = aUv;
                 vec4 clip = uMvp * vec4(aPos, 1.0);
                 vDepth = clip.w;
                 gl_Position = clip;
@@ -1042,20 +1537,24 @@ class SonicGlRenderer(
             uniform float uUseLighting;
             uniform vec3 uFogColor;
             uniform vec2 uFogRange;
+            uniform sampler2D uTex;
+            uniform vec2 uUvOffset;
             varying vec3 vNormal;
             varying vec3 vColor;
+            varying vec2 vUv;
             varying float vDepth;
             void main() {
+                vec3 texCol = texture2D(uTex, vUv + uUvOffset).rgb;
                 vec3 n = normalize(vNormal);
                 vec3 l = normalize(uLightDir);
                 float diff = max(dot(n, l), 0.0);
                 float hemi = 0.5 + 0.5 * n.y;
                 vec3 h = normalize(l + vec3(0.0, 0.35, 0.94));
-                float spec = pow(max(dot(n, h), 0.0), 22.0) * 0.22;
-                float light = mix(1.0, 0.42 + 0.26 * hemi + 0.42 * diff, uUseLighting);
-                vec3 lit = vColor * uTintColor.rgb * light + vec3(spec * uUseLighting);
+                float spec = pow(max(dot(n, h), 0.0), 24.0) * 0.24;
+                float light = mix(1.0, 0.42 + 0.28 * hemi + 0.44 * diff, uUseLighting);
+                vec3 lit = texCol * vColor * uTintColor.rgb * light + vec3(spec * uUseLighting);
                 float fog = clamp((vDepth - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
-                vec3 col = mix(lit, uFogColor, fog * 0.88);
+                vec3 col = mix(lit, uFogColor, fog * 0.90);
                 gl_FragColor = vec4(col, uTintColor.a);
             }
         """

@@ -29,11 +29,15 @@ class MainActivity : ComponentActivity() {
                 val telemetry by viewModel.telemetry.collectAsStateWithLifecycle()
                 val isPaused by viewModel.isPaused.collectAsStateWithLifecycle()
                 val showComfortDrawer by viewModel.showComfortDrawer.collectAsStateWithLifecycle()
+                val customGlbLabel by viewModel.customGlbLabel.collectAsStateWithLifecycle()
 
                 when (screen) {
                     AppScreen.Hub -> {
                         ZoneHubScreen(
                             comfortSettings = comfortSettings,
+                            glbModelLabel = customGlbLabel,
+                            onImportGlb = viewModel::importCustomGlb,
+                            onResetGlb = viewModel::resetCustomGlb,
                             onLaunchZone = { zoneId -> viewModel.startZone(zoneId) },
                             onUpdateSettings = { transform -> viewModel.updateComfortSettings(transform) }
                         )
@@ -47,6 +51,7 @@ class MainActivity : ComponentActivity() {
                             inputTracker = viewModel.inputTracker,
                             snapshotProvider = viewModel::currentRenderSnapshot,
                             stereoProvider = viewModel::isStereoVrMode,
+                            customGlbProvider = viewModel::currentCustomGlb,
                             onFrameTick = viewModel::onRenderFrameTick,
                             onTogglePause = viewModel::togglePause,
                             onToggleComfortDrawer = viewModel::toggleComfortDrawer,

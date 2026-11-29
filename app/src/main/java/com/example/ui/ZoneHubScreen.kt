@@ -1,5 +1,8 @@
 package com.example.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,20 +33,24 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CompassCalibration
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveRedEye
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.TrackChanges
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -82,9 +89,17 @@ import com.example.ui.theme.SonicBlue
 @Composable
 fun ZoneHubScreen(
     comfortSettings: ComfortSettings,
+    glbModelLabel: String = "Bundled: sonic_character.glb",
+    onImportGlb: (Uri) -> Unit = {},
+    onResetGlb: () -> Unit = {},
     onLaunchZone: (String) -> Unit,
     onUpdateSettings: ((ComfortSettings) -> ComfortSettings) -> Unit
 ) {
+    val glbPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onImportGlb(uri)
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -141,6 +156,17 @@ fun ZoneHubScreen(
                 ZoneCard(zone = zone, onLaunch = { onLaunchZone(zone.id) })
             }
 
+            // 3D .GLB Model Loader Card
+            item {
+                GlbModelCard(
+                    glbModelLabel = glbModelLabel,
+                    thirdPersonGlb = comfortSettings.thirdPersonGlb,
+                    onPickGlb = { glbPickerLauncher.launch(arrayOf("*/*")) },
+                    onResetGlb = onResetGlb,
+                    onToggleThirdPerson = { v -> onUpdateSettings { it.copy(thirdPersonGlb = v) } }
+                )
+            }
+
             // Gesture Mechanics Blueprint
             item {
                 GestureBlueprintCard()
@@ -153,6 +179,95 @@ fun ZoneHubScreen(
                     onUpdateSettings = onUpdateSettings
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun GlbModelCard(
+    glbModelLabel: String,
+    thirdPersonGlb: Boolean,
+    onPickGlb: () -> Unit,
+    onResetGlb: () -> Unit,
+    onToggleThirdPerson: (Boolean) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, RingGold.copy(alpha = 0.45f)),
+        colors = CardDefaults.cardColors(containerColor = ElevatedCardNavy)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Filled.ViewInAr, contentDescription = null, tint = RingGold)
+                Text(
+                    text = "3D .GLB CHARACTER & ENEMY MODELS",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = IceWhite
+                )
+            }
+            Text(
+                text = "Includes bundled Sonic & Moto-Bot glTF 2.0 (.glb) meshes, or import your own .glb model from Quest / device storage.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MutedSteel
+            )
+            Surface(
+                color = DeepSpaceSurface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, GlassBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = glbModelLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = CyanBoost,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onPickGlb,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("import_glb_button"),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CyanBoost,
+                        contentColor = MidnightCobalt
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("IMPORT .GLB", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onResetGlb,
+                    modifier = Modifier.testTag("reset_glb_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, GlassBorder)
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Reset to bundled Sonic GLB", tint = IceWhite, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("SONIC", color = IceWhite)
+                }
+            }
+            ToggleRow(
+                icon = Icons.Filled.ViewInAr,
+                title = "3rd-Person .GLB Avatar View",
+                subtitle = "Chase your .glb character along the track (turn off for 1st-person VR)",
+                checked = thirdPersonGlb,
+                testTag = "third_person_glb_switch",
+                onCheckedChange = onToggleThirdPerson
+            )
         }
     }
 }

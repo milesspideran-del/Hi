@@ -2,10 +2,12 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.OpenableColumns
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.lifecycle.AndroidViewModel
@@ -18,6 +20,8 @@ import com.example.game.model.MotionTelemetry
 import com.example.game.model.ZoneCatalog
 import com.example.game.physics.RenderSnapshot
 import com.example.game.physics.SonicWorldEngine
+import com.example.game.render.GlbModelLoader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +62,14 @@ class SonicVrViewModel(application: Application) : AndroidViewModel(application)
 
     private val _showComfortDrawer = MutableStateFlow(false)
     val showComfortDrawer: StateFlow<Boolean> = _showComfortDrawer.asStateFlow()
+
+    private val _customGlbLabel = MutableStateFlow("Bundled: sonic_character.glb")
+    val customGlbLabel: StateFlow<String> = _customGlbLabel.asStateFlow()
+
+    @Volatile
+    private var customGlbVersion: Int = 0
+    @Volatile
+    private var customGlbBytes: ByteArray? = null
 
     private var hudSyncAccum = 0f
 
@@ -118,6 +130,45 @@ class SonicVrViewModel(application: Application) : AndroidViewModel(application)
     fun currentRenderSnapshot(): RenderSnapshot = engine.renderSnapshot
 
     fun isStereoVrMode(): Boolean = comfortSettings.value.stereoVrMode
+
+    fun currentCustomGlb(): Pair<Int, ByteArray?> = customGlbVersion to customGlbBytes
+
+    fun importCustomGlb(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val bytes = runCatching {
+                app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes == null || !GlbModelLoader.isValidGlbHeader(bytes)) {
+                _customGlbLabel.value = "Invalid file — choose a binary .glb (glTF 2.0) model"
+                return@launch
+            }
+            val parsed = GlbModelLoader.loadFromBytes(bytes, 1.48f, "custom.glb")
+            if (parsed == null) {
+                _customGlbLabel.value = "Could not read meshes from .glb file"
+                return@launch
+            }
+            val fileName = resolveFileName(uri) ?: "custom_model.glb"
+            customGlbBytes = bytes
+            customGlbVersion++
+            _customGlbLabel.value = "Custom: $fileName (${parsed.totalTriangles} tris)"
+        }
+    }
+
+    fun resetCustomGlb() {
+        customGlbBytes = null
+        customGlbVersion++
+        _customGlbLabel.value = "Bundled: sonic_character.glb"
+    }
+
+    private fun resolveFileName(uri: Uri): String? {
+        return runCatching {
+            getApplication<Application>().contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment
+    }
 
     fun onRenderFrameTick(dt: Float) {
         if (_screen.value !is AppScreen.Playing || _isPaused.value) return

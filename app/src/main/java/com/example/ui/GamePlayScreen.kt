@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveRedEye
 import androidx.compose.material.icons.filled.TrackChanges
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -107,6 +108,7 @@ fun GamePlayScreen(
     inputTracker: QuestInputTracker,
     snapshotProvider: () -> RenderSnapshot,
     stereoProvider: () -> Boolean,
+    customGlbProvider: () -> Pair<Int, ByteArray?> = { 0 to null },
     onFrameTick: (Float) -> Unit,
     onTogglePause: () -> Unit,
     onToggleComfortDrawer: () -> Unit,
@@ -133,8 +135,10 @@ fun GamePlayScreen(
         AndroidView(
             factory = { ctx ->
                 val renderer = SonicGlRenderer(
+                    context = ctx,
                     snapshotProvider = snapshotProvider,
                     stereoEnabledProvider = stereoProvider,
+                    customGlbProvider = customGlbProvider,
                     onFrameTick = onFrameTick
                 )
                 SonicGlSurfaceView(ctx, renderer)
@@ -206,8 +210,10 @@ fun GamePlayScreen(
             TopTelemetryHud(
                 telemetry = telemetry,
                 stereoMode = comfortSettings.stereoVrMode,
+                thirdPersonGlb = comfortSettings.thirdPersonGlb,
                 isCompact = isCompactWidth,
                 onToggleStereo = { onUpdateSettings { it.copy(stereoVrMode = !it.stereoVrMode) } },
+                onToggleThirdPerson = { onUpdateSettings { it.copy(thirdPersonGlb = !it.thirdPersonGlb) } },
                 onToggleComfort = onToggleComfortDrawer,
                 onRecenter = onRecenterHead,
                 onPause = onTogglePause
@@ -262,8 +268,10 @@ fun GamePlayScreen(
 private fun TopTelemetryHud(
     telemetry: MotionTelemetry,
     stereoMode: Boolean,
+    thirdPersonGlb: Boolean,
     isCompact: Boolean,
     onToggleStereo: () -> Unit,
+    onToggleThirdPerson: () -> Unit,
     onToggleComfort: () -> Unit,
     onRecenter: () -> Unit,
     onPause: () -> Unit
@@ -326,6 +334,34 @@ private fun TopTelemetryHud(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Surface(
+                    onClick = onToggleThirdPerson,
+                    modifier = Modifier.testTag("hud_glb_view_toggle"),
+                    color = if (thirdPersonGlb) RingGold.copy(alpha = 0.24f) else MidnightCobalt.copy(alpha = 0.78f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, if (thirdPersonGlb) RingGold else GlassBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.ViewInAr,
+                            contentDescription = "Toggle 3rd-Person GLB Model View",
+                            tint = if (thirdPersonGlb) RingGold else IceWhite,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        if (!isCompact) {
+                            Text(
+                                text = if (thirdPersonGlb) "3RD .GLB" else "1ST VR",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IceWhite
+                            )
+                        }
+                    }
+                }
+
                 Surface(
                     onClick = onToggleStereo,
                     modifier = Modifier.testTag("hud_stereo_toggle"),
