@@ -52,14 +52,12 @@ class SonicGlRenderer(
     private var height = 720
     private var lastNano = System.nanoTime()
 
-    // Reusable matrices
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
 
-    // Pre-built static meshes
     private var ringBuffer: FloatBuffer? = null
     private var ringVertexCount = 0
 
@@ -75,8 +73,8 @@ class SonicGlRenderer(
     private var skyQuadBuffer: FloatBuffer? = null
     private var gridBuffer: FloatBuffer? = null
     private var gridVertexCount = 0
+    private var oceanBuffer: FloatBuffer? = null
 
-    // Cached track mesh per zone
     private var cachedZoneId: String = ""
     private var trackBuffer: FloatBuffer? = null
     private var trackVertexCount = 0
@@ -86,7 +84,7 @@ class SonicGlRenderer(
     private var pillarVertexCount = 0
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES20.glClearColor(0.03f, 0.14f, 0.36f, 1f)
+        GLES20.glClearColor(0.24f, 0.72f, 1.0f, 1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -125,8 +123,6 @@ class SonicGlRenderer(
             cachedZoneId = snap.zone.info.id
         }
 
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-
         val stereo = stereoEnabledProvider()
         if (stereo) {
             val halfW = (width / 2).coerceAtLeast(1)
@@ -150,8 +146,12 @@ class SonicGlRenderer(
         GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
         GLES20.glScissor(vx, vy, vw, vh)
 
-        // 1. Clear eye viewport with rich sky gradient feel
-        GLES20.glClearColor(0.05f, 0.25f, 0.58f, 1f)
+        // Bright Green Hill sunny tropical sky
+        when (snap.zone.info.id) {
+            "mach_hypertunnel" -> GLES20.glClearColor(0.95f, 0.48f, 0.25f, 1f)
+            "sky_citadel" -> GLES20.glClearColor(0.15f, 0.56f, 0.98f, 1f)
+            else -> GLES20.glClearColor(0.24f, 0.72f, 1.0f, 1f)
+        }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
         val aspect = vw.toFloat() / vh.coerceAtLeast(1).toFloat()
@@ -168,23 +168,32 @@ class SonicGlRenderer(
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
         GLES20.glUseProgram(program3D)
-        GLES20.glUniform3f(uLightDirLoc, 0.45f, 0.82f, 0.35f)
+        GLES20.glUniform3f(uLightDirLoc, 0.45f, 0.88f, 0.32f)
 
-        // 2. Horizon-reference anti-sickness grid beneath track
-        gridBuffer?.let { buf ->
+        // Tropical ocean water plane + comfort grid
+        val gx = ((snap.playerPos.x / 12f).toInt()) * 12f
+        val gz = ((snap.playerPos.z / 12f).toInt()) * 12f
+        oceanBuffer?.let { buf ->
             Matrix.setIdentityM(modelMatrix, 0)
-            // Anchor grid smoothly to player X/Z quantized by 12m so it stays infinite & grounded
-            val gx = ((snap.playerPos.x / 12f).toInt()) * 12f
-            val gz = ((snap.playerPos.z / 12f).toInt()) * 12f
-            Matrix.translateM(modelMatrix, 0, gx, -12f, gz)
+            Matrix.translateM(modelMatrix, 0, gx, -15.2f, gz)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, 0.0f, 0.85f, 1.0f, 0.28f)
+            GLES20.glUniform4f(uColorLoc, 0.06f, 0.52f, 0.92f, 1f)
+            GLES20.glUniform1f(uUseLightingLoc, 0f)
+            drawTrianglesBuffer(buf, 6)
+        }
+
+        gridBuffer?.let { buf ->
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, gx, -15.0f, gz)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniform4f(uColorLoc, 0.52f, 0.92f, 1.0f, 0.32f)
             GLES20.glUniform1f(uUseLightingLoc, 0f)
             drawLinesBuffer(buf, gridVertexCount)
         }
 
-        // 3. Draw scenic floating sky pillars
+        // Palm trees, waterfalls, checkerboard cliffs & sky clouds
         pillarBuffer?.let { buf ->
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
@@ -194,7 +203,7 @@ class SonicGlRenderer(
             drawTrianglesBuffer(buf, pillarVertexCount)
         }
 
-        // 4. Draw Track Deck & Side Rails
+        // Emerald grass track + checkerboard brown cliff walls
         trackBuffer?.let { buf ->
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
@@ -208,15 +217,13 @@ class SonicGlRenderer(
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
-            GLES20.glUniform1f(uUseLightingLoc, 0f)
+            GLES20.glUniform1f(uUseLightingLoc, 1f)
             drawTrianglesBuffer(buf, railVertexCount)
         }
 
-        // 5. Draw Goal Ring at end of zone
         val endSample = snap.zone.samples.last()
         drawGoalGate(endSample.pos, snap.timeSec)
 
-        // 6. Draw World Entities within visible range
         val sMin = snap.playerTrackS - 14f
         val sMax = snap.playerTrackS + 190f
         for (entity in snap.zone.entities) {
@@ -229,28 +236,27 @@ class SonicGlRenderer(
                         val bob = sin(snap.timeSec * 4.2f + entity.bobPhase) * 0.16f
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + bob, entity.pos.z)
-                        Matrix.rotateM(modelMatrix, 0, snap.timeSec * 140f + entity.id * 22f, 0f, 1f, 0f)
-                        Matrix.scaleM(modelMatrix, 0, 0.72f, 0.72f, 0.72f)
+                        Matrix.rotateM(modelMatrix, 0, snap.timeSec * 150f + entity.id * 22f, 0f, 1f, 0f)
+                        Matrix.scaleM(modelMatrix, 0, 0.74f, 0.74f, 0.74f)
                         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.85f, 0.08f, 1f)
+                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.86f, 0.08f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, ringVertexCount)
                     }
                 }
                 EntityType.MOTO_BOT -> {
                     sphereBuffer?.let { buf ->
-                        val hover = sin(snap.timeSec * 5f + entity.bobPhase) * 0.22f
+                        val hover = sin(snap.timeSec * 5f + entity.bobPhase) * 0.2f
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + hover, entity.pos.z)
-                        Matrix.scaleM(modelMatrix, 0, 0.95f, 0.82f, 1.05f)
+                        Matrix.scaleM(modelMatrix, 0, 0.95f, 0.85f, 1.05f)
                         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.22f, 0.34f, 1f)
+                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.16f, 0.24f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, sphereVertexCount)
                     }
-                    // Lock-on 3D rotating reticle around locked target!
                     if (snap.lockedTarget?.id == entity.id) {
                         ringBuffer?.let { buf ->
                             Matrix.setIdentityM(modelMatrix, 0)
@@ -259,7 +265,7 @@ class SonicGlRenderer(
                             Matrix.scaleM(modelMatrix, 0, 1.55f, 1.55f, 1.55f)
                             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                            GLES20.glUniform4f(uColorLoc, 0.0f, 1.0f, 0.55f, 0.95f)
+                            GLES20.glUniform4f(uColorLoc, 0.1f, 1.0f, 0.45f, 0.95f)
                             GLES20.glUniform1f(uUseLightingLoc, 0f)
                             drawTrianglesBuffer(buf, ringVertexCount)
                         }
@@ -269,10 +275,10 @@ class SonicGlRenderer(
                     boxBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y, entity.pos.z)
-                        Matrix.scaleM(modelMatrix, 0, 1.45f, 0.45f, 1.45f)
+                        Matrix.scaleM(modelMatrix, 0, 1.5f, 0.45f, 1.5f)
                         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.25f, 0.2f, 1f)
+                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.2f, 0.18f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, boxVertexCount)
                     }
@@ -285,7 +291,7 @@ class SonicGlRenderer(
                         Matrix.scaleM(modelMatrix, 0, 1.8f, 0.25f, 1.8f)
                         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                        GLES20.glUniform4f(uColorLoc, 0.0f, 0.92f, 1.0f, 1f)
+                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.86f, 0.1f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 0f)
                         drawTrianglesBuffer(buf, boxVertexCount)
                     }
@@ -294,10 +300,10 @@ class SonicGlRenderer(
                     coneBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y, entity.pos.z)
-                        Matrix.scaleM(modelMatrix, 0, 0.95f, 1.45f, 0.95f)
+                        Matrix.scaleM(modelMatrix, 0, 0.9f, 1.45f, 0.9f)
                         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
                         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                        GLES20.glUniform4f(uColorLoc, 0.95f, 0.16f, 0.35f, 1f)
+                        GLES20.glUniform4f(uColorLoc, 0.88f, 0.90f, 0.95f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, coneVertexCount)
                     }
@@ -305,10 +311,10 @@ class SonicGlRenderer(
             }
         }
 
-        // 7. Draw First-Person VR Gloved Hands in Camera Space!
-        drawVrGlovedHands(snap)
+        // First-Person Articulated Sonic Gloves & Red Sneakers
+        drawVrGlovedHandsAndShoes(snap)
 
-        // 8. Draw Peripheral Anti-Sickness Comfort Vignette + Boost Speed Halo
+        // Dynamic Comfort Vignette + Boost Pulse
         drawComfortVignettePass(snap.vignetteAlpha, if (snap.isBoosting) 1f else 0f)
 
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
@@ -317,9 +323,9 @@ class SonicGlRenderer(
     private fun drawGoalGate(pos: Vec3, timeSec: Float) {
         ringBuffer?.let { buf ->
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, pos.x, pos.y + 3.2f, pos.z)
+            Matrix.translateM(modelMatrix, 0, pos.x, pos.y + 3.4f, pos.z)
             Matrix.rotateM(modelMatrix, 0, timeSec * 70f, 0f, 1f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 3.2f, 3.2f, 3.2f)
+            Matrix.scaleM(modelMatrix, 0, 3.3f, 3.3f, 3.3f)
             Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
             GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
             GLES20.glUniform4f(uColorLoc, 1.0f, 0.88f, 0.12f, 1f)
@@ -328,50 +334,73 @@ class SonicGlRenderer(
         }
     }
 
-    private fun drawVrGlovedHands(snap: RenderSnapshot) {
-        // Render hands directly in view space for crisp 60fps VR presence
+    private fun drawVrGlovedHandsAndShoes(snap: RenderSnapshot) {
         Matrix.setIdentityM(viewMatrix, 0)
         val vpCam = FloatArray(16)
         Matrix.multiplyMM(vpCam, 0, projMatrix, 0, viewMatrix, 0)
 
-        fun renderHand(xNorm: Float, yNorm: Float, zNorm: Float, isRight: Boolean) {
-            val worldX = (if (isRight) 0.24f else -0.24f) + xNorm * 0.28f
-            val worldY = -0.26f + yNorm * 0.32f
+        fun renderHand(xNorm: Float, yNorm: Float, zNorm: Float) {
+            val worldX = xNorm * 0.28f
+            val worldY = -0.25f + yNorm * 0.30f
             val worldZ = -0.58f - zNorm * 0.22f
 
-            // White VR Glove
+            // White Sonic Glove Palm
             sphereBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, worldX, worldY, worldZ)
-                Matrix.scaleM(modelMatrix, 0, 0.085f, 0.075f, 0.11f)
+                Matrix.scaleM(modelMatrix, 0, 0.082f, 0.068f, 0.105f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 if (snap.isBoosting) {
-                    GLES20.glUniform4f(uColorLoc, 0.3f, 0.95f, 1.0f, 0.95f)
-                } else if (snap.isRolling) {
-                    GLES20.glUniform4f(uColorLoc, 1.0f, 0.72f, 0.15f, 0.95f)
+                    GLES20.glUniform4f(uColorLoc, 0.55f, 0.96f, 1.0f, 0.98f)
                 } else {
-                    GLES20.glUniform4f(uColorLoc, 0.95f, 0.97f, 1.0f, 0.95f)
+                    GLES20.glUniform4f(uColorLoc, 0.98f, 0.99f, 1.0f, 0.98f)
                 }
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
                 drawTrianglesBuffer(buf, sphereVertexCount)
             }
 
-            // Blue wrist cuff ring
+            // Iconic Folded White Wrist Cuff
             ringBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, worldX, worldY - 0.02f, worldZ + 0.07f)
-                Matrix.scaleM(modelMatrix, 0, 0.075f, 0.075f, 0.075f)
+                Matrix.translateM(modelMatrix, 0, worldX, worldY - 0.01f, worldZ + 0.07f)
+                Matrix.scaleM(modelMatrix, 0, 0.072f, 0.072f, 0.12f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                GLES20.glUniform4f(uColorLoc, 0.12f, 0.52f, 1.0f, 1f)
-                GLES20.glUniform1f(uUseLightingLoc, 0f)
+                GLES20.glUniform4f(uColorLoc, 0.88f, 0.93f, 0.99f, 1f)
+                GLES20.glUniform1f(uUseLightingLoc, 1f)
                 drawTrianglesBuffer(buf, ringVertexCount)
             }
         }
 
-        renderHand(snap.leftHand.x + 0.45f, snap.leftHand.y, snap.leftHand.z, false)
-        renderHand(snap.rightHand.x - 0.45f, snap.rightHand.y, snap.rightHand.z, true)
+        renderHand(snap.leftHand.x, snap.leftHand.y, snap.leftHand.z)
+        renderHand(snap.rightHand.x, snap.rightHand.y, snap.rightHand.z)
+
+        // Red-and-White Sneakers visible when looking down!
+        val stride = sin(snap.timeSec * (4f + snap.speedMps * 0.5f)) * (if (snap.speedMps > 2f) 0.14f else 0f)
+        fun renderShoe(xPos: Float, zStep: Float) {
+            boxBuffer?.let { buf ->
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, xPos, -1.25f, -0.35f + zStep)
+                Matrix.scaleM(modelMatrix, 0, 0.13f, 0.09f, 0.28f)
+                Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                GLES20.glUniform4f(uColorLoc, 0.92f, 0.12f, 0.16f, 1f)
+                GLES20.glUniform1f(uUseLightingLoc, 1f)
+                drawTrianglesBuffer(buf, boxVertexCount)
+
+                // White shoe strap
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, xPos, -1.24f, -0.35f + zStep)
+                Matrix.scaleM(modelMatrix, 0, 0.138f, 0.045f, 0.07f)
+                Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+                drawTrianglesBuffer(buf, boxVertexCount)
+            }
+        }
+        renderShoe(-0.14f, stride)
+        renderShoe(0.14f, -stride)
     }
 
     private fun drawComfortVignettePass(alpha: Float, boostPulse: Float) {
@@ -391,7 +420,6 @@ class SonicGlRenderer(
     }
 
     private fun drawTrianglesBuffer(buf: FloatBuffer, count: Int) {
-        // Stride = 9 floats: x,y,z, nx,ny,nz, r,g,b
         val stride = 9 * 4
         buf.position(0)
         GLES20.glEnableVertexAttribArray(aPosLoc)
@@ -436,12 +464,10 @@ class SonicGlRenderer(
 
     private fun rebuildZoneTrackMeshes(zone: BuiltZone) {
         val trackFloats = ArrayList<Float>()
-        val railFloats = ArrayList<Float>()
-        val pillarFloats = ArrayList<Float>()
+        val wallFloats = ArrayList<Float>()
+        val sceneryFloats = ArrayList<Float>()
 
         val samples = zone.samples
-        val isCitadel = zone.info.id == "sky_citadel"
-        val isHyper = zone.info.id == "mach_hypertunnel"
 
         for (i in 0 until samples.lastIndex) {
             val a = samples[i]
@@ -458,53 +484,91 @@ class SonicGlRenderer(
 
             val checker = (i / 2) % 2 == 0
             val (c1r, c1g, c1b) = when {
-                a.isBoostPad -> Triple(0.0f, 0.92f, 1.0f)
-                isCitadel -> if (checker) Triple(0.14f, 0.45f, 0.95f) else Triple(0.09f, 0.28f, 0.72f)
-                isHyper -> if (checker) Triple(0.16f, 0.18f, 0.42f) else Triple(0.95f, 0.76f, 0.12f)
-                else -> if (checker) Triple(0.10f, 0.84f, 0.42f) else Triple(0.05f, 0.54f, 0.27f)
+                a.isBoostPad -> Triple(1.0f, 0.86f, 0.08f)
+                checker -> Triple(0.14f, 0.89f, 0.36f)
+                else -> Triple(0.08f, 0.68f, 0.25f)
             }
             val (c2r, c2g, c2b) = when {
-                a.isBoostPad -> Triple(1.0f, 0.75f, 0.1f)
-                isCitadel -> if (!checker) Triple(0.14f, 0.45f, 0.95f) else Triple(0.09f, 0.28f, 0.72f)
-                isHyper -> if (!checker) Triple(0.16f, 0.18f, 0.42f) else Triple(0.95f, 0.76f, 0.12f)
-                else -> if (!checker) Triple(0.10f, 0.84f, 0.42f) else Triple(0.05f, 0.54f, 0.27f)
+                a.isBoostPad -> Triple(0.0f, 0.92f, 1.0f)
+                !checker -> Triple(0.14f, 0.89f, 0.36f)
+                else -> Triple(0.08f, 0.68f, 0.25f)
             }
 
-            // Left half quad
             pushTri(trackFloats, la, mb, ma, a.up, c1r, c1g, c1b)
             pushTri(trackFloats, la, lb, mb, a.up, c1r, c1g, c1b)
-            // Right half quad
             pushTri(trackFloats, ma, rb, ra, a.up, c2r, c2g, c2b)
             pushTri(trackFloats, ma, mb, rb, a.up, c2r, c2g, c2b)
 
-            // Side curb rails
-            val railH = 0.42f
-            val railR = if (a.isLoop) 1.0f else 0.0f
-            val railG = if (a.isLoop) 0.85f else 0.92f
-            val railB = if (a.isLoop) 0.15f else 1.0f
-            pushTri(railFloats, la, lb, lb + b.up * railH, a.right, railR, railG, railB)
-            pushTri(railFloats, la, lb + b.up * railH, la + a.up * railH, a.right, railR, railG, railB)
-            pushTri(railFloats, ra, rb + b.up * railH, rb, a.right * -1f, railR, railG, railB)
-            pushTri(railFloats, ra, ra + a.up * railH, rb + b.up * railH, a.right * -1f, railR, railG, railB)
+            // Extruded Brown & Tan Checkerboard Green Hill Cliffs under non-loop track!
+            if (!a.isLoop && !b.isLoop) {
+                val drop = 9.0f
+                val midDrop = 4.5f
+                val laM = la - Vec3(0f, midDrop, 0f)
+                val lbM = lb - Vec3(0f, midDrop, 0f)
+                val raM = ra - Vec3(0f, midDrop, 0f)
+                val rbM = rb - Vec3(0f, midDrop, 0f)
 
-            // Occasional dramatic floating sky islands beside track for speed optical flow!
-            if (i % 16 == 4) {
-                val sideSign = if ((i / 16) % 2 == 0) 1f else -1f
-                val center = a.pos + a.right * (sideSign * (a.halfWidth + 13f)) + Vec3(0f, -4f, 0f)
-                addPillarBox(pillarFloats, center, 3.8f, 14f, 3.8f)
+                val laB = la - Vec3(0f, drop, 0f)
+                val lbB = lb - Vec3(0f, drop, 0f)
+                val raB = ra - Vec3(0f, drop, 0f)
+                val rbB = rb - Vec3(0f, drop, 0f)
+
+                val lightSoil = Triple(0.79f, 0.45f, 0.16f)
+                val darkSoil = Triple(0.48f, 0.23f, 0.07f)
+                val topCol = if (checker) lightSoil else darkSoil
+                val botCol = if (!checker) lightSoil else darkSoil
+
+                // Left Cliff Wall
+                pushTri(wallFloats, la, lb, lbM, a.right * -1f, topCol.first, topCol.second, topCol.third)
+                pushTri(wallFloats, la, lbM, laM, a.right * -1f, topCol.first, topCol.second, topCol.third)
+                pushTri(wallFloats, laM, lbM, lbB, a.right * -1f, botCol.first, botCol.second, botCol.third)
+                pushTri(wallFloats, laM, lbB, laB, a.right * -1f, botCol.first, botCol.second, botCol.third)
+
+                // Right Cliff Wall
+                pushTri(wallFloats, ra, rbM, rb, a.right, topCol.first, topCol.second, topCol.third)
+                pushTri(wallFloats, ra, raM, rbM, a.right, topCol.first, topCol.second, topCol.third)
+                pushTri(wallFloats, raM, rbB, rbM, a.right, botCol.first, botCol.second, botCol.third)
+                pushTri(wallFloats, raM, raB, rbB, a.right, botCol.first, botCol.second, botCol.third)
+            }
+
+            // Palm Trees along Green Hill edges!
+            if (i % 14 == 5 && !a.isLoop) {
+                val sideSign = if ((i / 14) % 2 == 0) 1f else -1f
+                val base = a.pos + a.right * (sideSign * (a.halfWidth + 1.4f))
+                // Trunk
+                addColoredBox(sceneryFloats, base + Vec3(0f, 3.2f, 0f), 0.7f, 6.4f, 0.7f, 0.61f, 0.34f, 0.13f, 0.50f, 0.27f, 0.10f)
+                // Frond canopy
+                addColoredBox(sceneryFloats, base + Vec3(0f, 6.7f, 0f), 4.4f, 0.7f, 1.4f, 0.12f, 0.84f, 0.32f, 0.08f, 0.64f, 0.22f)
+                addColoredBox(sceneryFloats, base + Vec3(0f, 6.7f, 0f), 1.4f, 0.7f, 4.4f, 0.12f, 0.84f, 0.32f, 0.08f, 0.64f, 0.22f)
+            }
+
+            // Checkerboard Cliff Pillars + Cascading Blue Waterfalls!
+            if (i % 24 == 8) {
+                val sideSign = if ((i / 24) % 2 == 0) -1f else 1f
+                val center = a.pos + a.right * (sideSign * (a.halfWidth + 15f)) + Vec3(0f, -3f, 0f)
+                addColoredBox(sceneryFloats, center, 8.5f, 22f, 8.5f, 0.14f, 0.85f, 0.36f, 0.75f, 0.43f, 0.15f)
+                // Waterfall strip on inner face of cliff
+                val wfCenter = center - a.right * (sideSign * 4.35f)
+                addColoredBox(sceneryFloats, wfCenter, 0.4f, 20f, 3.4f, 0.45f, 0.90f, 1.0f, 0.08f, 0.62f, 1.0f)
+            }
+
+            // White Puffy Clouds
+            if (i % 26 == 3) {
+                val sideSign = if (i % 2 == 0) 1f else -1f
+                val cPos = a.pos + a.right * (sideSign * 28f) + Vec3(0f, 22f, 0f)
+                addColoredBox(sceneryFloats, cPos, 12f, 3.6f, 7f, 1f, 1f, 1f, 0.92f, 0.96f, 1f)
             }
         }
 
         trackBuffer = toFloatBuffer(trackFloats)
         trackVertexCount = trackFloats.size / 9
-        railBuffer = toFloatBuffer(railFloats)
-        railVertexCount = railFloats.size / 9
-        pillarBuffer = toFloatBuffer(pillarFloats)
-        pillarVertexCount = pillarFloats.size / 9
+        railBuffer = toFloatBuffer(wallFloats)
+        railVertexCount = wallFloats.size / 9
+        pillarBuffer = toFloatBuffer(sceneryFloats)
+        pillarVertexCount = sceneryFloats.size / 9
     }
 
     private fun buildStaticMeshes() {
-        // 1. Torus Ring mesh
         val ringF = ArrayList<Float>()
         val majorSegs = 18
         val minorSegs = 8
@@ -528,7 +592,6 @@ class SonicGlRenderer(
         ringBuffer = toFloatBuffer(ringF)
         ringVertexCount = ringF.size / 9
 
-        // 2. Sphere mesh (Badniks & Gloves)
         val sphF = ArrayList<Float>()
         val stacks = 8
         val slices = 12
@@ -549,13 +612,11 @@ class SonicGlRenderer(
         sphereBuffer = toFloatBuffer(sphF)
         sphereVertexCount = sphF.size / 9
 
-        // 3. Unit Box
         val boxF = ArrayList<Float>()
-        addPillarBox(boxF, Vec3(0f, 0f, 0f), 1f, 1f, 1f, whiteTint = true)
+        addColoredBox(boxF, Vec3(0f, 0f, 0f), 1f, 1f, 1f, 1f, 1f, 1f, 0.9f, 0.9f, 0.9f)
         boxBuffer = toFloatBuffer(boxF)
         boxVertexCount = boxF.size / 9
 
-        // 4. Cone (Spike Gate)
         val coneF = ArrayList<Float>()
         val segs = 10
         val apex = Vec3(0f, 1f, 0f)
@@ -570,14 +631,18 @@ class SonicGlRenderer(
         coneBuffer = toFloatBuffer(coneF)
         coneVertexCount = coneF.size / 9
 
-        // 5. Fullscreen quad for dynamic comfort vignette
         val quadData = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
         skyQuadBuffer = ByteBuffer.allocateDirect(quadData.size * 4)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
             .apply { put(quadData); position(0) }
 
-        // 6. Horizon Reference Grid
+        val oceanF = ArrayList<Float>()
+        val oExt = 420f
+        pushTri(oceanF, Vec3(-oExt, 0f, -oExt), Vec3(oExt, 0f, -oExt), Vec3(oExt, 0f, oExt), Vec3(0f, 1f, 0f), 1f, 1f, 1f)
+        pushTri(oceanF, Vec3(-oExt, 0f, -oExt), Vec3(oExt, 0f, oExt), Vec3(-oExt, 0f, oExt), Vec3(0f, 1f, 0f), 1f, 1f, 1f)
+        oceanBuffer = toFloatBuffer(oceanF)
+
         val gridF = ArrayList<Float>()
         val extent = 120f
         val step = 12f
@@ -600,23 +665,22 @@ class SonicGlRenderer(
         return Vec3(cos(phi) * cos(theta), sin(phi), cos(phi) * sin(theta))
     }
 
-    private fun addPillarBox(
+    private fun addColoredBox(
         out: MutableList<Float>,
         c: Vec3,
         sx: Float,
         sy: Float,
         sz: Float,
-        whiteTint: Boolean = false
+        topR: Float,
+        topG: Float,
+        topB: Float,
+        sideR: Float,
+        sideG: Float,
+        sideB: Float
     ) {
         val hx = sx * 0.5f
         val hy = sy * 0.5f
         val hz = sz * 0.5f
-        val topR = if (whiteTint) 1f else 0.10f
-        val topG = if (whiteTint) 1f else 0.78f
-        val topB = if (whiteTint) 1f else 0.42f
-        val sideR = if (whiteTint) 0.9f else 0.28f
-        val sideG = if (whiteTint) 0.9f else 0.22f
-        val sideB = if (whiteTint) 0.9f else 0.16f
 
         val p000 = Vec3(c.x - hx, c.y - hy, c.z - hz)
         val p100 = Vec3(c.x + hx, c.y - hy, c.z - hz)
@@ -627,19 +691,14 @@ class SonicGlRenderer(
         val p111 = Vec3(c.x + hx, c.y + hy, c.z + hz)
         val p011 = Vec3(c.x - hx, c.y + hy, c.z + hz)
 
-        // Top
         pushTri(out, p010, p110, p111, Vec3(0f, 1f, 0f), topR, topG, topB)
         pushTri(out, p010, p111, p011, Vec3(0f, 1f, 0f), topR, topG, topB)
-        // Front (+Z)
         pushTri(out, p001, p101, p111, Vec3(0f, 0f, 1f), sideR, sideG, sideB)
         pushTri(out, p001, p111, p011, Vec3(0f, 0f, 1f), sideR, sideG, sideB)
-        // Back (-Z)
         pushTri(out, p100, p000, p010, Vec3(0f, 0f, -1f), sideR, sideG, sideB)
         pushTri(out, p100, p010, p110, Vec3(0f, 0f, -1f), sideR, sideG, sideB)
-        // Left (-X)
         pushTri(out, p000, p001, p011, Vec3(-1f, 0f, 0f), sideR, sideG, sideB)
         pushTri(out, p000, p011, p010, Vec3(-1f, 0f, 0f), sideR, sideG, sideB)
-        // Right (+X)
         pushTri(out, p101, p100, p110, Vec3(1f, 0f, 0f), sideR, sideG, sideB)
         pushTri(out, p101, p110, p111, Vec3(1f, 0f, 0f), sideR, sideG, sideB)
     }
@@ -713,7 +772,7 @@ class SonicGlRenderer(
             varying vec3 vColor;
             void main() {
                 float diff = max(dot(normalize(vNormal), normalize(uLightDir)), 0.0);
-                float light = mix(1.0, 0.48 + 0.52 * diff, uUseLighting);
+                float light = mix(1.0, 0.56 + 0.44 * diff, uUseLighting);
                 vec3 col = vColor * uTintColor.rgb * light;
                 gl_FragColor = vec4(col, uTintColor.a);
             }

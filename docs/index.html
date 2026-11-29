@@ -6,20 +6,20 @@
   <title>Sonic VR — Quest 3S 6DoF Momentum WebXR</title>
   <style>
     :root {
-      --bg: #06132b;
-      --card: #10244a;
+      --bg: #083378;
+      --card: #0c2657;
       --cyan: #00e5ff;
       --gold: #ffd600;
-      --green: #14d873;
+      --green: #1ae066;
       --blue: #1b76ff;
       --red: #ff2e54;
       --text: #f3f8ff;
-      --muted: #9ab0d4;
+      --muted: #b5d0f5;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: radial-gradient(circle at top, #0f2c63 0%, var(--bg) 65%);
+      background: linear-gradient(180deg, #1678e8 0%, #5cc8ff 60%, #0d62b8 100%);
       color: var(--text);
       overflow: hidden;
       height: 100vh;
@@ -39,26 +39,26 @@
       align-items: center;
       justify-content: center;
       padding: 20px;
-      background: rgba(6, 19, 43, 0.72);
+      background: rgba(6, 24, 58, 0.58);
       backdrop-filter: blur(8px);
       z-index: 10;
     }
     .panel {
-      width: min(680px, 100%);
+      width: min(700px, 100%);
       max-height: 92vh;
       overflow-y: auto;
-      background: rgba(16, 36, 74, 0.94);
-      border: 1.5px solid rgba(0, 229, 255, 0.45);
+      background: rgba(10, 32, 74, 0.94);
+      border: 2px solid var(--gold);
       border-radius: 22px;
       padding: 22px;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
     }
     .badge {
       display: inline-block;
-      background: var(--blue);
-      color: #fff;
+      background: var(--green);
+      color: #06182c;
       font-size: 11px;
-      font-weight: 800;
+      font-weight: 900;
       letter-spacing: 1px;
       padding: 4px 10px;
       border-radius: 999px;
@@ -68,6 +68,8 @@
       font-size: 32px;
       letter-spacing: 0.6px;
       margin-bottom: 6px;
+      color: var(--gold);
+      text-shadow: 0 2px 0 #05122b;
     }
     .sub {
       color: var(--muted);
@@ -83,8 +85,8 @@
     }
     .zone-btn {
       text-align: left;
-      background: #0b1c3d;
-      border: 1.5px solid rgba(154, 176, 212, 0.25);
+      background: #091d42;
+      border: 1.5px solid rgba(181, 208, 245, 0.25);
       border-radius: 14px;
       padding: 12px;
       color: var(--text);
@@ -92,9 +94,9 @@
       transition: 0.15s ease;
     }
     .zone-btn.active {
-      border-color: var(--cyan);
-      background: rgba(27, 118, 255, 0.22);
-      box-shadow: 0 0 18px rgba(0, 229, 255, 0.25);
+      border-color: var(--gold);
+      background: rgba(27, 118, 255, 0.3);
+      box-shadow: 0 0 18px rgba(255, 214, 0, 0.28);
     }
     .zone-btn strong { display: block; font-size: 14px; margin-bottom: 4px; color: var(--gold); }
     .zone-btn span { font-size: 12px; color: var(--muted); }
@@ -111,10 +113,10 @@
       border: none;
       border-radius: 14px;
       font-size: 16px;
-      font-weight: 800;
+      font-weight: 900;
       letter-spacing: 0.6px;
       cursor: pointer;
-      background: linear-gradient(135deg, var(--gold), #ff9d00);
+      background: linear-gradient(135deg, var(--gold), #ff9500);
       color: #06132b;
     }
     .btn-vr:disabled {
@@ -128,7 +130,7 @@
       font-size: 14px;
       font-weight: 700;
       cursor: pointer;
-      background: rgba(0, 229, 255, 0.14);
+      background: rgba(0, 229, 255, 0.16);
       color: var(--text);
     }
     .grid {
@@ -139,12 +141,12 @@
       color: var(--muted);
     }
     .g-item {
-      background: rgba(6, 19, 43, 0.7);
-      border: 1px solid rgba(77, 163, 255, 0.22);
+      background: rgba(6, 19, 43, 0.72);
+      border: 1px solid rgba(77, 163, 255, 0.25);
       border-radius: 10px;
       padding: 8px 10px;
     }
-    .g-item b { color: var(--cyan); }
+    .g-item b { color: var(--gold); }
     .toggles {
       display: flex;
       flex-wrap: wrap;
@@ -171,11 +173,11 @@
       z-index: 5;
     }
     .hud-pill {
-      background: rgba(6, 19, 43, 0.78);
-      border: 1px solid rgba(0, 229, 255, 0.45);
+      background: rgba(8, 28, 66, 0.82);
+      border: 2px solid var(--gold);
       border-radius: 14px;
       padding: 8px 14px;
-      font-weight: 700;
+      font-weight: 800;
       font-size: 14px;
       pointer-events: auto;
     }
@@ -183,6 +185,7 @@
       font-size: 12px;
       color: var(--green);
       margin-bottom: 10px;
+      font-weight: 700;
     }
   </style>
 </head>
@@ -196,25 +199,25 @@
 
   <div id="overlay">
     <div class="panel">
-      <div class="badge">QUEST 3S 6DOF WEBXR • NO THUMBSTICK LOCOMOTION</div>
-      <h1>SONIC VR // VELOCIRUSH</h1>
+      <div class="badge">GREEN HILL QUEST 3S 6DOF WEBXR</div>
+      <h1>SONIC VR // GREEN HILL</h1>
       <p class="sub">
-        True 360° Quest 3S VR using real Touch Plus controller velocity and head-look steering,
-        paired with acceleration-reactive comfort vignetting and horizon-locked 360° loops.
+        High-speed tropical VR action-platformer with checkerboard Green Hill cliffs, palm trees,
+        cascading waterfalls, 360° loops, and full Touch Plus gesture locomotion with anti-sickness optics.
       </p>
       <div id="xr-status">Checking Quest WebXR support...</div>
 
       <div class="zones" id="zone-list">
         <button class="zone-btn active" data-zone="emerald">
-          <strong>EMERALD LOOPWAY</strong>
-          <span>780m • 360° Sky Loop &amp; Boost Apron</span>
+          <strong>GREEN HILL LOOPWAY</strong>
+          <span>780m • Tropical Cliffs, Palms &amp; 360° Loop</span>
         </button>
         <button class="zone-btn" data-zone="citadel">
-          <strong>SKY CITADEL GRIND</strong>
+          <strong>SKY WATERFALL CITADEL</strong>
           <span>920m • Aerial Chasms &amp; Homing Chains</span>
         </button>
         <button class="zone-btn" data-zone="hyper">
-          <strong>MACH HYPER-TUNNEL</strong>
+          <strong>SUNSET HYPER-RUN</strong>
           <span>1080m • Supersonic Boost &amp; Slalom</span>
         </button>
       </div>
@@ -225,7 +228,7 @@
       </div>
 
       <div class="grid">
-        <div class="g-item"><b>Pump Arms:</b> Swing L/R controllers up &amp; down to run faster</div>
+        <div class="g-item"><b>Pump Arms:</b> Swing L/R controllers up &amp; down to run fast</div>
         <div class="g-item"><b>Look to Steer:</b> Turn your head left or right to carve turns</div>
         <div class="g-item"><b>Arms Stretched Back:</b> Hold both hands behind hips for Aero-Boost</div>
         <div class="g-item"><b>Swing Arm Up:</b> Quick upward arm swing (or A/X) to Jump</div>
@@ -272,7 +275,7 @@
         osc.start(now);
         osc.stop(now + dur);
       }
-      ring() { this.tone(988, 1319, 0.12, 'triangle', 0.14); }
+      ring() { this.tone(988, 1319, 0.12, 'triangle', 0.15); }
       jump() { this.tone(300, 860, 0.16, 'sine', 0.15); }
       boost() { this.tone(170, 1150, 0.25, 'sawtooth', 0.11); }
       spinDash() { this.tone(240, 1020, 0.2, 'square', 0.11); }
@@ -288,6 +291,72 @@
     }
     const sfx = new SynthAudio();
 
+    // ---------------- PROCEDURAL GREEN HILL TEXTURES ----------------
+    function makeCheckerSoilTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const light = '#c9742a';
+      const dark = '#7a3b12';
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? light : dark;
+          ctx.fillRect(x * 32, y * 32, 32, 32);
+        }
+      }
+      // Top emerald grass overhang strip
+      ctx.fillStyle = '#1fd655';
+      ctx.fillRect(0, 0, 128, 22);
+      ctx.fillStyle = '#109938';
+      for (let x = 0; x < 128; x += 16) {
+        ctx.fillRect(x, 18, 8, 8);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeGrassTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#24e35d' : '#16b544';
+          ctx.fillRect(x * 32, y * 32, 32, 32);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeWaterfallTexture() {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#149dff';
+      ctx.fillRect(0, 0, 64, 128);
+      ctx.fillStyle = '#8ce5ff';
+      for (let i = 0; i < 8; i++) {
+        ctx.fillRect((i * 11) % 58, (i * 19) % 100, 6, 36);
+      }
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 5; i++) {
+        ctx.fillRect((i * 15 + 4) % 58, (i * 27) % 105, 4, 24);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    const soilTex = makeCheckerSoilTexture();
+    const grassTex = makeGrassTexture();
+    const waterfallTex = makeWaterfallTexture();
+
     // ---------------- TRACK BUILDER ----------------
     function buildZone(zoneId) {
       const length = zoneId === 'emerald' ? 780 : zoneId === 'citadel' ? 920 : 1080;
@@ -301,7 +370,7 @@
       const rawBank = [];
       const rawWidth = [];
 
-      let x = 0, y = 0, z = 0, heading = 0;
+      let x = 0, y = 4, z = 0, heading = 0;
 
       for (let i = 0; i < count; i++) {
         const s = i * step;
@@ -310,12 +379,12 @@
         let isGap = false;
         let isLoop = false;
         let isBoost = false;
-        let width = 7.4;
+        let width = 7.6;
 
         if (zoneId === 'emerald') {
-          if (s >= 280 && s <= 405) {
+          if (s >= 250 && s <= 375) {
             isLoop = true;
-            const frac = (s - 280) / 125;
+            const frac = (s - 250) / 125;
             const theta = frac * Math.PI * 2;
             const radius = 19.5;
             const fwd = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
@@ -327,28 +396,28 @@
             );
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
-            rawBoost.push(s <= 286); rawBank.push(0); rawWidth.push(6.6);
+            rawBoost.push(s <= 258); rawBank.push(0); rawWidth.push(6.8);
             continue;
           }
-          if (s > 405 && s < 405 + step * 1.1) {
+          if (s > 375 && s < 375 + step * 1.1) {
             const last = rawPos[rawPos.length - 1];
             x = last.x; y = last.y; z = last.z;
           }
-          const turnRate = s < 110 ? 0.002 : s < 240 ? 0.011 * Math.sin((s - 110) * 0.025) : s < 280 ? 0 : s < 560 ? -0.014 * Math.sin((s - 410) * 0.022) : 0.009 * Math.cos(s * 0.02);
+          const turnRate = s < 90 ? 0.002 : s < 210 ? 0.011 * Math.sin((s - 90) * 0.025) : s < 250 ? 0 : s < 530 ? -0.014 * Math.sin((s - 380) * 0.022) : 0.009 * Math.cos(s * 0.02);
           heading += turnRate;
           bankDeg = THREE.MathUtils.clamp(turnRate * 1400, -22, 22);
-          const slopeY = (s >= 80 && s <= 180) ? 0.14 * Math.sin((s - 80) / 100 * Math.PI) :
-                         (s >= 450 && s <= 560) ? -0.18 * Math.sin((s - 450) / 110 * Math.PI) :
-                         (s >= 600 && s <= 700) ? 0.16 * Math.sin((s - 600) / 100 * Math.PI) : 0;
+          const slopeY = (s >= 70 && s <= 170) ? 0.14 * Math.sin((s - 70) / 100 * Math.PI) :
+                         (s >= 420 && s <= 530) ? -0.16 * Math.sin((s - 420) / 110 * Math.PI) :
+                         (s >= 570 && s <= 670) ? 0.15 * Math.sin((s - 570) / 100 * Math.PI) : 0;
           x += Math.sin(heading) * step;
           z -= Math.cos(heading) * step;
           y += slopeY * step;
-          isGap = (s >= 515 && s <= 533) || (s >= 665 && s <= 681);
-          isBoost = (s >= 56 && s <= 66) || (s >= 258 && s <= 272) || (s >= 580 && s <= 592);
+          isGap = (s >= 490 && s <= 508) || (s >= 645 && s <= 662);
+          isBoost = (s >= 44 && s <= 56) || (s >= 228 && s <= 242) || (s >= 560 && s <= 572);
         } else if (zoneId === 'citadel') {
-          if (s >= 640 && s <= 760) {
+          if (s >= 620 && s <= 740) {
             isLoop = true;
-            const frac = (s - 640) / 120;
+            const frac = (s - 620) / 120;
             const theta = frac * Math.PI * 2;
             const radius = 18.5;
             const fwd = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
@@ -360,10 +429,10 @@
             );
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
-            rawBoost.push(false); rawBank.push(0); rawWidth.push(6.2);
+            rawBoost.push(false); rawBank.push(0); rawWidth.push(6.4);
             continue;
           }
-          if (s > 760 && s < 760 + step * 1.1) {
+          if (s > 740 && s < 740 + step * 1.1) {
             const last = rawPos[rawPos.length - 1];
             x = last.x; y = last.y; z = last.z;
           }
@@ -373,8 +442,8 @@
           const slopeY = (s >= 90 && s <= 220) ? 0.22 : (s >= 260 && s <= 360) ? -0.15 : (s >= 440 && s <= 560) ? 0.18 * Math.cos((s - 440) * 0.025) : 0.02 * Math.sin(s * 0.05);
           x += Math.sin(heading) * step; z -= Math.cos(heading) * step; y += slopeY * step;
           isGap = (s >= 165 && s <= 185) || (s >= 310 && s <= 334) || (s >= 510 && s <= 534);
-          isBoost = (s >= 44 && s <= 54) || (s >= 390 && s <= 402) || (s >= 620 && s <= 634);
-          width = 6.2;
+          isBoost = (s >= 44 && s <= 54) || (s >= 390 && s <= 402) || (s >= 600 && s <= 614);
+          width = 6.4;
         } else {
           if (s >= 420 && s <= 555) {
             isLoop = true;
@@ -390,7 +459,7 @@
             );
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
-            rawBoost.push(false); rawBank.push(0); rawWidth.push(6.8);
+            rawBoost.push(false); rawBank.push(0); rawWidth.push(7.0);
             continue;
           }
           if (s > 555 && s < 555 + step * 1.1) {
@@ -400,11 +469,11 @@
           const turnRate = 0.018 * Math.sin(s * 0.021);
           heading += turnRate;
           bankDeg = THREE.MathUtils.clamp(turnRate * 1700, -30, 30);
-          const slopeY = -0.06 + 0.19 * Math.sin(s * 0.018);
+          const slopeY = -0.04 + 0.18 * Math.sin(s * 0.018);
           x += Math.sin(heading) * step; z -= Math.cos(heading) * step; y += slopeY * step;
           isGap = (s >= 230 && s <= 252) || (s >= 710 && s <= 736) || (s >= 900 && s <= 924);
           isBoost = (s >= 36 && s <= 48) || (s >= 180 && s <= 194) || (s >= 398 && s <= 414) || (s >= 670 && s <= 684) || (s >= 840 && s <= 856);
-          width = 6.8;
+          width = 7.0;
         }
         rawPos.push(new THREE.Vector3(x, y, z));
         rawUp.push(up);
@@ -449,9 +518,9 @@
 
       const entities = [];
       let nextId = 1;
-      for (let rs = 24; rs < length - 35; rs += 40) {
+      for (let rs = 22; rs < length - 35; rs += 38) {
         const smp = sampleAt(rs);
-        const lat = Math.sin(rs * 0.03) * (smp.halfWidth * 0.55);
+        const lat = Math.sin(rs * 0.03) * (smp.halfWidth * 0.52);
         const lift = smp.isGap ? 3.4 : 1.25;
         for (let k = 0; k < 4; k++) {
           const sr = Math.min(length - 20, rs + k * 4.5);
@@ -462,26 +531,26 @@
       }
 
       const bots = zoneId === 'emerald'
-        ? [128, 140, 215, 445, 522, 530, 672, 725]
+        ? [118, 130, 195, 415, 496, 504, 650, 710]
         : zoneId === 'citadel'
         ? [115, 174, 182, 248, 318, 326, 428, 518, 528, 825]
         : [110, 122, 238, 248, 340, 610, 718, 728, 908, 918, 995];
       bots.forEach((bs, idx) => {
         const sm = sampleAt(bs);
-        const lat = idx % 2 === 0 ? -0.8 : 0.8;
-        const lift = sm.isGap ? 3.6 : 1.65;
+        const lat = idx % 2 === 0 ? -0.85 : 0.85;
+        const lift = sm.isGap ? 3.5 : 1.55;
         const pos = sm.pos.clone().addScaledVector(sm.right, lat).addScaledVector(sm.up, lift);
         entities.push({ id: nextId++, type: 'bot', s: bs, lat, lift, pos, dead: false });
       });
 
-      const springs = zoneId === 'emerald' ? [508, 658] : zoneId === 'citadel' ? [158, 304, 504] : [224, 704, 894];
+      const springs = zoneId === 'emerald' ? [484, 638] : zoneId === 'citadel' ? [158, 304, 504] : [224, 704, 894];
       springs.forEach((ss) => {
         const sm = sampleAt(ss);
         const pos = sm.pos.clone().addScaledVector(sm.up, 0.45);
         entities.push({ id: nextId++, type: 'spring', s: ss, lat: 0, lift: 0.45, pos, dead: false });
       });
 
-      const spikes = zoneId === 'emerald' ? [185, 480] : zoneId === 'citadel' ? [280, 470, 800] : [155, 370, 645, 870];
+      const spikes = zoneId === 'emerald' ? [170, 455] : zoneId === 'citadel' ? [280, 470, 800] : [155, 370, 645, 870];
       spikes.forEach((ks, idx) => {
         const sm = sampleAt(ks);
         const lat = idx % 2 === 0 ? 1.3 : -1.3;
@@ -500,36 +569,43 @@
     renderer.xr.enabled = true;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b3982);
-    scene.fog = new THREE.FogExp2(0x1652a8, 0.0048);
+    scene.background = new THREE.Color(0x3cb8ff); // Bright sunny Virtua Sonic Green Hill sky!
+    scene.fog = new THREE.FogExp2(0x6fd4ff, 0.0026);
 
     const playerRig = new THREE.Group();
     scene.add(playerRig);
 
-    const camera = new THREE.PerspectiveCamera(76, window.innerWidth / window.innerHeight, 0.1, 420);
+    const camera = new THREE.PerspectiveCamera(76, window.innerWidth / window.innerHeight, 0.1, 450);
     playerRig.add(camera);
 
-    // Horizon-reference comfort grid beneath world
-    const comfortGrid = new THREE.GridHelper(320, 40, 0x00e5ff, 0x0d4f8c);
-    comfortGrid.position.y = -14;
+    // Sparkling tropical ocean water plane + comfort grid line pattern
+    const waterGeo = new THREE.PlaneGeometry(1400, 1400, 1, 1);
+    const waterMat = new THREE.MeshBasicMaterial({ color: 0x0b7be0 });
+    const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.rotation.x = -Math.PI / 2;
+    waterMesh.position.y = -15;
+    scene.add(waterMesh);
+
+    const comfortGrid = new THREE.GridHelper(360, 36, 0x7ae3ff, 0x2499f0);
+    comfortGrid.position.y = -14.85;
     comfortGrid.material.transparent = true;
-    comfortGrid.material.opacity = 0.28;
+    comfortGrid.material.opacity = 0.35;
     scene.add(comfortGrid);
 
-    const hemiLight = new THREE.HemisphereLight(0x88d4ff, 0x0a2540, 1.0);
+    const hemiLight = new THREE.HemisphereLight(0xdbf4ff, 0x3b2814, 1.15);
     scene.add(hemiLight);
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
-    dirLight.position.set(30, 80, 40);
+    const dirLight = new THREE.DirectionalLight(0xfff8e6, 1.35);
+    dirLight.position.set(45, 95, 35);
     scene.add(dirLight);
 
-    // Dynamic Peripheral Comfort Vignette attached to Camera
+    // Dynamic Peripheral Comfort Vignette
     const vigCanvas = document.createElement('canvas');
     vigCanvas.width = 256; vigCanvas.height = 256;
     const vctx = vigCanvas.getContext('2d');
-    const grad = vctx.createRadialGradient(128, 128, 66, 128, 128, 128);
+    const grad = vctx.createRadialGradient(128, 128, 68, 128, 128, 128);
     grad.addColorStop(0, 'rgba(4,12,28,0)');
-    grad.addColorStop(0.75, 'rgba(4,12,28,0.65)');
-    grad.addColorStop(1, 'rgba(2,8,20,0.96)');
+    grad.addColorStop(0.76, 'rgba(4,12,28,0.62)');
+    grad.addColorStop(1, 'rgba(2,8,20,0.95)');
     vctx.fillStyle = grad;
     vctx.fillRect(0, 0, 256, 256);
     const vigTex = new THREE.CanvasTexture(vigCanvas);
@@ -539,7 +615,18 @@
     vigPlane.renderOrder = 999;
     camera.add(vigPlane);
 
-    // Diegetic 3D VR HUD Visor attached softly below camera gaze
+    // 3D Radial Speed Lines Group attached to camera for supersonic boost feel
+    const speedLinesGroup = new THREE.Group();
+    const speedLineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2;
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.9), speedLineMat);
+      line.position.set(Math.cos(ang) * 0.42, Math.sin(ang) * 0.34, -0.7 - (i % 3) * 0.25);
+      speedLinesGroup.add(line);
+    }
+    camera.add(speedLinesGroup);
+
+    // Classic Arcade Sonic VR Visor HUD
     const hudCanvas = document.createElement('canvas');
     hudCanvas.width = 512; hudCanvas.height = 160;
     const hctx = hudCanvas.getContext('2d');
@@ -548,38 +635,57 @@
       new THREE.PlaneGeometry(0.46, 0.145),
       new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, depthTest: false })
     );
-    hudMesh.position.set(0, -0.22, -0.68);
+    hudMesh.position.set(0, -0.23, -0.70);
     hudMesh.rotation.x = -0.22;
     hudMesh.renderOrder = 998;
     camera.add(hudMesh);
 
-    // 3D Lock-on Reticle in world space
+    // Green Diamond Lock-On Reticle
     const reticleMesh = new THREE.Mesh(
-      new THREE.TorusGeometry(1.25, 0.11, 8, 4),
-      new THREE.MeshBasicMaterial({ color: 0x14d873 })
+      new THREE.TorusGeometry(1.3, 0.12, 8, 4),
+      new THREE.MeshBasicMaterial({ color: 0x1ae066 })
     );
     reticleMesh.visible = false;
     scene.add(reticleMesh);
 
-    // 3D Sonic VR Gloved Hands attached to playerRig
-    function createGloveMesh(cuffColor) {
+    // Articulated Sonic White VR Gloves with Folded Wrist Cuffs + Fingers
+    function createSonicGlove(isRight) {
       const g = new THREE.Group();
-      const palm = new THREE.Mesh(
-        new THREE.SphereGeometry(0.065, 14, 12),
-        new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.35 })
-      );
-      palm.scale.set(1.0, 0.82, 1.28);
-      const cuff = new THREE.Mesh(
-        new THREE.TorusGeometry(0.058, 0.018, 8, 16),
-        new THREE.MeshStandardMaterial({ color: cuffColor, emissive: cuffColor, emissiveIntensity: 0.35 })
-      );
-      cuff.position.z = 0.07;
-      g.add(palm, cuff);
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfafcff, roughness: 0.32 });
+      const cuffMat = new THREE.MeshStandardMaterial({ color: 0xe6eefc, roughness: 0.45 });
+      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 12), whiteMat);
+      palm.scale.set(1.0, 0.78, 1.25);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.064, 0.065, 14), cuffMat);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.z = 0.075;
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.017, 0.036, 4, 8), whiteMat);
+      thumb.position.set(isRight ? -0.055 : 0.055, 0.015, -0.02);
+      thumb.rotation.z = isRight ? 0.55 : -0.55;
+      g.add(palm, cuff, thumb);
       return g;
     }
-    const leftGlove = createGloveMesh(0x00e5ff);
-    const rightGlove = createGloveMesh(0xffd600);
+    const leftGlove = createSonicGlove(false);
+    const rightGlove = createSonicGlove(true);
     playerRig.add(leftGlove, rightGlove);
+
+    // Iconic Sonic Red-and-White Sneakers visible when looking down in VR!
+    function createSonicShoe(xOffset) {
+      const shoe = new THREE.Group();
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xe61c24, roughness: 0.3 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd600, metalness: 0.5, roughness: 0.25 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.26), redMat);
+      const strap = new THREE.Mesh(new THREE.BoxGeometry(0.116, 0.045, 0.065), whiteMat);
+      strap.position.y = 0.01;
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.05), goldMat);
+      buckle.position.set(xOffset > 0 ? 0.06 : -0.06, 0.01, 0);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.025, 0.27), whiteMat);
+      sole.position.y = -0.045;
+      shoe.add(body, strap, buckle, sole);
+      shoe.position.set(xOffset, 0.06, -0.04);
+      return shoe;
+    }
+    playerRig.add(createSonicShoe(-0.14), createSonicShoe(0.14));
 
     // World Meshes Container
     const worldGroup = new THREE.Group();
@@ -588,19 +694,52 @@
     let zone = buildZone('emerald');
     const entityMeshes = new Map();
 
+    function createPalmTree(pos) {
+      const tree = new THREE.Group();
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x9c5722, roughness: 0.8 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x18cc48, roughness: 0.55, side: THREE.DoubleSide });
+      let y = 0, lean = 0;
+      for (let i = 0; i < 6; i++) {
+        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.32 - i * 0.025, 0.38 - i * 0.025, 1.35, 7), trunkMat);
+        seg.position.set(lean, y + 0.65, 0);
+        seg.rotation.z = -0.07 * i;
+        tree.add(seg);
+        y += 1.25;
+        lean += 0.14 * i;
+      }
+      for (let f = 0; f < 6; f++) {
+        const ang = (f / 6) * Math.PI * 2;
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.75, 4.2, 4), leafMat);
+        frond.position.set(lean + Math.cos(ang) * 1.8, y + 0.2, Math.sin(ang) * 1.8);
+        frond.rotation.z = -Math.PI * 0.42;
+        frond.rotation.y = -ang;
+        tree.add(frond);
+      }
+      tree.position.copy(pos);
+      return tree;
+    }
+
     function populateWorld(zoneId) {
       while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
       entityMeshes.clear();
       zone = buildZone(zoneId);
 
-      // Build ribbon track mesh with vertex colors
-      const positions = [];
-      const colors = [];
-      const indices = [];
-      let vIdx = 0;
+      // Update sky & sea tint per zone
+      if (zoneId === 'hyper') {
+        scene.background = new THREE.Color(0xff7d45);
+        scene.fog = new THREE.FogExp2(0xffa66b, 0.0024);
+      } else if (zoneId === 'citadel') {
+        scene.background = new THREE.Color(0x1f8fff);
+        scene.fog = new THREE.FogExp2(0x63c5ff, 0.0024);
+      } else {
+        scene.background = new THREE.Color(0x3cb8ff);
+        scene.fog = new THREE.FogExp2(0x7be0ff, 0.0024);
+      }
 
-      const isCitadel = zoneId === 'citadel';
-      const isHyper = zoneId === 'hyper';
+      // 1. Emerald Grass Top Surface + Extruded Checkerboard Cliff Sides!
+      const topPos = [], topUv = [], topIdx = [];
+      const wallPos = [], wallUv = [], wallIdx = [];
+      let tv = 0, wv = 0;
 
       for (let i = 0; i < zone.samples.length - 1; i++) {
         const a = zone.samples[i];
@@ -612,66 +751,128 @@
         const lb = b.pos.clone().addScaledVector(b.right, -b.halfWidth);
         const rb = b.pos.clone().addScaledVector(b.right, b.halfWidth);
 
-        const checker = Math.floor(i / 2) % 2 === 0;
-        let col = new THREE.Color(
-          a.isBoost ? 0x00e5ff :
-          isCitadel ? (checker ? 0x1b76ff : 0x0d3d8c) :
-          isHyper ? (checker ? 0xffd600 : 0x1d2559) :
-          (checker ? 0x14d873 : 0x0b8a47)
-        );
+        topPos.push(la.x, la.y, la.z, ra.x, ra.y, ra.z, lb.x, lb.y, lb.z, rb.x, rb.y, rb.z);
+        topUv.push(0, i * 0.5, 2, i * 0.5, 0, (i + 1) * 0.5, 2, (i + 1) * 0.5);
+        topIdx.push(tv, tv + 1, tv + 2, tv + 1, tv + 3, tv + 2);
+        tv += 4;
 
-        positions.push(la.x, la.y, la.z, ra.x, ra.y, ra.z, lb.x, lb.y, lb.z, rb.x, rb.y, rb.z);
-        for (let k = 0; k < 4; k++) colors.push(col.r, col.g, col.b);
-        indices.push(vIdx, vIdx + 1, vIdx + 2, vIdx + 1, vIdx + 3, vIdx + 2);
-        vIdx += 4;
+        // Checkerboard cliff walls hanging below non-loop sections
+        if (!a.isLoop && !b.isLoop) {
+          const drop = 11.0;
+          const laB = la.clone().add(new THREE.Vector3(0, -drop, 0));
+          const lbB = lb.clone().add(new THREE.Vector3(0, -drop, 0));
+          const raB = ra.clone().add(new THREE.Vector3(0, -drop, 0));
+          const rbB = rb.clone().add(new THREE.Vector3(0, -drop, 0));
 
-        // Floating scenic sky pillars
-        if (i % 18 === 4) {
-          const side = (Math.floor(i / 18) % 2 === 0) ? 1 : -1;
-          const pillar = new THREE.Mesh(
-            new THREE.BoxGeometry(3.6, 15, 3.6),
-            new THREE.MeshStandardMaterial({ color: isCitadel ? 0x204b94 : 0x2f6b3c })
+          wallPos.push(la.x, la.y, la.z, lb.x, lb.y, lb.z, laB.x, laB.y, laB.z, lbB.x, lbB.y, lbB.z);
+          wallUv.push(i * 0.25, 0, (i + 1) * 0.25, 0, i * 0.25, 2, (i + 1) * 0.25, 2);
+          wallIdx.push(wv, wv + 1, wv + 2, wv + 1, wv + 3, wv + 2);
+          wv += 4;
+
+          wallPos.push(ra.x, ra.y, ra.z, rb.x, rb.y, rb.z, raB.x, raB.y, raB.z, rbB.x, rbB.y, rbB.z);
+          wallUv.push(i * 0.25, 0, (i + 1) * 0.25, 0, i * 0.25, 2, (i + 1) * 0.25, 2);
+          wallIdx.push(wv, wv + 2, wv + 1, wv + 1, wv + 2, wv + 3);
+          wv += 4;
+        }
+
+        // Boost Pad Chevrons
+        if (a.isBoost && i % 2 === 0) {
+          const pad = new THREE.Mesh(
+            new THREE.BoxGeometry(3.2, 0.14, 1.8),
+            new THREE.MeshBasicMaterial({ color: 0xffd600 })
           );
-          pillar.position.copy(a.pos).addScaledVector(a.right, side * (a.halfWidth + 13)).add(new THREE.Vector3(0, -6, 0));
-          worldGroup.add(pillar);
+          pad.position.copy(a.pos).addScaledVector(a.up, 0.08);
+          pad.lookAt(b.pos);
+          worldGroup.add(pad);
+        }
+
+        // Palm Trees, Checkerboard Totem Cliffs, Cascading Waterfalls & Clouds
+        if (i % 14 === 5 && !a.isLoop) {
+          const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
+          const treePos = a.pos.clone().addScaledVector(a.right, side * (a.halfWidth + 1.5));
+          worldGroup.add(createPalmTree(treePos));
+        }
+
+        if (i % 24 === 8) {
+          const side = (Math.floor(i / 24) % 2 === 0) ? -1 : 1;
+          const cliffPos = a.pos.clone().addScaledVector(a.right, side * (a.halfWidth + 16)).add(new THREE.Vector3(0, -2, 0));
+          const cliff = new THREE.Mesh(
+            new THREE.BoxGeometry(10, 26, 10),
+            new THREE.MeshStandardMaterial({ map: soilTex })
+          );
+          cliff.position.copy(cliffPos);
+          worldGroup.add(cliff);
+
+          // Cascading animated blue waterfall down side of cliff!
+          const wf = new THREE.Mesh(
+            new THREE.PlaneGeometry(4.2, 24),
+            new THREE.MeshBasicMaterial({ map: waterfallTex, side: THREE.DoubleSide })
+          );
+          wf.position.copy(cliffPos).addScaledVector(a.right, -side * 5.05);
+          wf.lookAt(a.pos.x, cliffPos.y, a.pos.z);
+          worldGroup.add(wf);
+        }
+
+        if (i % 28 === 3) {
+          const cloud = new THREE.Mesh(
+            new THREE.BoxGeometry(14, 4, 8),
+            new THREE.MeshBasicMaterial({ color: 0xffffff })
+          );
+          cloud.position.copy(a.pos).addScaledVector(a.right, (i % 2 === 0 ? 1 : -1) * 32).add(new THREE.Vector3(0, 24, 0));
+          worldGroup.add(cloud);
         }
       }
 
       const trackGeo = new THREE.BufferGeometry();
-      trackGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      trackGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      trackGeo.setIndex(indices);
+      trackGeo.setAttribute('position', new THREE.Float32BufferAttribute(topPos, 3));
+      trackGeo.setAttribute('uv', new THREE.Float32BufferAttribute(topUv, 2));
+      trackGeo.setIndex(topIdx);
       trackGeo.computeVertexNormals();
-      const trackMesh = new THREE.Mesh(
-        trackGeo,
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, side: THREE.DoubleSide })
-      );
-      worldGroup.add(trackMesh);
+      worldGroup.add(new THREE.Mesh(trackGeo, new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.5, side: THREE.DoubleSide })));
+
+      const wallGeo = new THREE.BufferGeometry();
+      wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
+      wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUv, 2));
+      wallGeo.setIndex(wallIdx);
+      wallGeo.computeVertexNormals();
+      worldGroup.add(new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ map: soilTex, roughness: 0.75, side: THREE.DoubleSide })));
 
       // Goal Ring
       const endS = zone.samples[zone.samples.length - 1];
       const goalMesh = new THREE.Mesh(
-        new THREE.TorusGeometry(3.2, 0.38, 12, 28),
-        new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xffaa00, emissiveIntensity: 0.5 })
+        new THREE.TorusGeometry(3.4, 0.42, 12, 28),
+        new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xffaa00, emissiveIntensity: 0.55 })
       );
-      goalMesh.position.copy(endS.pos).add(new THREE.Vector3(0, 3.4, 0));
+      goalMesh.position.copy(endS.pos).add(new THREE.Vector3(0, 3.6, 0));
       worldGroup.add(goalMesh);
 
-      // Entities
-      const ringGeo = new THREE.TorusGeometry(0.68, 0.16, 8, 18);
-      const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xaa7700, emissiveIntensity: 0.35 });
-      const botGeo = new THREE.SphereGeometry(0.85, 14, 12);
-      const botMat = new THREE.MeshStandardMaterial({ color: 0xff2e54, emissive: 0x660015, emissiveIntensity: 0.4 });
-      const springGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.4, 14);
-      const springMat = new THREE.MeshStandardMaterial({ color: 0xff3b30 });
-      const spikeGeo = new THREE.ConeGeometry(0.7, 1.4, 10);
-      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xff1e4d });
+      // Entities (Rings, Moto-Bug Badniks, Red/Gold Springs, Spikes)
+      const ringGeo = new THREE.TorusGeometry(0.7, 0.17, 8, 18);
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xaa7700, emissiveIntensity: 0.4 });
+      const springGeo = new THREE.CylinderGeometry(0.85, 0.85, 0.45, 14);
+      const springMat = new THREE.MeshStandardMaterial({ color: 0xff2e34, emissive: 0x550000 });
+      const spikeGeo = new THREE.ConeGeometry(0.7, 1.45, 10);
+      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.6, roughness: 0.25 });
 
       zone.entities.forEach((e) => {
-        const mesh = new THREE.Mesh(
-          e.type === 'ring' ? ringGeo : e.type === 'bot' ? botGeo : e.type === 'spring' ? springGeo : spikeGeo,
-          e.type === 'ring' ? ringMat : e.type === 'bot' ? botMat : e.type === 'spring' ? springMat : spikeMat
-        );
+        let mesh;
+        if (e.type === 'bot') {
+          // Moto-Bug Badnik with red carapace + dark base + eyes!
+          mesh = new THREE.Group();
+          const shell = new THREE.Mesh(new THREE.SphereGeometry(0.9, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: 0xff2438 }));
+          const chassis = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.45, 12), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+          chassis.position.y = -0.15;
+          const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.16), new THREE.MeshBasicMaterial({ color: 0xfff08a }));
+          eyeL.position.set(-0.32, 0.15, 0.78);
+          const eyeR = eyeL.clone();
+          eyeR.position.x = 0.32;
+          mesh.add(shell, chassis, eyeL, eyeR);
+        } else {
+          mesh = new THREE.Mesh(
+            e.type === 'ring' ? ringGeo : e.type === 'spring' ? springGeo : spikeGeo,
+            e.type === 'ring' ? ringMat : e.type === 'spring' ? springMat : spikeMat
+          );
+        }
         mesh.position.copy(e.pos);
         worldGroup.add(mesh);
         entityMeshes.set(e.id, mesh);
@@ -762,37 +963,36 @@
 
     function drawVrHud() {
       hctx.clearRect(0, 0, 512, 160);
-      hctx.fillStyle = 'rgba(6, 19, 43, 0.82)';
-      hctx.strokeStyle = 'rgba(0, 229, 255, 0.7)';
+      hctx.fillStyle = 'rgba(6, 22, 54, 0.84)';
+      hctx.strokeStyle = '#ffd600';
       hctx.lineWidth = 4;
       hctx.beginPath();
-      hctx.roundRect(6, 6, 500, 148, 22);
+      hctx.roundRect(6, 6, 500, 148, 20);
       hctx.fill(); hctx.stroke();
 
       hctx.fillStyle = '#ffd600';
       hctx.font = 'bold 30px system-ui';
-      hctx.fillText(`RINGS ${state.rings}`, 28, 52);
+      hctx.fillText(`RINGS ${state.rings}`, 26, 52);
 
       hctx.fillStyle = '#00e5ff';
       const kmh = Math.round(state.speed * 3.6);
       hctx.fillText(`${kmh} km/h`, 215, 52);
 
-      hctx.fillStyle = '#f3f8ff';
+      hctx.fillStyle = '#ffffff';
       hctx.font = 'bold 26px system-ui';
       hctx.fillText(`${state.elapsed.toFixed(1)}s`, 390, 52);
 
-      // Boost bar
-      hctx.fillStyle = '#0b1c3d';
-      hctx.fillRect(28, 72, 456, 16);
-      hctx.fillStyle = state.isBoosting ? '#00e5ff' : '#1b76ff';
-      hctx.fillRect(28, 72, 456 * state.boostEnergy, 16);
+      hctx.fillStyle = '#091836';
+      hctx.fillRect(26, 72, 460, 16);
+      hctx.fillStyle = state.isBoosting ? '#00e5ff' : '#1ae066';
+      hctx.fillRect(26, 72, 460 * state.boostEnergy, 16);
 
-      hctx.fillStyle = state.completed ? '#ffd600' : '#14d873';
-      hctx.font = 'bold 24px system-ui';
+      hctx.fillStyle = state.completed ? '#ffd600' : '#1ae066';
+      hctx.font = 'bold 23px system-ui';
       const statusText = state.completed
-        ? `ZONE CLEARED! (${state.elapsed.toFixed(1)}s)`
+        ? `ACT CLEAR! (${state.elapsed.toFixed(1)}s) PRESS A`
         : state.gestureLabel;
-      hctx.fillText(statusText, 28, 128);
+      hctx.fillText(statusText, 26, 128);
       hudTex.needsUpdate = true;
     }
 
@@ -802,11 +1002,12 @@
       const dt = THREE.MathUtils.clamp((time - lastTime) / 1000, 0.001, 0.04);
       lastTime = time;
 
-      // Animate rings
+      // Animate waterfall scroll & spinning rings
+      waterfallTex.offset.y -= dt * 2.4;
       zone.entities.forEach((e) => {
         if (!e.dead && e.type === 'ring') {
           const m = entityMeshes.get(e.id);
-          if (m) m.rotation.y += dt * 2.5;
+          if (m) m.rotation.y += dt * 2.8;
         }
       });
 
@@ -818,7 +1019,6 @@
       const useVignette = document.getElementById('opt-vignette').checked;
       const useHorizon = document.getElementById('opt-horizon').checked;
 
-      // --- READ 6DOF HEAD & QUEST TOUCH CONTROLLERS ---
       let headYawDeg = state.flatYawDeg;
       let leftLocal = new THREE.Vector3(-0.24, -0.32, -0.35);
       let rightLocal = new THREE.Vector3(0.24, -0.32, -0.35);
@@ -841,7 +1041,6 @@
           let dy = euler.y - state.baseYaw;
           while (dy > Math.PI) dy -= Math.PI * 2;
           while (dy < -Math.PI) dy += Math.PI * 2;
-          // Looking right = negative euler.y delta -> steer right (+)
           headYawDeg = THREE.MathUtils.clamp(-THREE.MathUtils.radToDeg(dy), -45, 45);
 
           const headPos = new THREE.Vector3(p.x, p.y, p.z);
@@ -855,7 +1054,6 @@
             const cp = pose.transform.position;
             const localPos = new THREE.Vector3(cp.x, cp.y, cp.z).sub(headPos).applyQuaternion(invHeadYaw);
 
-            // Show 3D Sonic gloves in playerRig space
             if (src.handedness === 'left') {
               leftSrc = src;
               leftGlove.position.set(cp.x, cp.y, cp.z);
@@ -872,21 +1070,19 @@
               rightLocal.copy(localPos);
             }
 
-            // Optional button fallback (no thumbstick locomotion!)
             const gp = src.gamepad;
             if (gp && gp.buttons) {
-              if (gp.buttons[4]?.pressed) btnJump = true; // A / X
+              if (gp.buttons[4]?.pressed) btnJump = true;
               if (gp.buttons[5]?.pressed) {
                 btnAirAction = true;
-                if (src.handedness === 'left') state.baseYaw = euler.y; // Y recenters!
+                if (src.handedness === 'left') state.baseYaw = euler.y;
               }
-              if (gp.buttons[1]?.pressed) btnSpin = true; // Grip
-              if (gp.buttons[0]?.value > 0.6) btnBoost = true; // Trigger
+              if (gp.buttons[1]?.pressed) btnSpin = true;
+              if (gp.buttons[0]?.value > 0.6) btnBoost = true;
             }
           }
         }
       } else {
-        // 2D Desktop / Browser preview controls
         const wave = Math.sin(time * 0.012);
         if (state.keys['KeyW'] || state.keys['ArrowUp']) {
           leftVel.y = wave * 3.0; rightVel.y = -wave * 3.0;
@@ -921,8 +1117,6 @@
       state.stompCooldown = Math.max(0, state.stompCooldown - dt);
       state.timeSinceSwap += dt;
 
-      // --- GESTURE RECOGNITION IN 6DOF HEAD-RELATIVE SPACE ---
-      // Crossed arms in front of chest
       const wristDist = Math.hypot(leftLocal.x - rightLocal.x, leftLocal.y - rightLocal.y);
       const crossed = btnSpin || ((leftLocal.x > rightLocal.x + 0.04 || wristDist < 0.20) && leftLocal.z < 0.05 && rightLocal.z < 0.05 && leftLocal.y < 0.08 && rightLocal.y < 0.08);
       let spinRelease = 0;
@@ -935,10 +1129,8 @@
         state.wasCrossed = false;
       }
 
-      // Arms stretched back behind torso (z > +0.12 in local space where -Z is forward)
       const aeroPose = !crossed && (btnBoost || (leftLocal.z > 0.12 && rightLocal.z > 0.12 && leftLocal.y < 0.05 && rightLocal.y < 0.05));
 
-      // Arm Pumping
       const phaseDiff = (leftVel.y - rightVel.y) - (leftVel.z - rightVel.z) * 0.6;
       const pSign = phaseDiff > 0.6 ? 1 : phaseDiff < -0.6 ? -1 : 0;
       if (pSign !== 0 && pSign !== state.lastPumpSign) {
@@ -954,7 +1146,6 @@
       const targetPump = (!crossed && !aeroPose) ? THREE.MathUtils.clamp((antiPhase - 0.35) * 0.45 + state.cadenceHz * 0.28, 0, 1.4) : 0;
       state.pumpDrive = THREE.MathUtils.lerp(state.pumpDrive, targetPump, Math.min(1, dt * 7));
 
-      // Lock-on target finder
       const smpCur = sampleTrack(state.s);
       const pWorld = smpCur.pos.clone().addScaledVector(smpCur.right, state.lat).addScaledVector(smpCur.up, state.heightAbove + 0.9);
       let lockTarget = null, bestD = 34;
@@ -976,7 +1167,6 @@
         reticleMesh.visible = false;
       }
 
-      // Spin roll / launch
       state.isRolling = crossed && state.grounded && state.speed > 12;
       if (spinRelease > 0 && state.grounded) {
         state.speed = Math.max(state.speed, 26 + spinRelease * 22);
@@ -985,7 +1175,6 @@
         pulseGamepad(leftSrc, 0.8, 70); pulseGamepad(rightSrc, 0.8, 70);
       }
 
-      // Aero Boost & Running Speed
       const wantBoost = aeroPose && state.boostEnergy > 0.04;
       if (wantBoost && !state.isBoosting) {
         sfx.boost();
@@ -1009,7 +1198,6 @@
       if (smpCur.isLoop && state.speed > 18) state.speed = Math.max(state.speed, 28);
       state.speed = THREE.MathUtils.clamp(state.speed, 0, maxSpd);
 
-      // Swing Arm Up -> Jump
       const maxUpVel = Math.max(leftVel.y, rightVel.y);
       if ((state.grounded || state.coyote > 0) && state.jumpCooldown <= 0 && !crossed && (maxUpVel > 1.75 || btnJump)) {
         state.vVel = 12.8;
@@ -1021,7 +1209,6 @@
         pulseGamepad(leftSrc, 0.4, 40);
       }
 
-      // Mid-Air Backward Thrust -> Homing Attack (+Z velocity in local head space!)
       const airThrustBack = (leftVel.z > 1.55 && leftLocal.z > 0.05) || (rightVel.z > 1.55 && rightLocal.z > 0.05);
       if (!state.grounded && lockTarget && !state.isHoming && state.homingCooldown <= 0 && (airThrustBack || btnAirAction)) {
         state.isHoming = true;
@@ -1032,7 +1219,6 @@
         sfx.homing();
       }
 
-      // Both Hands Overhead -> Meteor Stomp
       const overheadPose = leftLocal.y > 0.16 && rightLocal.y > 0.16;
       if (!state.grounded && !state.isStomping && state.stompCooldown <= 0 && (overheadPose || (btnAirAction && !lockTarget))) {
         state.isStomping = true;
@@ -1042,7 +1228,6 @@
         sfx.stomp();
       }
 
-      // Advance Physics
       if (state.isHoming && state.homingTarget) {
         const tgt = state.homingTarget;
         const delta = new THREE.Vector3().subVectors(tgt.pos, state.homingPos);
@@ -1093,7 +1278,6 @@
         if (state.coyote > 0) state.coyote -= dt;
       }
 
-      // Entity Collisions
       const smpFinal = sampleTrack(state.s);
       const posFinal = smpFinal.pos.clone().addScaledVector(smpFinal.right, state.lat).addScaledVector(smpFinal.up, state.heightAbove + 0.9);
       const magRange = (state.isBoosting || state.isRolling) ? 3.4 : 2.3;
@@ -1129,7 +1313,6 @@
         sfx.goal();
       }
 
-      // Gesture label & Comfort Vignette
       state.gestureLabel = state.isHoming ? 'HOMING ATTACK!' :
         state.isStomping ? 'METEOR STOMP!' :
         state.isBoosting ? 'ARMS-BACK AERO BOOST!' :
@@ -1143,7 +1326,16 @@
       state.vignette = THREE.MathUtils.lerp(state.vignette, targetVig, Math.min(1, dt * 7));
       vigMat.opacity = state.vignette;
 
-      // Position PlayerRig along Track with Horizon-Lock Stabilization
+      // Animate radial speed streaks when fast or boosting
+      const speedAlpha = THREE.MathUtils.clamp((state.speed - 20) / 30, 0, 0.7);
+      speedLineMat.opacity = speedAlpha;
+      if (speedAlpha > 0.05) {
+        speedLinesGroup.children.forEach((l) => {
+          l.position.z += dt * (8 + state.speed * 0.25);
+          if (l.position.z > -0.15) l.position.z = -1.4;
+        });
+      }
+
       const rigPos = state.isHoming
         ? state.homingPos
         : smpFinal.pos.clone().addScaledVector(smpFinal.right, state.lat).addScaledVector(smpFinal.up, state.heightAbove);
@@ -1169,6 +1361,8 @@
 
       comfortGrid.position.x = Math.floor(playerRig.position.x / 16) * 16;
       comfortGrid.position.z = Math.floor(playerRig.position.z / 16) * 16;
+      waterMesh.position.x = playerRig.position.x;
+      waterMesh.position.z = playerRig.position.z;
 
       drawVrHud();
       if (!session) {
@@ -1179,7 +1373,6 @@
       renderer.render(scene, camera);
     });
 
-    // ---------------- UI EVENTS ----------------
     const statusEl = document.getElementById('xr-status');
     const btnVr = document.getElementById('btn-enter-vr');
     const btnFlat = document.getElementById('btn-play-flat');
@@ -1191,7 +1384,7 @@
         statusEl.textContent = ok
           ? 'Quest 3S WebXR Ready — Tap ENTER QUEST 3S VR for full 360° 6DoF tracking!'
           : 'WebXR headset not detected here — use 2D Preview Mode or open in Meta Quest Browser.';
-        statusEl.style.color = ok ? '#14d873' : '#ffd600';
+        statusEl.style.color = ok ? '#1ae066' : '#ffd600';
         btnVr.disabled = !ok;
       });
     } else {
