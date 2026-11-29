@@ -273,7 +273,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         // --- 4. MID-AIR HOMING ATTACK ---
         val triggerHoming = (gesture.homingThrustTriggered || quickHomingPulse) &&
             !isGrounded && lockTarget != null && !isHoming
-        if (triggerHoming && lockTarget != null) {
+        if (triggerHoming) {
             isHoming = true
             isStomping = false
             homingTarget = lockTarget

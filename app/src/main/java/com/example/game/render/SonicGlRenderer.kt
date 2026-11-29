@@ -311,11 +311,12 @@ class SonicGlRenderer(
             }
         }
 
-        // First-Person Articulated Sonic Gloves & Red Sneakers
+        // First-Person Articulated Sonic Gloves, Spin Ball Glow & Red Sneakers
         drawVrGlovedHandsAndShoes(snap)
 
         // Dynamic Comfort Vignette + Boost Pulse
-        drawComfortVignettePass(snap.vignetteAlpha, if (snap.isBoosting) 1f else 0f)
+        val spinOrBoost = if (snap.isBoosting || snap.isRolling || snap.isHoming) 1f else 0f
+        drawComfortVignettePass(snap.vignetteAlpha, spinOrBoost)
 
         GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
     }
@@ -483,15 +484,23 @@ class SonicGlRenderer(
             val mb = (lb + rb) * 0.5f
 
             val checker = (i / 2) % 2 == 0
+            val s = a.s
+            val isBridge = !a.isLoop && ((s in 100f..136f) || (s in 596f..628f))
+            val isTunnel = !a.isLoop && ((s in 186f..220f) || (s in 410f..442f))
+
             val (c1r, c1g, c1b) = when {
                 a.isBoostPad -> Triple(1.0f, 0.86f, 0.08f)
-                checker -> Triple(0.14f, 0.89f, 0.36f)
-                else -> Triple(0.08f, 0.68f, 0.25f)
+                isBridge && checker -> Triple(0.66f, 0.38f, 0.15f)
+                isBridge -> Triple(0.48f, 0.26f, 0.09f)
+                checker -> Triple(0.16f, 0.92f, 0.38f)
+                else -> Triple(0.08f, 0.72f, 0.27f)
             }
             val (c2r, c2g, c2b) = when {
                 a.isBoostPad -> Triple(0.0f, 0.92f, 1.0f)
-                !checker -> Triple(0.14f, 0.89f, 0.36f)
-                else -> Triple(0.08f, 0.68f, 0.25f)
+                isBridge && !checker -> Triple(0.66f, 0.38f, 0.15f)
+                isBridge -> Triple(0.48f, 0.26f, 0.09f)
+                !checker -> Triple(0.16f, 0.92f, 0.38f)
+                else -> Triple(0.08f, 0.72f, 0.27f)
             }
 
             pushTri(trackFloats, la, mb, ma, a.up, c1r, c1g, c1b)
@@ -499,8 +508,20 @@ class SonicGlRenderer(
             pushTri(trackFloats, ma, rb, ra, a.up, c2r, c2g, c2b)
             pushTri(trackFloats, ma, mb, rb, a.up, c2r, c2g, c2b)
 
-            // Extruded Brown & Tan Checkerboard Green Hill Cliffs under non-loop track!
-            if (!a.isLoop && !b.isLoop) {
+            if (isBridge && i % 3 == 0) {
+                addColoredBox(sceneryFloats, la + a.up * 0.65f, 0.35f, 1.3f, 0.35f, 0.50f, 0.28f, 0.10f, 0.38f, 0.20f, 0.06f)
+                addColoredBox(sceneryFloats, ra + a.up * 0.65f, 0.35f, 1.3f, 0.35f, 0.50f, 0.28f, 0.10f, 0.38f, 0.20f, 0.06f)
+            }
+
+            if (isTunnel && i % 2 == 0) {
+                val archH = 4.6f
+                addColoredBox(sceneryFloats, la + a.up * (archH * 0.5f), 0.9f, archH, 1.6f, 0.79f, 0.45f, 0.16f, 0.48f, 0.23f, 0.07f)
+                addColoredBox(sceneryFloats, ra + a.up * (archH * 0.5f), 0.9f, archH, 1.6f, 0.79f, 0.45f, 0.16f, 0.48f, 0.23f, 0.07f)
+                addColoredBox(sceneryFloats, a.pos + a.up * archH, a.halfWidth * 2.2f, 0.9f, 1.6f, 0.14f, 0.89f, 0.36f, 0.79f, 0.45f, 0.16f)
+            }
+
+            // Extruded Brown & Tan Checkerboard Green Hill Cliffs under non-loop non-bridge track!
+            if (!a.isLoop && !b.isLoop && !isBridge) {
                 val drop = 9.0f
                 val midDrop = 4.5f
                 val laM = la - Vec3(0f, midDrop, 0f)
@@ -513,33 +534,36 @@ class SonicGlRenderer(
                 val raB = ra - Vec3(0f, drop, 0f)
                 val rbB = rb - Vec3(0f, drop, 0f)
 
-                val lightSoil = Triple(0.79f, 0.45f, 0.16f)
-                val darkSoil = Triple(0.48f, 0.23f, 0.07f)
+                val lightSoil = Triple(0.83f, 0.48f, 0.17f)
+                val darkSoil = Triple(0.48f, 0.22f, 0.06f)
                 val topCol = if (checker) lightSoil else darkSoil
                 val botCol = if (!checker) lightSoil else darkSoil
 
-                // Left Cliff Wall
                 pushTri(wallFloats, la, lb, lbM, a.right * -1f, topCol.first, topCol.second, topCol.third)
                 pushTri(wallFloats, la, lbM, laM, a.right * -1f, topCol.first, topCol.second, topCol.third)
                 pushTri(wallFloats, laM, lbM, lbB, a.right * -1f, botCol.first, botCol.second, botCol.third)
                 pushTri(wallFloats, laM, lbB, laB, a.right * -1f, botCol.first, botCol.second, botCol.third)
 
-                // Right Cliff Wall
                 pushTri(wallFloats, ra, rbM, rb, a.right, topCol.first, topCol.second, topCol.third)
                 pushTri(wallFloats, ra, raM, rbM, a.right, topCol.first, topCol.second, topCol.third)
                 pushTri(wallFloats, raM, rbB, rbM, a.right, botCol.first, botCol.second, botCol.third)
                 pushTri(wallFloats, raM, raB, rbB, a.right, botCol.first, botCol.second, botCol.third)
             }
 
-            // Palm Trees along Green Hill edges!
-            if (i % 14 == 5 && !a.isLoop) {
+            // Palm Trees & Sunflowers along Green Hill edges!
+            if (i % 14 == 5 && !a.isLoop && !isBridge && !isTunnel) {
                 val sideSign = if ((i / 14) % 2 == 0) 1f else -1f
                 val base = a.pos + a.right * (sideSign * (a.halfWidth + 1.4f))
-                // Trunk
                 addColoredBox(sceneryFloats, base + Vec3(0f, 3.2f, 0f), 0.7f, 6.4f, 0.7f, 0.61f, 0.34f, 0.13f, 0.50f, 0.27f, 0.10f)
-                // Frond canopy
                 addColoredBox(sceneryFloats, base + Vec3(0f, 6.7f, 0f), 4.4f, 0.7f, 1.4f, 0.12f, 0.84f, 0.32f, 0.08f, 0.64f, 0.22f)
                 addColoredBox(sceneryFloats, base + Vec3(0f, 6.7f, 0f), 1.4f, 0.7f, 4.4f, 0.12f, 0.84f, 0.32f, 0.08f, 0.64f, 0.22f)
+            }
+            if (i % 11 == 2 && !a.isLoop && !isBridge && !isTunnel) {
+                val sideSign = if ((i / 11) % 2 == 0) -1f else 1f
+                val fBase = a.pos + a.right * (sideSign * (a.halfWidth + 0.9f))
+                addColoredBox(sceneryFloats, fBase + Vec3(0f, 1.6f, 0f), 0.25f, 3.2f, 0.25f, 0.08f, 0.72f, 0.25f, 0.07f, 0.60f, 0.20f)
+                addColoredBox(sceneryFloats, fBase + Vec3(0f, 3.35f, 0f), 1.5f, 1.5f, 0.35f, 1.0f, 0.86f, 0.06f, 0.95f, 0.72f, 0.04f)
+                addColoredBox(sceneryFloats, fBase + Vec3(0f, 3.35f, 0f), 0.65f, 0.65f, 0.45f, 0.48f, 0.20f, 0.05f, 0.48f, 0.20f, 0.05f)
             }
 
             // Checkerboard Cliff Pillars + Cascading Blue Waterfalls!
@@ -547,7 +571,6 @@ class SonicGlRenderer(
                 val sideSign = if ((i / 24) % 2 == 0) -1f else 1f
                 val center = a.pos + a.right * (sideSign * (a.halfWidth + 15f)) + Vec3(0f, -3f, 0f)
                 addColoredBox(sceneryFloats, center, 8.5f, 22f, 8.5f, 0.14f, 0.85f, 0.36f, 0.75f, 0.43f, 0.15f)
-                // Waterfall strip on inner face of cliff
                 val wfCenter = center - a.right * (sideSign * 4.35f)
                 addColoredBox(sceneryFloats, wfCenter, 0.4f, 20f, 3.4f, 0.45f, 0.90f, 1.0f, 0.08f, 0.62f, 1.0f)
             }
@@ -558,6 +581,18 @@ class SonicGlRenderer(
                 val cPos = a.pos + a.right * (sideSign * 28f) + Vec3(0f, 22f, 0f)
                 addColoredBox(sceneryFloats, cPos, 12f, 3.6f, 7f, 1f, 1f, 1f, 0.92f, 0.96f, 1f)
             }
+        }
+
+        // Distant Green Hill Checkerboard Horizon Mesas
+        val endPos = samples.last().pos
+        val midPos = samples[samples.size / 2].pos
+        val horizonOffsets = listOf(
+            Vec3(-160f, 14f, -180f), Vec3(170f, 18f, -150f),
+            Vec3(-190f, 12f, 60f), Vec3(185f, 20f, 90f)
+        )
+        for (hOff in horizonOffsets) {
+            addColoredBox(sceneryFloats, midPos + hOff, 42f, 68f, 42f, 0.16f, 0.88f, 0.36f, 0.78f, 0.44f, 0.15f)
+            addColoredBox(sceneryFloats, endPos + hOff, 36f, 54f, 36f, 0.16f, 0.88f, 0.36f, 0.48f, 0.22f, 0.06f)
         }
 
         trackBuffer = toFloatBuffer(trackFloats)
