@@ -1,0 +1,698 @@
+package com.example.game.physics
+
+import com.example.game.model.BuiltZone
+import com.example.game.model.ComfortSettings
+import com.example.game.model.EntityType
+import com.example.game.model.GestureAction
+import com.example.game.model.GestureEvents
+import com.example.game.model.HandSample
+import com.example.game.model.MotionTelemetry
+import com.example.game.model.TrackSample
+import com.example.game.model.Vec3
+import com.example.game.model.WorldEntity
+import com.example.game.model.ZoneBuilder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+data class RenderSnapshot(
+    val zone: BuiltZone,
+    val cameraPos: Vec3,
+    val cameraForward: Vec3,
+    val cameraUp: Vec3,
+    val cameraRight: Vec3,
+    val playerTrackS: Float,
+    val playerPos: Vec3,
+    val speedMps: Float,
+    val fovDeg: Float,
+    val vignetteAlpha: Float,
+    val isBoosting: Boolean,
+    val isRolling: Boolean,
+    val isStomping: Boolean,
+    val isHoming: Boolean,
+    val leftHand: HandSample,
+    val rightHand: HandSample,
+    val lockedTarget: WorldEntity?,
+    val timeSec: Float
+)
+
+class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
+
+    private val recognizer = GestureRecognizer()
+    private var zone: BuiltZone = ZoneBuilder.buildZone(initialZoneId)
+
+    // Player track-space + 3D physics state
+    private var trackS = 4f
+    private var lateralOffset = 0f
+    private var heightAboveTrack = 0f
+    private var forwardSpeed = 0f
+    private var verticalVel = 0f
+    private var isGrounded = true
+    private var coyoteTime = 0f
+
+    private var boostEnergy = 0.75f
+    private var isBoosting = false
+    private var isRolling = false
+    private var isStomping = false
+    private var isHoming = false
+    private var homingTarget: WorldEntity? = null
+    private var homingPos = Vec3()
+    private var invulnTimer = 0f
+    private var boostPadTimer = 0f
+
+    // Scoring & session metrics
+    private var rings = 0
+    private var score = 0
+    private var combo = 0
+    private var comboTimer = 0f
+    private var targetsCleared = 0
+    private var topSpeedMps = 0f
+    private var elapsedSec = 0f
+    private var runCompleted = false
+
+    // Comfort & Camera state
+    private var prevSpeedForJerk = 0f
+    private var smoothedVignette = 0f
+    private var smoothedCameraPos = Vec3()
+    private var smoothedCameraFwd = Vec3(0f, 0f, -1f)
+    private var smoothedCameraUp = Vec3(0f, 1f, 0f)
+    private var smoothedHorizonRollDeg = 0f
+    private var lastCheckpointS = 4f
+
+    // Telemetry history rings
+    private val speedHistory = ArrayDeque<Float>(40)
+    private val armVelHistory = ArrayDeque<Float>(40)
+    private var historyAccum = 0f
+
+    var telemetry: MotionTelemetry = MotionTelemetry()
+        private set
+
+    var renderSnapshot: RenderSnapshot = buildRenderSnapshot(
+        ComfortSettings(),
+        HandSample(-0.45f, -0.1f, 0.1f),
+        HandSample(0.45f, -0.1f, 0.1f),
+        null
+    )
+        private set
+
+    init {
+        loadZone(initialZoneId)
+    }
+
+    fun loadZone(zoneId: String) {
+        zone = ZoneBuilder.buildZone(zoneId)
+        resetRun()
+    }
+
+    fun resetRun() {
+        recognizer.reset()
+        zone = ZoneBuilder.buildZone(zone.info.id)
+        trackS = 4f
+        lateralOffset = 0f
+        heightAboveTrack = 0f
+        forwardSpeed = 0f
+        verticalVel = 0f
+        isGrounded = true
+        coyoteTime = 0f
+        boostEnergy = 0.75f
+        isBoosting = false
+        isRolling = false
+        isStomping = false
+        isHoming = false
+        homingTarget = null
+        invulnTimer = 0f
+        boostPadTimer = 0f
+        rings = 0
+        score = 0
+        combo = 0
+        comboTimer = 0f
+        targetsCleared = 0
+        topSpeedMps = 0f
+        elapsedSec = 0f
+        runCompleted = false
+        prevSpeedForJerk = 0f
+        smoothedVignette = 0f
+        lastCheckpointS = 4f
+        speedHistory.clear()
+        armVelHistory.clear()
+
+        val startSample = sampleTrack(trackS)
+        smoothedCameraPos = startSample.pos + startSample.up * 1.65f
+        smoothedCameraFwd = startSample.forward
+        smoothedCameraUp = startSample.up
+    }
+
+    fun step(
+        leftHand: HandSample,
+        rightHand: HandSample,
+        headYawDeg: Float,
+        headPitchDeg: Float,
+        comfort: ComfortSettings,
+        quickJumpPulse: Boolean,
+        quickBoostHold: Boolean,
+        quickSpinHold: Boolean,
+        quickHomingPulse: Boolean,
+        quickStompPulse: Boolean,
+        dt: Float
+    ): GestureEvents {
+        val safeDt = dt.coerceIn(0.001f, 0.04f)
+        if (runCompleted) {
+            return GestureEvents()
+        }
+
+        elapsedSec += safeDt
+        invulnTimer = (invulnTimer - safeDt).coerceAtLeast(0f)
+        boostPadTimer = (boostPadTimer - safeDt).coerceAtLeast(0f)
+        if (comboTimer > 0f) {
+            comboTimer -= safeDt
+            if (comboTimer <= 0f) combo = 0
+        }
+
+        val currentSample = sampleTrack(trackS)
+        val playerWorldPos = currentSample.pos +
+            currentSample.right * lateralOffset +
+            currentSample.up * (heightAboveTrack + 0.9f)
+
+        // Find lock-on target ahead when airborne (or near target)
+        val lockTarget = findLockOnTarget(playerWorldPos, currentSample)
+
+        val gesture = recognizer.evaluate(
+            left = leftHand,
+            right = rightHand,
+            isGrounded = isGrounded || coyoteTime > 0f,
+            currentSpeedMps = forwardSpeed,
+            hasLockTarget = lockTarget != null,
+            dt = safeDt
+        )
+
+        var jumped = false
+        var boostActivated = false
+        var spinDashLaunched = false
+        var homingTriggered = false
+        var stompTriggered = false
+        var ringCollected = false
+        var targetSmashed = false
+        var springBounced = false
+        var hazardHit = false
+        var goalReached = false
+
+        // --- 1. SPIN ROLL / SPIN DASH ---
+        val spinActive = gesture.isCrossedArms || quickSpinHold
+        if (spinActive && isGrounded && forwardSpeed > 12f) {
+            isRolling = true
+        } else if (!spinActive) {
+            isRolling = false
+        }
+
+        if (gesture.spinDashReleaseStrength > 0.1f && isGrounded) {
+            forwardSpeed = max(forwardSpeed, 26f + gesture.spinDashReleaseStrength * 22f)
+            isRolling = true
+            spinDashLaunched = true
+        }
+
+        // --- 2. ARM-PUMP LOCOMOTION + AERO BOOST ---
+        val wantBoost = (gesture.isAeroBoostPose || quickBoostHold) && boostEnergy > 0.04f
+        if (wantBoost && !isBoosting) {
+            boostActivated = true
+        }
+        isBoosting = wantBoost
+
+        val baseMaxRunSpeed = 34f
+        val boostMaxSpeed = 54f
+        val targetMax = if (isBoosting || boostPadTimer > 0f) boostMaxSpeed else baseMaxRunSpeed
+
+        if (isBoosting) {
+            forwardSpeed += 38f * safeDt
+            boostEnergy = (boostEnergy - 0.24f * safeDt).coerceAtLeast(0f)
+        } else {
+            // Physical arm pumping builds speed smoothly up to sprint ceiling
+            val pumpAccel = gesture.pumpDrive * 29f
+            forwardSpeed += pumpAccel * safeDt
+            // Slope gravity assistance (rolling downhill accelerates!)
+            val slopeDot = currentSample.forward.y // negative = downhill
+            val slopeFactor = if (isRolling) -slopeDot * 22f else -slopeDot * 10f
+            forwardSpeed += slopeFactor * safeDt
+
+            // Natural aerodynamic drag
+            val dragRate = when {
+                isRolling -> 0.18f
+                gesture.pumpDrive > 0.18f -> 0.38f
+                else -> 1.15f
+            }
+            forwardSpeed -= forwardSpeed * dragRate * safeDt
+            boostEnergy = (boostEnergy + 0.06f * safeDt).coerceAtMost(1f)
+        }
+
+        if (boostPadTimer > 0f) {
+            forwardSpeed = max(forwardSpeed, 44f)
+        }
+
+        // Keep loop momentum crisp if player entered a loop with good speed
+        if (currentSample.isLoop && forwardSpeed > 18f) {
+            forwardSpeed = max(forwardSpeed, 28f)
+        }
+
+        forwardSpeed = forwardSpeed.coerceIn(0f, targetMax)
+
+        // --- 3. JUMP SWING ---
+        val triggerJump = (gesture.jumpImpulseStrength > 0f || quickJumpPulse) && (isGrounded || coyoteTime > 0f)
+        if (triggerJump) {
+            val strength = if (gesture.jumpImpulseStrength > 0f) gesture.jumpImpulseStrength else 1.0f
+            verticalVel = 12.8f * strength
+            isGrounded = false
+            coyoteTime = 0f
+            heightAboveTrack = max(heightAboveTrack, 0.15f)
+            isStomping = false
+            jumped = true
+        }
+
+        // --- 4. MID-AIR HOMING ATTACK ---
+        val triggerHoming = (gesture.homingThrustTriggered || quickHomingPulse) &&
+            !isGrounded && lockTarget != null && !isHoming
+        if (triggerHoming && lockTarget != null) {
+            isHoming = true
+            isStomping = false
+            homingTarget = lockTarget
+            homingPos = playerWorldPos
+            homingTriggered = true
+        }
+
+        // --- 5. OVERHEAD METEOR STOMP ---
+        val triggerStomp = (gesture.overheadStompTriggered || quickStompPulse) && !isGrounded && !isStomping
+        if (triggerStomp) {
+            isStomping = true
+            isHoming = false
+            homingTarget = null
+            verticalVel = -34f
+            stompTriggered = true
+        }
+
+        // --- 6. MOVE ALONG TRACK / HOMING TRAJECTORY ---
+        if (isHoming && homingTarget != null) {
+            val target = homingTarget!!
+            val delta = target.pos - homingPos
+            val dist = delta.length()
+            val dashStep = 56f * safeDt
+            if (dist <= dashStep + 1.4f) {
+                // Smash target!
+                homingPos = target.pos
+                trackS = target.trackS
+                lateralOffset = target.lateralOffset
+                heightAboveTrack = target.heightOffset + 0.6f
+                verticalVel = 11.5f
+                forwardSpeed = max(forwardSpeed, 28f)
+                isHoming = false
+                homingTarget = null
+                target.collectedOrDestroyed = true
+                if (target.type == EntityType.SPRING) {
+                    verticalVel = 19.5f
+                    springBounced = true
+                } else {
+                    targetsCleared++
+                    combo++
+                    comboTimer = 4.0f
+                    score += 250 * combo
+                    boostEnergy = (boostEnergy + 0.22f).coerceAtMost(1f)
+                    targetSmashed = true
+                }
+            } else {
+                homingPos = homingPos + delta.normalized() * dashStep
+                trackS = (trackS + forwardSpeed * 0.65f * safeDt).coerceAtMost(target.trackS)
+            }
+        } else {
+            // Head-Look Steering: headYawDeg steers smoothly along track width
+            val yawNorm = (headYawDeg / 35f).coerceIn(-1f, 1f)
+            val steerRate = yawNorm * comfort.headSteeringSensitivity * (7.5f + forwardSpeed * 0.24f)
+            lateralOffset += steerRate * safeDt
+
+            // Advance along spline
+            trackS += forwardSpeed * safeDt
+
+            // Boost pad check
+            val newSample = sampleTrack(trackS)
+            if (newSample.isBoostPad) {
+                boostPadTimer = 0.7f
+                boostEnergy = (boostEnergy + 0.12f).coerceAtMost(1f)
+            }
+
+            // Vertical gravity & track ground collision
+            if (!isGrounded) {
+                verticalVel -= 27f * safeDt
+                heightAboveTrack += verticalVel * safeDt
+                if (heightAboveTrack <= 0f && !newSample.isGap && abs(lateralOffset) <= newSample.halfWidth + 0.55f) {
+                    heightAboveTrack = 0f
+                    if (isStomping) {
+                        // Meteor Stomp shockwave clears nearby bots & grants energy!
+                        isStomping = false
+                        val smashCount = smashNearbyEntities(newSample.pos + newSample.right * lateralOffset, 6.5f)
+                        if (smashCount > 0) {
+                            targetsCleared += smashCount
+                            combo += smashCount
+                            comboTimer = 4.0f
+                            score += smashCount * 300
+                            targetSmashed = true
+                        }
+                    }
+                    verticalVel = 0f
+                    isGrounded = true
+                } else if (heightAboveTrack < -18f) {
+                    // Fell into sky chasm -> smooth comfort respawn at last safe checkpoint
+                    trackS = lastCheckpointS
+                    lateralOffset = 0f
+                    heightAboveTrack = 1.2f
+                    verticalVel = 0f
+                    forwardSpeed = 14f
+                    isGrounded = false
+                    isStomping = false
+                    hazardHit = true
+                }
+            } else {
+                // Grounded: check if entering a gap or steering off edge
+                if (newSample.isGap || abs(lateralOffset) > newSample.halfWidth + 0.5f) {
+                    isGrounded = false
+                    coyoteTime = 0.18f
+                } else {
+                    lastCheckpointS = (trackS - 12f).coerceAtLeast(4f)
+                    lateralOffset = lateralOffset.coerceIn(-newSample.halfWidth, newSample.halfWidth)
+                }
+            }
+
+            if (coyoteTime > 0f) {
+                coyoteTime -= safeDt
+            }
+        }
+
+        // --- 7. ENTITY COLLISIONS (RINGS, BOTS, SPRINGS, STOMP PADS, SPIKES) ---
+        val updatedSample = sampleTrack(trackS)
+        val updatedPos = updatedSample.pos +
+            updatedSample.right * lateralOffset +
+            updatedSample.up * (heightAboveTrack + 0.9f)
+
+        val magnetRange = if (isBoosting || isRolling) 3.4f else 2.2f
+        for (entity in zone.entities) {
+            if (entity.collectedOrDestroyed) continue
+            val d = (entity.pos - updatedPos).length()
+            when (entity.type) {
+                EntityType.RING -> {
+                    if (d < magnetRange) {
+                        entity.collectedOrDestroyed = true
+                        rings++
+                        score += 50
+                        boostEnergy = (boostEnergy + 0.045f).coerceAtMost(1f)
+                        ringCollected = true
+                    }
+                }
+                EntityType.SPRING -> {
+                    if (d < 2.3f) {
+                        isGrounded = false
+                        heightAboveTrack = max(heightAboveTrack, 0.5f)
+                        verticalVel = 19.5f
+                        forwardSpeed = max(forwardSpeed, 28f)
+                        springBounced = true
+                    }
+                }
+                EntityType.STOMP_PAD -> {
+                    if (d < 3.0f && isStomping) {
+                        entity.collectedOrDestroyed = true
+                        rings += 10
+                        score += 500
+                        boostEnergy = 1f
+                        forwardSpeed = max(forwardSpeed, 42f)
+                        targetSmashed = true
+                    }
+                }
+                EntityType.MOTO_BOT -> {
+                    if (d < 2.2f) {
+                        if (isRolling || isBoosting || !isGrounded || isStomping) {
+                            entity.collectedOrDestroyed = true
+                            targetsCleared++
+                            combo++
+                            comboTimer = 4.0f
+                            score += 250 * combo
+                            boostEnergy = (boostEnergy + 0.2f).coerceAtMost(1f)
+                            if (!isGrounded && !isStomping) verticalVel = 10f
+                            targetSmashed = true
+                        } else if (invulnTimer <= 0f) {
+                            invulnTimer = 1.6f
+                            rings = (rings / 2)
+                            forwardSpeed *= 0.45f
+                            combo = 0
+                            hazardHit = true
+                        }
+                    }
+                }
+                EntityType.SPIKE_GATE -> {
+                    if (d < 1.85f && invulnTimer <= 0f && !isBoosting) {
+                        invulnTimer = 1.5f
+                        rings = (rings / 2)
+                        forwardSpeed *= 0.4f
+                        combo = 0
+                        hazardHit = true
+                    }
+                }
+            }
+        }
+
+        // --- 8. GOAL CHECK ---
+        if (trackS >= zone.totalLength - 8f) {
+            runCompleted = true
+            goalReached = true
+            score += rings * 100
+        }
+
+        // --- 9. COMFORT OPTICS & CAMERA SMOOTHING ---
+        topSpeedMps = max(topSpeedMps, forwardSpeed)
+        val accelJerk = abs(forwardSpeed - prevSpeedForJerk) / safeDt
+        prevSpeedForJerk = forwardSpeed
+
+        val targetVignette = if (comfort.vignetteStrength > 0.01f) {
+            val jerkFactor = (accelJerk / 26f).coerceIn(0f, 0.85f)
+            val speedFactor = ((forwardSpeed - 22f) / 36f).coerceIn(0f, 0.7f)
+            val airFactor = if (!isGrounded) 0.25f else 0f
+            ((jerkFactor * 0.55f + speedFactor * 0.45f + airFactor) * comfort.vignetteStrength).coerceIn(0f, 0.82f)
+        } else {
+            0f
+        }
+        smoothedVignette = smoothedVignette * (1f - safeDt * 7f) + targetVignette * (safeDt * 7f)
+
+        // Compute horizon-stabilized camera orientation
+        val camTargetPos = if (isHoming) {
+            homingPos + updatedSample.up * 1.1f
+        } else {
+            updatedSample.pos + updatedSample.right * lateralOffset + updatedSample.up * (heightAboveTrack + 1.65f)
+        }
+        val camLerp = (safeDt * 18f).coerceIn(0f, 1f)
+        smoothedCameraPos = smoothedCameraPos * (1f - camLerp) + camTargetPos * camLerp
+
+        // Apply head-look yaw & pitch cleanly on top of track tangent
+        val yawRad = headYawDeg * (PI.toFloat() / 180f)
+        val pitchRad = headPitchDeg.coerceIn(-35f, 35f) * (PI.toFloat() / 180f)
+        val trackUp = if (comfort.horizonLockEnabled && !updatedSample.isLoop) {
+            // Keep world horizon upright on banked curves!
+            Vec3(0f, 1f, 0f)
+        } else if (comfort.horizonLockEnabled && updatedSample.isLoop) {
+            // Inside 360° loop: gently blend only 35% of loop pitch and lock lateral roll
+            (Vec3(0f, 1f, 0f) * 0.65f + updatedSample.up * 0.35f).normalized()
+        } else {
+            updatedSample.up
+        }
+        val baseRight = updatedSample.forward.cross(trackUp).normalized()
+        val lookYawFwd = (updatedSample.forward * cos(yawRad) + baseRight * sin(yawRad)).normalized()
+        val lookFwd = (lookYawFwd * cos(pitchRad) + trackUp * sin(pitchRad)).normalized()
+
+        smoothedCameraFwd = (smoothedCameraFwd * (1f - camLerp) + lookFwd * camLerp).normalized()
+        smoothedCameraUp = (smoothedCameraUp * (1f - camLerp) + trackUp * camLerp).normalized()
+
+        val rawBank = if (comfort.horizonLockEnabled) updatedSample.bankDeg * 0.2f else updatedSample.bankDeg
+        smoothedHorizonRollDeg = smoothedHorizonRollDeg * (1f - safeDt * 8f) + rawBank * (1f - 0.1f) * (safeDt * 8f)
+
+        // Update telemetry history at ~12Hz for smooth graph
+        historyAccum += safeDt
+        if (historyAccum >= 0.08f) {
+            historyAccum = 0f
+            if (speedHistory.size >= 36) speedHistory.removeFirst()
+            speedHistory.addLast((forwardSpeed / boostMaxSpeed).coerceIn(0f, 1f))
+            if (armVelHistory.size >= 36) armVelHistory.removeFirst()
+            armVelHistory.addLast((gesture.combinedArmVelocity / 3.5f).coerceIn(0f, 1f))
+        }
+
+        val dynamicFov = (74f + (forwardSpeed / boostMaxSpeed) * 20f).coerceIn(74f, 96f)
+        val comfortPct = (100 - (if (!comfort.horizonLockEnabled) 14 else 0) -
+            ((1f - comfort.vignetteStrength) * 12).toInt()).coerceIn(68, 99)
+
+        val nextAction = when {
+            isHoming -> GestureAction.HOMING_ATTACK
+            isStomping -> GestureAction.OVERHEAD_STOMP
+            isBoosting -> GestureAction.AERO_BOOST
+            isRolling && gesture.spinDashCharge > 0.05f -> GestureAction.SPIN_DASH_CHARGE
+            isRolling -> GestureAction.SPIN_ROLL
+            else -> gesture.activeAction
+        }
+
+        val lockProjection = lockTarget?.let { projectTargetHint(it.pos, smoothedCameraPos, smoothedCameraFwd, smoothedCameraUp) }
+
+        val rankStr = when {
+            elapsedSec < zone.info.lengthMeters / 30f && rings >= 25 -> "S"
+            elapsedSec < zone.info.lengthMeters / 22f && rings >= 15 -> "A"
+            rings >= 8 -> "B"
+            else -> "C"
+        }
+
+        telemetry = MotionTelemetry(
+            zoneId = zone.info.id,
+            zoneName = zone.info.title,
+            progressFraction = (trackS / zone.totalLength).coerceIn(0f, 1f),
+            speedMps = forwardSpeed,
+            topSpeedMps = topSpeedMps,
+            boostEnergy = boostEnergy,
+            spinDashCharge = gesture.spinDashCharge,
+            isGrounded = isGrounded,
+            isRolling = isRolling,
+            isBoosting = isBoosting,
+            isStomping = isStomping,
+            isHoming = isHoming,
+            inLoop = updatedSample.isLoop,
+            rings = rings,
+            score = score,
+            combo = combo,
+            targetsCleared = targetsCleared,
+            elapsedSec = elapsedSec,
+            headYawDeg = headYawDeg,
+            headPitchDeg = headPitchDeg,
+            horizonRollDeg = smoothedHorizonRollDeg,
+            comfortVignetteAlpha = smoothedVignette,
+            comfortScorePct = comfortPct,
+            activeGesture = nextAction,
+            leftHand = leftHand,
+            rightHand = rightHand,
+            pumpCadenceHz = gesture.pumpCadenceHz,
+            hasLockTarget = lockTarget != null,
+            lockTargetDistanceM = lockTarget?.let { (it.pos - playerWorldPos).length() } ?: 0f,
+            lockScreenX = lockProjection?.first ?: 0.5f,
+            lockScreenY = lockProjection?.second ?: 0.45f,
+            runCompleted = runCompleted,
+            rank = rankStr,
+            speedHistory = speedHistory.toList(),
+            armVelocityHistory = armVelHistory.toList()
+        )
+
+        renderSnapshot = buildRenderSnapshot(comfort, leftHand, rightHand, lockTarget, dynamicFov)
+
+        return GestureEvents(
+            jumped = jumped,
+            boostActivated = boostActivated,
+            spinDashLaunched = spinDashLaunched,
+            homingTriggered = homingTriggered,
+            stompTriggered = stompTriggered,
+            ringCollected = ringCollected,
+            targetSmashed = targetSmashed,
+            springBounced = springBounced,
+            hazardHit = hazardHit,
+            goalReached = goalReached
+        )
+    }
+
+    private fun buildRenderSnapshot(
+        comfort: ComfortSettings,
+        leftHand: HandSample,
+        rightHand: HandSample,
+        lockTarget: WorldEntity?,
+        fovDeg: Float = 78f
+    ): RenderSnapshot {
+        val right = smoothedCameraFwd.cross(smoothedCameraUp).normalized()
+        val up = right.cross(smoothedCameraFwd).normalized()
+        val sample = sampleTrack(trackS)
+        val playerPos = sample.pos + sample.right * lateralOffset + sample.up * (heightAboveTrack + 0.9f)
+        return RenderSnapshot(
+            zone = zone,
+            cameraPos = smoothedCameraPos,
+            cameraForward = smoothedCameraFwd,
+            cameraUp = up,
+            cameraRight = right,
+            playerTrackS = trackS,
+            playerPos = playerPos,
+            speedMps = forwardSpeed,
+            fovDeg = fovDeg,
+            vignetteAlpha = if (comfort.vignetteStrength > 0f) smoothedVignette else 0f,
+            isBoosting = isBoosting,
+            isRolling = isRolling,
+            isStomping = isStomping,
+            isHoming = isHoming,
+            leftHand = leftHand,
+            rightHand = rightHand,
+            lockedTarget = lockTarget,
+            timeSec = elapsedSec
+        )
+    }
+
+    private fun sampleTrack(sVal: Float): TrackSample {
+        val clamped = sVal.coerceIn(0f, zone.totalLength)
+        val fIdx = clamped / zone.stepMeters
+        val i0 = fIdx.toInt().coerceIn(0, zone.samples.lastIndex)
+        val i1 = (i0 + 1).coerceAtMost(zone.samples.lastIndex)
+        val frac = (fIdx - i0).coerceIn(0f, 1f)
+        val a = zone.samples[i0]
+        val b = zone.samples[i1]
+        return TrackSample(
+            s = clamped,
+            pos = a.pos * (1f - frac) + b.pos * frac,
+            forward = (a.forward * (1f - frac) + b.forward * frac).normalized(),
+            up = (a.up * (1f - frac) + b.up * frac).normalized(),
+            right = (a.right * (1f - frac) + b.right * frac).normalized(),
+            halfWidth = a.halfWidth * (1f - frac) + b.halfWidth * frac,
+            isGap = a.isGap,
+            isLoop = a.isLoop || b.isLoop,
+            isBoostPad = a.isBoostPad || b.isBoostPad,
+            bankDeg = a.bankDeg * (1f - frac) + b.bankDeg * frac
+        )
+    }
+
+    private fun findLockOnTarget(playerPos: Vec3, sample: TrackSample): WorldEntity? {
+        var best: WorldEntity? = null
+        var bestDist = 34f
+        for (e in zone.entities) {
+            if (e.collectedOrDestroyed) continue
+            if (e.type != EntityType.MOTO_BOT && e.type != EntityType.SPRING) continue
+            if (e.trackS < trackS - 1f || e.trackS > trackS + 34f) continue
+            val delta = e.pos - playerPos
+            val dist = delta.length()
+            if (dist < bestDist && delta.normalized().dot(sample.forward) > 0.35f) {
+                bestDist = dist
+                best = e
+            }
+        }
+        return best
+    }
+
+    private fun smashNearbyEntities(center: Vec3, radius: Float): Int {
+        var hits = 0
+        for (e in zone.entities) {
+            if (e.collectedOrDestroyed) continue
+            if (e.type == EntityType.MOTO_BOT && (e.pos - center).length() <= radius) {
+                e.collectedOrDestroyed = true
+                hits++
+            }
+        }
+        return hits
+    }
+
+    private fun projectTargetHint(
+        targetPos: Vec3,
+        camPos: Vec3,
+        camFwd: Vec3,
+        camUp: Vec3
+    ): Pair<Float, Float> {
+        val camRight = camFwd.cross(camUp).normalized()
+        val rel = targetPos - camPos
+        val z = rel.dot(camFwd).coerceAtLeast(0.5f)
+        val x = rel.dot(camRight)
+        val y = rel.dot(camUp)
+        val sx = (0.5f + (x / z) * 0.6f).coerceIn(0.15f, 0.85f)
+        val sy = (0.5f - (y / z) * 0.6f).coerceIn(0.15f, 0.85f)
+        return sx to sy
+    }
+}

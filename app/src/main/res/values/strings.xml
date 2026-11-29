@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">Sonic VR</string>
+    <string name="hub_subtitle">QUEST 3S MOMENTUM LOCOMOTION BLUEPRINT</string>
+    <string name="hub_hero_badge">NO THUMBSTICK LOCOMOTION</string>
+    <string name="hub_hero_title">VELOCIRUSH VR</string>
+    <string name="hub_hero_desc">Physical arm-pump speed, look-to-steer corners, and anti-sickness comfort optics engineered for Quest 3S.</string>
+    <string name="select_zone_header">SELECT VR ZONE</string>
+    <string name="launch_zone_cta">ENTER ZONE</string>
+    <string name="gesture_guide_title">GESTURE CONTROLS</string>
+    <string name="comfort_lab_title">VR COMFORT LAB</string>
+    <string name="stereo_vr_label">Quest 3S Stereo SBS</string>
+    <string name="stereo_vr_desc">Dual-eye side-by-side 3D viewport with IPD offset</string>
+    <string name="vignette_label">Dynamic Comfort Vignette</string>
+    <string name="vignette_desc">Peripheral tunneling scales with acceleration jerk</string>
+    <string name="horizon_lock_label">Horizon-Lock Stabilization</string>
+    <string name="horizon_lock_desc">Locks horizon roll inside loops to prevent vertigo</string>
+    <string name="gyro_steering_label">Head-Look Steering (IMU)</string>
+    <string name="gyro_steering_desc">Use Quest / device rotation sensor to steer</string>
+    <string name="audio_label">Synthesized Arcade Audio</string>
+    <string name="haptics_label">Controller &amp; Touch Haptics</string>
+    <string name="recenter_head">Recenter Head</string>
+    <string name="pause_game">Pause</string>
+    <string name="resume_game">Resume</string>
+    <string name="restart_zone">Restart Zone</string>
+    <string name="exit_to_hub">Zone Hub</string>
+    <string name="left_hand_pad">L-HAND</string>
+    <string name="right_hand_pad">R-HAND</string>
+    <string name="zone_clear_title">ZONE CLEARED!</string>
+    <string name="play_again">RUN AGAIN</string>
+    <string name="next_zone">NEXT ZONE</string>
+</resources>

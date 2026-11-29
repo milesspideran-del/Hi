@@ -1,0 +1,6 @@
+{
+  "name": "Sonic VR",
+  "description": "High-speed Quest 3S VR action-platformer using physical arm-pump momentum, head-look steering, and anti-sickness comfort optics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
