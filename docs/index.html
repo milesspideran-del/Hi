@@ -2526,7 +2526,8 @@
       state.timeSinceSwap += dt;
 
       const wristDist = Math.hypot(leftLocal.x - rightLocal.x, leftLocal.y - rightLocal.y);
-      const crossed = btnSpin || ((leftLocal.x > rightLocal.x + 0.04 || wristDist < 0.20) && leftLocal.z < 0.05 && rightLocal.z < 0.05 && leftLocal.y < 0.08 && rightLocal.y < 0.08);
+      // Require explicit button or deliberate tight arm cross to prevent accidental auto-triggering
+      const crossed = btnSpin || (wristDist < 0.08 && leftLocal.x > rightLocal.x + 0.12 && Math.abs(leftLocal.y - rightLocal.y) < 0.10);
       let spinRelease = 0;
       if (crossed) {
         if (state.grounded && state.speed < 14) state.spinCharge = Math.min(1, state.spinCharge + dt * 0.9);
@@ -2814,9 +2815,9 @@
             sonicAvatarHolder.rotateY(Math.PI);
           }
         } else {
-          // 1st PERSON MODE: Player IS Sonic! Anchor 3D model to player ground and track orientation
+          // 1st PERSON MODE: Player IS Sonic! Anchor 3D model slightly ahead of camera view
           if (session) {
-            const localAvatarPos = new THREE.Vector3(headPosRef.x, 0, headPosRef.z + 0.22);
+            const localAvatarPos = new THREE.Vector3(headPosRef.x, 0, headPosRef.z + 0.42);
             sonicAvatarHolder.position.copy(playerRig.localToWorld(localAvatarPos));
             sonicAvatarHolder.quaternion.copy(playerRig.quaternion)
               .multiply(bodyYawQuat)
@@ -2841,11 +2842,13 @@
           camera.position.set(0, 2.05, 3.15);
           camera.rotation.set(-0.14, THREE.MathUtils.degToRad(-headYawDeg * 0.55), 0);
         } else {
-          const fpBob = (state.speed > 2 && state.grounded && !state.isRolling) ? Math.abs(Math.sin(tSec * 14)) * 0.025 : 0;
-          camera.position.set(0, 1.25 + fpBob, -0.22);
-          camera.rotation.set(-0.06, THREE.MathUtils.degToRad(-headYawDeg * 0.6), 0);
+          const strideFreq = 16.0 + state.speed * 0.75;
+          const fpBob = (state.speed > 2 && state.grounded && !state.isRolling) ? Math.sin(tSec * strideFreq) * (0.022 + state.speed * 0.0007) : 0;
+          const fpRoll = (state.speed > 2 && state.grounded) ? Math.cos(tSec * strideFreq * 0.5) * 0.012 : 0;
+          camera.position.set(0, 1.35 + fpBob, 0.05);
+          camera.rotation.set(-0.04, THREE.MathUtils.degToRad(-headYawDeg * 0.6), fpRoll);
         }
-        camera.fov = THREE.MathUtils.lerp(camera.fov, boostingNow ? 94 : 78 + (state.speed / 54) * 10, Math.min(1, dt * 6));
+        camera.fov = THREE.MathUtils.lerp(camera.fov, boostingNow ? 102 : 78 + (state.speed / 45) * 20, Math.min(1, dt * 8));
         camera.updateProjectionMatrix();
       }
 
