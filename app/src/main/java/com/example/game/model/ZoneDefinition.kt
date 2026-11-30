@@ -51,36 +51,36 @@ object ZoneCatalog {
         ZoneInfo(
             id = "emerald_loopway",
             title = "EMERALD LOOPWAY",
-            subtitle = "360° Sky Loop • Arm-Pump Sprint • Comfort Showcase",
+            subtitle = "1450m • Expansive Coastal Valleys & 360° Corkscrew Loop",
             difficulty = "COMFORT",
-            lengthMeters = 780,
+            lengthMeters = 1450,
             accentHex = 0xFF14D873,
             highlightMechanics = "Arm Pump • Look Steer • 360° Horizon-Locked Loop"
         ),
         ZoneInfo(
             id = "sakura_forest",
             title = "SAKURA FOREST SANCTUARY",
-            subtitle = "Lush Canopy Trees • Blossoms • Wooden Bridges & Loop",
+            subtitle = "1550m • Lush Cherry Blossom Canopies & Wooden Gorges",
             difficulty = "FOREST",
-            lengthMeters = 960,
+            lengthMeters = 1550,
             accentHex = 0xFFFF7EC9,
             highlightMechanics = "Woodland Curves • Canopy Bridges • 360° Forest Loop"
         ),
         ZoneInfo(
             id = "sky_citadel",
             title = "SKY CITADEL GRIND",
-            subtitle = "Aerial Chasms • Homing Chains • Meteor Stomp Pads",
+            subtitle = "1500m • Floating Aerial Islands & High-Altitude Chasms",
             difficulty = "AGILE",
-            lengthMeters = 920,
+            lengthMeters = 1500,
             accentHex = 0xFF00E5FF,
             highlightMechanics = "Swing Jump • Air Homing Attack • Overhead Stomp"
         ),
         ZoneInfo(
             id = "mach_hypertunnel",
             title = "MACH HYPER-TUNNEL",
-            subtitle = "Supersonic Aero-Boost • Spin Dash Slalom • Speed Rings",
+            subtitle = "1700m • Supersonic High-Banked Slaloms & Turbo Tubes",
             difficulty = "MACH",
-            lengthMeters = 1080,
+            lengthMeters = 1700,
             accentHex = 0xFFFFD600,
             highlightMechanics = "Arms-Back Aero-Boost • Cross-Arm Spin Dash"
         )

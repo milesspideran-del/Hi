@@ -815,7 +815,7 @@
 
     // ---------------- SMOOTH HIGH-RES TRACK BUILDER ----------------
     function buildZone(zoneId) {
-      const length = zoneId === 'emerald' ? 780 : zoneId === 'citadel' ? 920 : zoneId === 'forest' ? 960 : 1080;
+      const length = zoneId === 'emerald' ? 1450 : zoneId === 'citadel' ? 1500 : zoneId === 'forest' ? 1550 : 1700;
       const step = 1.0; // Fine 1m spline sampling for buttery-smooth loops and curves!
       const count = Math.floor(length / step) + 1;
       const rawPos = [];
