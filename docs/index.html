@@ -2377,15 +2377,21 @@
       const hasGlb = Boolean(sonicGlbTemplate);
       // When high-detail 3D Sonic GLB is loaded, use it in both 1st and 3rd person and hide procedural primitives
       const showProcedural = !hasGlb && !thirdPersonGlb;
-      noseGroup.visible = showProcedural && showNoseAndShoes;
-      leftShoe.visible = showProcedural && showNoseAndShoes;
-      rightShoe.visible = showProcedural && showNoseAndShoes;
-      leftGlove.visible = showProcedural;
-      rightGlove.visible = showProcedural;
-      leftArm.visible = showProcedural;
-      rightArm.visible = showProcedural;
-      spinShellGroup.visible = thirdPersonGlb && !hasGlb;
+      leftGlove.visible = !thirdPersonGlb;
+      rightGlove.visible = !thirdPersonGlb;
+      leftArm.visible = false;
+      rightArm.visible = false;
+      spinShellGroup.visible = false;
       sonicAvatarHolder.visible = hasGlb;
+      if (hasGlb) {
+        sonicAvatarHolder.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.updateMatrixWorld(true);
+            const b = new THREE.Box3().setFromObject(obj);
+            obj.visible = thirdPersonGlb ? true : (b.min.y <= 0.38);
+          }
+        });
+      }
 
       let headYawDeg = state.flatYawDeg;
       let headPosRef = new THREE.Vector3(0, 1.55, 0);
