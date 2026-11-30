@@ -846,113 +846,81 @@
             isLoop = true;
             const frac = (s - 250) / 125;
             const theta = frac * Math.PI * 2;
-            const radius = 19.5;
+            const radius = 21.0;
             const fwd = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
             const right = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
             const p = new THREE.Vector3(
-              x + fwd.x * (radius * Math.sin(theta)) + right.x * (frac * 9.0),
+              x + fwd.x * (radius * Math.sin(theta)) + right.x * (frac * 11.0),
               y + (radius - radius * Math.cos(theta)),
-              z + fwd.z * (radius * Math.sin(theta)) + right.z * (frac * 9.0)
+              z + fwd.z * (radius * Math.sin(theta)) + right.z * (frac * 11.0)
             );
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
             rawBoost.push(s <= 258); rawBridge.push(false); rawTunnel.push(false);
-            rawBank.push(0); rawWidth.push(7.2);
+            rawBank.push(0); rawWidth.push(11.5);
             continue;
           }
           if (s > 375 && s < 375 + step * 1.1) {
             const last = rawPos[rawPos.length - 1];
             x = last.x; y = last.y; z = last.z;
           }
-          const turnRate = (s < 90 ? 0.002 : s < 210 ? 0.011 * Math.sin((s - 90) * 0.025) : s < 250 ? 0 : s < 530 ? -0.014 * Math.sin((s - 380) * 0.022) : 0.009 * Math.cos(s * 0.02)) * 0.5;
+          const turnRate = (s < 90 ? 0.002 : s < 210 ? 0.012 * Math.sin((s - 90) * 0.022) : s < 250 ? 0 : s < 530 ? -0.015 * Math.sin((s - 380) * 0.02) : 0.01 * Math.cos(s * 0.018)) * 0.55;
           heading += turnRate;
-          bankDeg = THREE.MathUtils.clamp(turnRate * 2800, -22, 22);
-          const slopeY = (s >= 70 && s <= 170) ? 0.14 * Math.sin((s - 70) / 100 * Math.PI) :
-                         (s >= 420 && s <= 530) ? -0.16 * Math.sin((s - 420) / 110 * Math.PI) :
-                         (s >= 570 && s <= 670) ? 0.15 * Math.sin((s - 570) / 100 * Math.PI) : 0;
+          bankDeg = THREE.MathUtils.clamp(turnRate * 2600, -24, 24);
+          const slopeY = (s >= 70 && s <= 170) ? 0.15 * Math.sin((s - 70) / 100 * Math.PI) :
+                         (s >= 420 && s <= 530) ? -0.18 * Math.sin((s - 420) / 110 * Math.PI) :
+                         (s >= 570 && s <= 670) ? 0.16 * Math.sin((s - 570) / 100 * Math.PI) : 0;
           x += Math.sin(heading) * step;
           z -= Math.cos(heading) * step;
           y += slopeY * step;
-          isGap = (s >= 490 && s <= 508) || (s >= 645 && s <= 662);
-          isBoost = (s >= 44 && s <= 56) || (s >= 228 && s <= 242) || (s >= 560 && s <= 572);
-          isBridge = (s >= 100 && s <= 136) || (s >= 596 && s <= 628);
-          isTunnel = (s >= 186 && s <= 220) || (s >= 410 && s <= 442);
+          isGap = (s >= 490 && s <= 510) || (s >= 645 && s <= 664);
+          isBoost = (s >= 44 && s <= 58) || (s >= 228 && s <= 244) || (s >= 560 && s <= 575);
+          isBridge = (s >= 100 && s <= 140) || (s >= 596 && s <= 632);
+          isTunnel = (s >= 186 && s <= 222) || (s >= 410 && s <= 445);
+          width = 12.5;
         } else if (zoneId === 'forest') {
           if (s >= 460 && s <= 590) {
             isLoop = true;
             const frac = (s - 460) / 130;
             const theta = frac * Math.PI * 2;
-            const radius = 20.0;
+            const radius = 22.0;
             const fwd = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
             const right = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
             const p = new THREE.Vector3(
-              x + fwd.x * (radius * Math.sin(theta)) + right.x * (frac * 9.5),
+              x + fwd.x * (radius * Math.sin(theta)) + right.x * (frac * 12.0),
               y + (radius - radius * Math.cos(theta)),
-              z + fwd.z * (radius * Math.sin(theta)) + right.z * (frac * 9.5)
+              z + fwd.z * (radius * Math.sin(theta)) + right.z * (frac * 12.0)
             );
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
             rawBoost.push(s <= 470); rawBridge.push(false); rawTunnel.push(false);
-            rawBank.push(0); rawWidth.push(7.4);
+            rawBank.push(0); rawWidth.push(12.2);
             continue;
           }
           if (s > 590 && s < 590 + step * 1.1) {
             const last = rawPos[rawPos.length - 1];
             x = last.x; y = last.y; z = last.z;
           }
-          const turnRate = (s < 70 ? 0.003 : s < 420 ? 0.013 * Math.sin((s - 70) * 0.019) : s < 460 ? 0 : 0.015 * Math.cos((s - 590) * 0.02)) * 0.5;
+          const turnRate = (s < 70 ? 0.003 : s < 420 ? 0.014 * Math.sin((s - 70) * 0.017) : s < 460 ? 0 : 0.016 * Math.cos((s - 590) * 0.018)) * 0.55;
           heading += turnRate;
-          bankDeg = THREE.MathUtils.clamp(turnRate * 3000, -24, 24);
-          const slopeY = (s >= 80 && s <= 210) ? 0.16 * Math.sin((s - 80) / 130 * Math.PI) :
-                         (s >= 250 && s <= 370) ? -0.15 * Math.sin((s - 250) / 120 * Math.PI) :
-                         (s >= 640 && s <= 810) ? 0.14 * Math.sin((s - 640) / 170 * Math.PI) : 0;
+          bankDeg = THREE.MathUtils.clamp(turnRate * 2800, -26, 26);
+          const slopeY = (s >= 80 && s <= 210) ? 0.18 * Math.sin((s - 80) / 130 * Math.PI) :
+                         (s >= 250 && s <= 370) ? -0.16 * Math.sin((s - 250) / 120 * Math.PI) :
+                         (s >= 640 && s <= 810) ? 0.15 * Math.sin((s - 640) / 170 * Math.PI) : 0;
           x += Math.sin(heading) * step;
           z -= Math.cos(heading) * step;
           y += slopeY * step;
-          isGap = (s >= 325 && s <= 345) || (s >= 735 && s <= 757);
-          isBoost = (s >= 42 && s <= 56) || (s >= 432 && s <= 448) || (s >= 705 && s <= 718);
-          isBridge = (s >= 120 && s <= 164) || (s >= 630 && s <= 676);
-          isTunnel = (s >= 224 && s <= 262) || (s >= 818 && s <= 854);
-          width = 8.6;
+          isGap = (s >= 325 && s <= 348) || (s >= 735 && s <= 760);
+          isBoost = (s >= 42 && s <= 58) || (s >= 432 && s <= 450) || (s >= 705 && s <= 720);
+          isBridge = (s >= 120 && s <= 170) || (s >= 630 && s <= 682);
+          isTunnel = (s >= 224 && s <= 265) || (s >= 818 && s <= 858);
+          width = 13.5;
         } else if (zoneId === 'citadel') {
           if (s >= 620 && s <= 740) {
             isLoop = true;
             const frac = (s - 620) / 120;
             const theta = frac * Math.PI * 2;
-            const radius = 18.5;
-            const fwd = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
-            const right = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
-            const p = new THREE.Vector3(
-              x + fwd.x * (radius * Math.sin(theta)) + right.x * (frac * 8.5),
-              y + (radius - radius * Math.cos(theta)),
-              z + fwd.z * (radius * Math.sin(theta)) + right.z * (frac * 8.5)
-            );
-            up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
-            rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
-            rawBoost.push(false); rawBridge.push(false); rawTunnel.push(false);
-            rawBank.push(0); rawWidth.push(6.8);
-            continue;
-          }
-          if (s > 740 && s < 740 + step * 1.1) {
-            const last = rawPos[rawPos.length - 1];
-            x = last.x; y = last.y; z = last.z;
-          }
-          const turnRate = (0.015 * Math.sin(s * 0.016)) * 0.5;
-          heading += turnRate;
-          bankDeg = THREE.MathUtils.clamp(turnRate * 3200, -28, 28);
-          const slopeY = (s >= 90 && s <= 220) ? 0.22 : (s >= 260 && s <= 360) ? -0.15 : (s >= 440 && s <= 560) ? 0.18 * Math.cos((s - 440) * 0.025) : 0.02 * Math.sin(s * 0.05);
-          x += Math.sin(heading) * step; z -= Math.cos(heading) * step; y += slopeY * step;
-          isGap = (s >= 165 && s <= 185) || (s >= 310 && s <= 334) || (s >= 510 && s <= 534);
-          isBoost = (s >= 44 && s <= 54) || (s >= 390 && s <= 402) || (s >= 600 && s <= 614);
-          isBridge = (s >= 215 && s <= 250) || (s >= 770 && s <= 804);
-          isTunnel = (s >= 360 && s <= 394) || (s >= 565 && s <= 596);
-          width = 7.0;
-        } else {
-          if (s >= 420 && s <= 555) {
-            isLoop = true;
-            const frac = (s - 420) / 135;
-            const theta = frac * Math.PI * 2;
-            const radius = 21.0;
+            const radius = 19.5;
             const fwd = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
             const right = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
             const p = new THREE.Vector3(
@@ -963,23 +931,56 @@
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
             rawBoost.push(false); rawBridge.push(false); rawTunnel.push(false);
-            rawBank.push(0); rawWidth.push(7.4);
+            rawBank.push(0); rawWidth.push(11.0);
+            continue;
+          }
+          if (s > 740 && s < 740 + step * 1.1) {
+            const last = rawPos[rawPos.length - 1];
+            x = last.x; y = last.y; z = last.z;
+          }
+          const turnRate = (0.016 * Math.sin(s * 0.014)) * 0.6;
+          heading += turnRate;
+          bankDeg = THREE.MathUtils.clamp(turnRate * 3000, -30, 30);
+          const slopeY = (s >= 90 && s <= 220) ? 0.24 : (s >= 260 && s <= 360) ? -0.18 : (s >= 440 && s <= 560) ? 0.20 * Math.cos((s - 440) * 0.022) : 0.025 * Math.sin(s * 0.045);
+          x += Math.sin(heading) * step; z -= Math.cos(heading) * step; y += slopeY * step;
+          isGap = (s >= 165 && s <= 188) || (s >= 310 && s <= 336) || (s >= 510 && s <= 536);
+          isBoost = (s >= 44 && s <= 56) || (s >= 390 && s <= 405) || (s >= 600 && s <= 616);
+          isBridge = (s >= 215 && s <= 256) || (s >= 770 && s <= 810);
+          isTunnel = (s >= 360 && s <= 398) || (s >= 565 && s <= 600);
+          width = 12.0;
+        } else {
+          if (s >= 420 && s <= 555) {
+            isLoop = true;
+            const frac = (s - 420) / 135;
+            const theta = frac * Math.PI * 2;
+            const radius = 23.0;
+            const fwd = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
+            const right = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
+            const p = new THREE.Vector3(
+              x + fwd.x * (radius * Math.sin(theta)) + right.x * (frac * 12.0),
+              y + (radius - radius * Math.cos(theta)),
+              z + fwd.z * (radius * Math.sin(theta)) + right.z * (frac * 12.0)
+            );
+            up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
+            rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
+            rawBoost.push(false); rawBridge.push(false); rawTunnel.push(false);
+            rawBank.push(0); rawWidth.push(12.0);
             continue;
           }
           if (s > 555 && s < 555 + step * 1.1) {
             const last = rawPos[rawPos.length - 1];
             x = last.x; y = last.y; z = last.z;
           }
-          const turnRate = (0.018 * Math.sin(s * 0.021)) * 0.5;
+          const turnRate = (0.02 * Math.sin(s * 0.019)) * 0.6;
           heading += turnRate;
-          bankDeg = THREE.MathUtils.clamp(turnRate * 3400, -30, 30);
-          const slopeY = -0.04 + 0.18 * Math.sin(s * 0.018);
+          bankDeg = THREE.MathUtils.clamp(turnRate * 3200, -32, 32);
+          const slopeY = -0.05 + 0.20 * Math.sin(s * 0.016);
           x += Math.sin(heading) * step; z -= Math.cos(heading) * step; y += slopeY * step;
-          isGap = (s >= 230 && s <= 252) || (s >= 710 && s <= 736) || (s >= 900 && s <= 924);
-          isBoost = (s >= 36 && s <= 48) || (s >= 180 && s <= 194) || (s >= 398 && s <= 414) || (s >= 670 && s <= 684) || (s >= 840 && s <= 856);
-          isBridge = (s >= 120 && s <= 156) || (s >= 770 && s <= 808);
-          isTunnel = (s >= 340 && s <= 380) || (s >= 620 && s <= 660);
-          width = 7.6;
+          isGap = (s >= 230 && s <= 255) || (s >= 710 && s <= 738) || (s >= 900 && s <= 926);
+          isBoost = (s >= 36 && s <= 50) || (s >= 180 && s <= 196) || (s >= 398 && s <= 416) || (s >= 670 && s <= 686) || (s >= 840 && s <= 858);
+          isBridge = (s >= 120 && s <= 160) || (s >= 770 && s <= 812);
+          isTunnel = (s >= 340 && s <= 384) || (s >= 620 && s <= 664);
+          width = 13.0;
         }
         rawPos.push(new THREE.Vector3(x, y, z));
         rawUp.push(up);
@@ -1093,13 +1094,13 @@
     // ---------------- THREE.JS PBR SCENE + SHADOWS + SKY ENVIRONMENT ----------------
     const canvas = document.getElementById('gl-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3.0));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.12;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x3ba8f5);
@@ -1225,7 +1226,7 @@
     const dirLight = new THREE.DirectionalLight(0xfff6e0, 1.75);
     dirLight.position.set(45, 85, 35);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.mapSize.set(2048, 2048);
     dirLight.shadow.camera.near = 5;
     dirLight.shadow.camera.far = 220;
     const dCam = 48;

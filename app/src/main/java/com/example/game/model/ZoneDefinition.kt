@@ -134,22 +134,20 @@ object ZoneBuilder {
                         isLoop = true
                         val loopFrac = (s - 280f) / (405f - 280f)
                         val theta = loopFrac * (2f * PI.toFloat())
-                        val radius = 19.5f
-                        val loopCenterY = 19.5f
+                        val radius = 21.0f
+                        val loopCenterY = 21.0f
                         val forwardDir = Vec3(sin(heading), 0f, -cos(heading))
                         val rightDir = Vec3(cos(heading), 0f, sin(heading))
-                        // Spiral corkscrew slightly to the right so track clears itself cleanly
                         val entryX = x
                         val entryZ = z
                         val arcAdvance = radius * sin(theta)
                         val loopY = loopCenterY - radius * cos(theta)
-                        val corkscrew = loopFrac * 9.0f
+                        val corkscrew = loopFrac * 11.0f
                         val p = Vec3(
                             entryX + forwardDir.x * arcAdvance + rightDir.x * corkscrew,
                             y + loopY,
                             entryZ + forwardDir.z * arcAdvance + rightDir.z * corkscrew
                         )
-                        // Recompute tangent-compatible up vector pointing inward toward loop center
                         up = Vec3(
                             -forwardDir.x * sin(theta),
                             cos(theta),
@@ -161,11 +159,10 @@ object ZoneBuilder {
                         rawGaps.add(false)
                         rawLoops.add(true)
                         rawBoosts.add(s in 268f..284f)
-                        rawWidths.add(6.6f)
+                        rawWidths.add(11.5f)
                         continue
                     }
 
-                    // Keep track continuous after loop exit
                     if (s > 405f && s < 405f + step * 1.1f) {
                         val prev = rawPositions.last()
                         x = prev.x
@@ -174,26 +171,26 @@ object ZoneBuilder {
                     }
 
                     val turnRate = when {
-                        s < 110f -> 0.002f
-                        s < 240f -> 0.011f * sin((s - 110f) * 0.025f)
-                        s < 280f -> 0f
-                        s < 560f -> -0.014f * sin((s - 410f) * 0.022f)
-                        else -> 0.009f * cos(s * 0.02f)
+                        s < 90f -> 0.002f
+                        s < 210f -> 0.012f * sin((s - 90f) * 0.022f)
+                        s < 250f -> 0f
+                        s < 530f -> -0.015f * sin((s - 380f) * 0.02f)
+                        else -> 0.01f * cos(s * 0.018f)
                     }
                     heading += turnRate
-                    bankDeg = (turnRate * 1400f).coerceIn(-22f, 22f)
+                    bankDeg = (turnRate * 2600f).coerceIn(-24f, 24f)
                     val slopeY = when {
-                        s in 80f..180f -> 0.14f * sin((s - 80f) / 100f * PI.toFloat())
-                        s in 450f..560f -> -0.18f * sin((s - 450f) / 110f * PI.toFloat())
-                        s in 600f..700f -> 0.16f * sin((s - 600f) / 100f * PI.toFloat())
+                        s in 70f..170f -> 0.15f * sin((s - 70f) / 100f * PI.toFloat())
+                        s in 420f..530f -> -0.18f * sin((s - 420f) / 110f * PI.toFloat())
+                        s in 570f..670f -> 0.16f * sin((s - 570f) / 100f * PI.toFloat())
                         else -> 0f
                     }
                     x += sin(heading) * step
                     z -= cos(heading) * step
                     y += slopeY * step
-                    isGap = (s in 515f..533f) || (s in 665f..681f)
-                    isBoostPad = (s in 56f..66f) || (s in 258f..272f) || (s in 580f..592f)
-                    width = if (s in 420f..510f) 6.5f else 7.6f
+                    isGap = (s in 490f..510f) || (s in 645f..664f)
+                    isBoostPad = (s in 44f..58f) || (s in 228f..244f) || (s in 560f..575f)
+                    width = 12.5f
                 }
 
                 "sakura_forest" -> {
@@ -201,13 +198,13 @@ object ZoneBuilder {
                         isLoop = true
                         val loopFrac = (s - 460f) / 130f
                         val theta = loopFrac * (2f * PI.toFloat())
-                        val radius = 20.0f
+                        val radius = 22.0f
                         val forwardDir = Vec3(sin(heading), 0f, -cos(heading))
                         val rightDir = Vec3(cos(heading), 0f, sin(heading))
                         val p = Vec3(
-                            x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 9.5f),
+                            x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 12.0f),
                             y + (radius - radius * cos(theta)),
-                            z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 9.5f)
+                            z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 12.0f)
                         )
                         up = Vec3(
                             -forwardDir.x * sin(theta),
@@ -219,8 +216,8 @@ object ZoneBuilder {
                         rawBanks.add(0f)
                         rawGaps.add(false)
                         rawLoops.add(true)
-                        rawBoosts.add(s in 446f..468f)
-                        rawWidths.add(7.2f)
+                        rawBoosts.add(s in 446f..470f)
+                        rawWidths.add(12.2f)
                         continue
                     }
                     if (s > 590f && s < 590f + step * 1.1f) {
@@ -231,39 +228,38 @@ object ZoneBuilder {
                     }
                     val turnRate = when {
                         s < 70f -> 0.003f
-                        s < 420f -> 0.013f * sin((s - 70f) * 0.019f)
+                        s < 420f -> 0.014f * sin((s - 70f) * 0.017f)
                         s < 460f -> 0f
-                        else -> 0.015f * cos((s - 590f) * 0.02f)
+                        else -> 0.016f * cos((s - 590f) * 0.018f)
                     }
                     heading += turnRate
-                    bankDeg = (turnRate * 1500f).coerceIn(-24f, 24f)
+                    bankDeg = (turnRate * 2800f).coerceIn(-26f, 26f)
                     val slopeY = when {
-                        s in 80f..210f -> 0.16f * sin((s - 80f) / 130f * PI.toFloat())
-                        s in 250f..370f -> -0.15f * sin((s - 250f) / 120f * PI.toFloat())
-                        s in 640f..810f -> 0.14f * sin((s - 640f) / 170f * PI.toFloat())
+                        s in 80f..210f -> 0.18f * sin((s - 80f) / 130f * PI.toFloat())
+                        s in 250f..370f -> -0.16f * sin((s - 250f) / 120f * PI.toFloat())
+                        s in 640f..810f -> 0.15f * sin((s - 640f) / 170f * PI.toFloat())
                         else -> 0f
                     }
                     x += sin(heading) * step
                     z -= cos(heading) * step
                     y += slopeY * step
-                    isGap = (s in 325f..345f) || (s in 735f..757f)
-                    isBoostPad = (s in 42f..56f) || (s in 432f..448f) || (s in 705f..718f)
-                    width = 8.4f
+                    isGap = (s in 325f..348f) || (s in 735f..760f)
+                    isBoostPad = (s in 42f..58f) || (s in 432f..450f) || (s in 705f..720f)
+                    width = 13.5f
                 }
 
                 "sky_citadel" -> {
-                    // Elevated floating citadel with dramatic jumps, banked turns, and loop finale
-                    if (s in 640f..760f) {
+                    if (s in 620f..740f) {
                         isLoop = true
-                        val loopFrac = (s - 640f) / 120f
+                        val loopFrac = (s - 620f) / 120f
                         val theta = loopFrac * (2f * PI.toFloat())
-                        val radius = 18.5f
+                        val radius = 19.5f
                         val forwardDir = Vec3(sin(heading), 0f, -cos(heading))
                         val rightDir = Vec3(cos(heading), 0f, sin(heading))
                         val p = Vec3(
-                            x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 8.5f),
+                            x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 10.0f),
                             y + (radius - radius * cos(theta)),
-                            z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 8.5f)
+                            z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 10.0f)
                         )
                         up = Vec3(
                             -forwardDir.x * sin(theta),
@@ -276,30 +272,30 @@ object ZoneBuilder {
                         rawGaps.add(false)
                         rawLoops.add(true)
                         rawBoosts.add(false)
-                        rawWidths.add(6.2f)
+                        rawWidths.add(11.0f)
                         continue
                     }
-                    if (s > 760f && s < 760f + step * 1.1f) {
+                    if (s > 740f && s < 740f + step * 1.1f) {
                         val prev = rawPositions.last()
                         x = prev.x
                         y = prev.y
                         z = prev.z
                     }
-                    val turnRate = 0.015f * sin(s * 0.016f)
+                    val turnRate = 0.016f * sin(s * 0.014f)
                     heading += turnRate
-                    bankDeg = (turnRate * 1600f).coerceIn(-28f, 28f)
+                    bankDeg = (turnRate * 3000f).coerceIn(-30f, 30f)
                     val slopeY = when {
-                        s in 90f..220f -> 0.22f
-                        s in 260f..360f -> -0.15f
-                        s in 440f..560f -> 0.18f * cos((s - 440f) * 0.025f)
-                        else -> 0.02f * sin(s * 0.05f)
+                        s in 90f..220f -> 0.24f
+                        s in 260f..360f -> -0.18f
+                        s in 440f..560f -> 0.20f * cos((s - 440f) * 0.022f)
+                        else -> 0.025f * sin(s * 0.045f)
                     }
                     x += sin(heading) * step
                     z -= cos(heading) * step
                     y += slopeY * step
-                    isGap = (s in 165f..185f) || (s in 310f..334f) || (s in 510f..534f)
-                    isBoostPad = (s in 44f..54f) || (s in 390f..402f) || (s in 620f..634f)
-                    width = 6.2f
+                    isGap = (s in 165f..188f) || (s in 310f..336f) || (s in 510f..536f)
+                    isBoostPad = (s in 44f..56f) || (s in 390f..405f) || (s in 600f..616f)
+                    width = 12.0f
                 }
 
                 else -> { // mach_hypertunnel
@@ -307,13 +303,13 @@ object ZoneBuilder {
                         isLoop = true
                         val loopFrac = (s - 420f) / 135f
                         val theta = loopFrac * (2f * PI.toFloat())
-                        val radius = 21.0f
+                        val radius = 23.0f
                         val forwardDir = Vec3(sin(heading), 0f, -cos(heading))
                         val rightDir = Vec3(cos(heading), 0f, sin(heading))
                         val p = Vec3(
-                            x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 10f),
+                            x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 12.0f),
                             y + (radius - radius * cos(theta)),
-                            z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 10f)
+                            z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 12.0f)
                         )
                         up = Vec3(
                             -forwardDir.x * sin(theta),
@@ -326,7 +322,7 @@ object ZoneBuilder {
                         rawGaps.add(false)
                         rawLoops.add(true)
                         rawBoosts.add(false)
-                        rawWidths.add(6.8f)
+                        rawWidths.add(12.0f)
                         continue
                     }
                     if (s > 555f && s < 555f + step * 1.1f) {
@@ -335,16 +331,16 @@ object ZoneBuilder {
                         y = prev.y
                         z = prev.z
                     }
-                    val turnRate = 0.018f * sin(s * 0.021f)
+                    val turnRate = 0.02f * sin(s * 0.019f)
                     heading += turnRate
-                    bankDeg = (turnRate * 1700f).coerceIn(-30f, 30f)
-                    val slopeY = -0.06f + 0.19f * sin(s * 0.018f)
+                    bankDeg = (turnRate * 3200f).coerceIn(-32f, 32f)
+                    val slopeY = -0.05f + 0.20f * sin(s * 0.016f)
                     x += sin(heading) * step
                     z -= cos(heading) * step
                     y += slopeY * step
-                    isGap = (s in 230f..252f) || (s in 710f..736f) || (s in 900f..924f)
-                    isBoostPad = (s in 36f..48f) || (s in 180f..194f) || (s in 398f..414f) || (s in 670f..684f) || (s in 840f..856f)
-                    width = 6.8f
+                    isGap = (s in 230f..255f) || (s in 710f..738f) || (s in 900f..926f)
+                    isBoostPad = (s in 36f..50f) || (s in 180f..196f) || (s in 398f..416f) || (s in 670f..686f) || (s in 840f..858f)
+                    width = 13.0f
                 }
             }
 

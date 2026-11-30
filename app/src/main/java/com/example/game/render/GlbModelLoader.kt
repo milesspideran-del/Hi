@@ -19,7 +19,9 @@ data class GlbPrimitiveMesh(
     val buffer: FloatBuffer,
     val vertexCount: Int,
     val bitmap: Bitmap?,
-    var textureId: Int = 0
+    var textureId: Int = 0,
+    val firstPersonBuffer: FloatBuffer? = null,
+    val firstPersonVertexCount: Int = 0
 )
 
 class GlbModel(
@@ -389,8 +391,38 @@ object GlbModelLoader {
                 .order(ByteOrder.nativeOrder())
                 .asFloatBuffer()
                 .apply { put(arr); position(0) }
+
+            // Build neck-down first-person body buffer (hides head/eyes so camera is never blocked or too close)
+            val neckCutY = targetHeightMeters * 0.57f
+            val fpFloats = ArrayList<Float>(f.size / 2)
+            var tIdx = 0
+            while (tIdx + 32 < f.size) {
+                val y0 = f[tIdx + 1]
+                val y1 = f[tIdx + 12]
+                val y2 = f[tIdx + 23]
+                val avgY = (y0 + y1 + y2) / 3f
+                val maxTriY = max(y0, max(y1, y2))
+                if (avgY <= neckCutY && maxTriY <= neckCutY + 0.05f) {
+                    for (k in 0 until 33) fpFloats.add(f[tIdx + k])
+                }
+                tIdx += 33
+            }
+            val fpArr = if (fpFloats.isNotEmpty()) fpFloats.toFloatArray() else null
+            val fpBuf = fpArr?.let { fa ->
+                ByteBuffer.allocateDirect(fa.size * 4)
+                    .order(ByteOrder.nativeOrder())
+                    .asFloatBuffer()
+                    .apply { put(fa); position(0) }
+            }
+
             totalTris += batch.triCount
-            GlbPrimitiveMesh(buffer = buf, vertexCount = arr.size / 11, bitmap = batch.bitmap)
+            GlbPrimitiveMesh(
+                buffer = buf,
+                vertexCount = arr.size / 11,
+                bitmap = batch.bitmap,
+                firstPersonBuffer = fpBuf,
+                firstPersonVertexCount = fpArr?.size?.div(11) ?: 0
+            )
         }
 
         return GlbModel(name = displayName, primitives = finalPrimitives, totalTriangles = totalTris)
