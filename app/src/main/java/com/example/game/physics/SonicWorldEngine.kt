@@ -733,7 +733,9 @@ class SonicWorldEngine(initialZoneId: String = "sakura_forest") {
             armVelHistory.addLast((gesture.combinedArmVelocity / 3.5f).coerceIn(0f, 1f))
         }
 
-        val dynamicFov = (74f + (forwardSpeed / boostMaxSpeed) * 20f).coerceIn(74f, 96f)
+        val speedNorm = (forwardSpeed / boostMaxSpeed).coerceIn(0f, 1.25f)
+        val boostFovBonus = if (isBoosting || boostPadTimer > 0f) 5.5f else 0f
+        val dynamicFov = (74f + speedNorm * 23f + boostFovBonus).coerceIn(74f, 105f)
         val comfortPct = (100 - (if (!comfort.horizonLockEnabled) 14 else 0) -
             ((1f - comfort.vignetteStrength) * 12).toInt()).coerceIn(68, 99)
 

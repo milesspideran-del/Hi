@@ -48,17 +48,39 @@ class SonicGlRenderer(
 
     private var program3D = 0
     private var uMvpLoc = 0
+    private var uModelLoc = 0
+    private var uLightVpLoc = 0
     private var uColorLoc = 0
     private var uLightDirLoc = 0
+    private var uCameraPosLoc = 0
     private var uUseLightingLoc = 0
     private var uFogColorLoc = 0
     private var uFogRangeLoc = 0
     private var uTexLoc = 0
+    private var uShadowTexLoc = 0
+    private var uEnvTexLoc = 0
     private var uUvOffsetLoc = 0
+    private var uMatSpecRimLoc = 0
+    private var uRimColorLoc = 0
+    private var uEmissiveLoc = 0
+    private var uAmbientSkyLoc = 0
+    private var uAmbientGroundLoc = 0
+    private var uShadowEnabledLoc = 0
     private var aPosLoc = 0
     private var aNormLoc = 0
     private var aColorLoc = 0
     private var aUvLoc = 0
+
+    private var shadowProgram = 0
+    private var sMvpLoc = 0
+    private var sTexLoc = 0
+    private var sPosLoc = 0
+    private var sUvLoc = 0
+    private var shadowFbo = 0
+    private var shadowColorTex = 0
+    private var shadowDepthRb = 0
+    private val shadowMapSize = 1024
+    private var shadowReady = false
 
     private var vignetteProgram = 0
     private var vPosLoc = 0
@@ -74,8 +96,13 @@ class SonicGlRenderer(
     private val modelMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
+    private val lightViewMatrix = FloatArray(16)
+    private val lightProjMatrix = FloatArray(16)
+    private val lightVpMatrix = FloatArray(16)
+    private val shadowMvpMatrix = FloatArray(16)
+    private val sunLightDir = Vec3(0.45f, 0.85f, 0.32f).normalized()
 
-    // Procedural OpenGL textures
+    // Procedural & Asset OpenGL textures
     private var texWhite = 0
     private var texGrass = 0
     private var texForestGrass = 0
@@ -101,8 +128,11 @@ class SonicGlRenderer(
     private var texSonicShoes = 0
     private var texCheese = 0
     private var texDashPanel = 0
+    private var texDashRing = 0
+    private var texDashBelt = 0
     private var texGoalBanner = 0
     private var texSparkle = 0
+    private var texSun = 0
     private var texGloriousPinkSky = 0
     private var texGrassTuft = 0
     private var texLantern = 0
@@ -134,6 +164,7 @@ class SonicGlRenderer(
     private var cylinderVertexCount = 0
 
     private var skyQuadBuffer: FloatBuffer? = null
+    private var billboardQuadBuffer: FloatBuffer? = null
     private var skyDomeBuffer: FloatBuffer? = null
     private var skyDomeVertexCount = 0
     private var oceanBuffer: FloatBuffer? = null
@@ -169,10 +200,21 @@ class SonicGlRenderer(
         val r: Float = 1f,
         val g: Float = 1f,
         val b: Float = 1f,
-        val cullHalfSpan: Float = 0f
+        val cullHalfSpan: Float = 0f,
+        val specPow: Float = 26f,
+        val specStr: Float = 0.24f,
+        val rimStr: Float = 0.22f,
+        val envStr: Float = 0.14f
     )
+    private data class LanternGlowPos(val trackS: Float, val pos: Vec3)
     private val palmTreeInstances = ArrayList<PalmInstance>()
     private val zoneGlbInstances = ArrayList<GlbInstance>()
+    private val lanternGlowPositions = ArrayList<LanternGlowPos>()
+    private val visibleRingMatrices = ArrayList<FloatArray>(160)
+    private val speedSparkleSeeds = FloatArray(56 * 3) { i ->
+        val r = Random(9187 + i * 31)
+        r.nextFloat()
+    }
 
     // Pre-built per-zone geometry batches
     private var cachedZoneId: String = ""
@@ -184,6 +226,14 @@ class SonicGlRenderer(
     private var rampVertexCount = 0
     private var railBuffer: FloatBuffer? = null
     private var railVertexCount = 0
+    private var grindRailBuffer: FloatBuffer? = null
+    private var grindRailVertexCount = 0
+    private var dashPadBuffer: FloatBuffer? = null
+    private var dashPadVertexCount = 0
+    private var dashBeltBuffer: FloatBuffer? = null
+    private var dashBeltVertexCount = 0
+    private var dashRingBuffer: FloatBuffer? = null
+    private var dashRingVertexCount = 0
     private var barkBuffer: FloatBuffer? = null
     private var barkVertexCount = 0
     private var canopyBuffer: FloatBuffer? = null
@@ -211,17 +261,34 @@ class SonicGlRenderer(
 
         program3D = buildProgram(VERTEX_SHADER_3D, FRAGMENT_SHADER_3D)
         uMvpLoc = GLES20.glGetUniformLocation(program3D, "uMvp")
+        uModelLoc = GLES20.glGetUniformLocation(program3D, "uModel")
+        uLightVpLoc = GLES20.glGetUniformLocation(program3D, "uLightVp")
         uColorLoc = GLES20.glGetUniformLocation(program3D, "uTintColor")
         uLightDirLoc = GLES20.glGetUniformLocation(program3D, "uLightDir")
+        uCameraPosLoc = GLES20.glGetUniformLocation(program3D, "uCameraPos")
         uUseLightingLoc = GLES20.glGetUniformLocation(program3D, "uUseLighting")
         uFogColorLoc = GLES20.glGetUniformLocation(program3D, "uFogColor")
         uFogRangeLoc = GLES20.glGetUniformLocation(program3D, "uFogRange")
         uTexLoc = GLES20.glGetUniformLocation(program3D, "uTex")
+        uShadowTexLoc = GLES20.glGetUniformLocation(program3D, "uShadowTex")
+        uEnvTexLoc = GLES20.glGetUniformLocation(program3D, "uEnvTex")
         uUvOffsetLoc = GLES20.glGetUniformLocation(program3D, "uUvOffset")
+        uMatSpecRimLoc = GLES20.glGetUniformLocation(program3D, "uMatSpecRim")
+        uRimColorLoc = GLES20.glGetUniformLocation(program3D, "uRimColor")
+        uEmissiveLoc = GLES20.glGetUniformLocation(program3D, "uEmissive")
+        uAmbientSkyLoc = GLES20.glGetUniformLocation(program3D, "uAmbientSky")
+        uAmbientGroundLoc = GLES20.glGetUniformLocation(program3D, "uAmbientGround")
+        uShadowEnabledLoc = GLES20.glGetUniformLocation(program3D, "uShadowEnabled")
         aPosLoc = GLES20.glGetAttribLocation(program3D, "aPos")
         aNormLoc = GLES20.glGetAttribLocation(program3D, "aNormal")
         aColorLoc = GLES20.glGetAttribLocation(program3D, "aColor")
         aUvLoc = GLES20.glGetAttribLocation(program3D, "aUv")
+
+        shadowProgram = buildProgram(VERTEX_SHADER_SHADOW, FRAGMENT_SHADER_SHADOW)
+        sMvpLoc = GLES20.glGetUniformLocation(shadowProgram, "uShadowMvp")
+        sTexLoc = GLES20.glGetUniformLocation(shadowProgram, "uShadowDiffuseTex")
+        sPosLoc = GLES20.glGetAttribLocation(shadowProgram, "aPos")
+        sUvLoc = GLES20.glGetAttribLocation(shadowProgram, "aUv")
 
         vignetteProgram = buildProgram(VERTEX_SHADER_VIGNETTE, FRAGMENT_SHADER_VIGNETTE)
         vPosLoc = GLES20.glGetAttribLocation(vignetteProgram, "aPos")
@@ -230,7 +297,9 @@ class SonicGlRenderer(
 
         buildTextures()
         buildStaticMeshes()
-        defaultSonicGlb = GlbModelLoader.loadFromAsset(context, "models/sonic_character.glb", 1.48f, "sonic_character.glb")?.also {
+        initShadowFbo()
+        defaultSonicGlb = (GlbModelLoader.loadFromAsset(context, "models/sonic_character.glb", 1.48f, "sonic_character.glb")
+            ?: GlbModelLoader.loadFromAsset(context, "models/chr_Sonic_HD.001_640.glb", 1.48f, "chr_Sonic_HD.001_640.glb"))?.also {
             it.uploadTextures(texWhite)
         }
         motobotGlb = GlbModelLoader.loadFromAsset(context, "models/motobot.glb", 1.25f, "motobot.glb", extractFirstPersonParts = false)?.also {
@@ -354,6 +423,8 @@ class SonicGlRenderer(
             cachedZoneId = snap.zone.info.id
         }
 
+        renderShadowPass(snap)
+
         val stereo = stereoEnabledProvider()
         if (stereo) {
             val halfW = (width / 2).coerceAtLeast(1)
@@ -370,6 +441,29 @@ class SonicGlRenderer(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
         GLES20.glUniform1i(uTexLoc, 0)
         GLES20.glUniform2f(uUvOffsetLoc, uvOffX, uvOffY)
+    }
+
+    private fun setMaterial(
+        specPow: Float = 26f,
+        specStr: Float = 0.24f,
+        rimStr: Float = 0.22f,
+        envStr: Float = 0.12f,
+        rimR: Float = 0.62f,
+        rimG: Float = 0.90f,
+        rimB: Float = 1.0f,
+        emR: Float = 0f,
+        emG: Float = 0f,
+        emB: Float = 0f
+    ) {
+        GLES20.glUniform4f(uMatSpecRimLoc, specPow, specStr, rimStr, envStr)
+        GLES20.glUniform3f(uRimColorLoc, rimR, rimG, rimB)
+        GLES20.glUniform3f(uEmissiveLoc, emR, emG, emB)
+    }
+
+    private fun uploadModelAndMvp(modelMat: FloatArray) {
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMat, 0)
+        GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMat, 0)
+        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
     }
 
     private fun renderEye(
@@ -394,15 +488,19 @@ class SonicGlRenderer(
             "sky_citadel" -> texSkyCitadel to Vec3(0.55f, 0.82f, 0.98f)
             else -> texSkyViolet to Vec3(0.68f, 0.84f, 0.98f)
         }
-        val fogNear = if (isForest) 105f else 140f
-        val fogFar = if (isForest) 380f else 420f
+        val fogNear = if (isForest) 115f else 145f
+        val fogFar = if (isForest) 390f else 430f
         GLES20.glClearColor(fogCol.x, fogCol.y, fogCol.z, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
         val aspect = vw.toFloat() / vh.coerceAtLeast(1).toFloat()
-        Matrix.perspectiveM(projMatrix, 0, snap.fovDeg, aspect, 0.04f, 480f)
+        Matrix.perspectiveM(projMatrix, 0, snap.fovDeg, aspect, 0.04f, 490f)
 
-        val eyePos = snap.cameraPos + snap.cameraRight * eyeOffsetMeters
+        val boostShakeScale = if (snap.isBoosting) 1.0f else ((snap.speedMps - 32f) / 22f).coerceIn(0f, 0.65f)
+        val shakeAmp = boostShakeScale * 0.020f
+        val shakeX = sin(snap.timeSec * 56f) * shakeAmp
+        val shakeY = cos(snap.timeSec * 68f) * shakeAmp * 0.75f
+        val eyePos = snap.cameraPos + snap.cameraRight * (eyeOffsetMeters + shakeX) + snap.cameraUp * shakeY
         val lookAt = eyePos + snap.cameraForward * 10f
         Matrix.setLookAtM(
             viewMatrix, 0,
@@ -413,35 +511,90 @@ class SonicGlRenderer(
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
         GLES20.glUseProgram(program3D)
-        GLES20.glUniform3f(uLightDirLoc, 0.45f, 0.85f, 0.32f)
+        GLES20.glUniform3f(uLightDirLoc, sunLightDir.x, sunLightDir.y, sunLightDir.z)
+        GLES20.glUniform3f(uCameraPosLoc, eyePos.x, eyePos.y, eyePos.z)
+        GLES20.glUniformMatrix4fv(uLightVpLoc, 1, false, lightVpMatrix, 0)
         GLES20.glUniform3f(uFogColorLoc, fogCol.x, fogCol.y, fogCol.z)
         GLES20.glUniform2f(uFogRangeLoc, fogNear, fogFar)
+        GLES20.glUniform1f(uShadowEnabledLoc, if (shadowReady) 1f else 0f)
 
-        // 1. Gradient Sky Dome centered on player
+        when {
+            isForest -> {
+                GLES20.glUniform3f(uAmbientSkyLoc, 0.96f, 0.84f, 0.94f)
+                GLES20.glUniform3f(uAmbientGroundLoc, 0.34f, 0.38f, 0.28f)
+            }
+            isCitadel -> {
+                GLES20.glUniform3f(uAmbientSkyLoc, 0.76f, 0.94f, 1.0f)
+                GLES20.glUniform3f(uAmbientGroundLoc, 0.48f, 0.54f, 0.62f)
+            }
+            isHyper -> {
+                GLES20.glUniform3f(uAmbientSkyLoc, 1.0f, 0.72f, 0.56f)
+                GLES20.glUniform3f(uAmbientGroundLoc, 0.32f, 0.24f, 0.34f)
+            }
+            else -> {
+                GLES20.glUniform3f(uAmbientSkyLoc, 0.74f, 0.92f, 1.0f)
+                GLES20.glUniform3f(uAmbientGroundLoc, 0.26f, 0.44f, 0.24f)
+            }
+        }
+
+        // Bind directional shadow map on unit 1 and GloriousPink sky env map on unit 2
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (shadowReady) shadowColorTex else texWhite)
+        GLES20.glUniform1i(uShadowTexLoc, 1)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texGloriousPinkSky)
+        GLES20.glUniform1i(uEnvTexLoc, 2)
+
+        // 1. Vibrant Sky Dome + GloriousPink Atmospheric Layer + Additive Sun Flare
         skyDomeBuffer?.let { buf ->
             GLES20.glDepthMask(false)
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, snap.playerPos.x, snap.playerPos.y, snap.playerPos.z)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            uploadModelAndMvp(modelMatrix)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
             GLES20.glUniform1f(uUseLightingLoc, 0f)
+            GLES20.glUniform1f(uShadowEnabledLoc, 0f)
+            setMaterial(specPow = 8f, specStr = 0f, rimStr = 0f, envStr = 0f)
             GLES20.glUniform2f(uFogRangeLoc, 9999f, 10000f)
             bindTex(skyTex)
             drawTrianglesBuffer(buf, skyDomeVertexCount)
+
+            val pinkSkyAlpha = when {
+                isForest -> 0.48f
+                isHyper -> 0.36f
+                isCitadel -> 0.28f
+                else -> 0.32f
+            }
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, pinkSkyAlpha)
+            bindTex(texGloriousPinkSky, snap.timeSec * 0.004f, 0f)
+            drawTrianglesBuffer(buf, skyDomeVertexCount)
+
+            // Solar sprite aligned with directional sunlight
+            billboardQuadBuffer?.let { qBuf ->
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+                val sunWorldPos = eyePos + sunLightDir * 310f
+                val sunMat = buildBillboardMatrix(sunWorldPos, eyePos, 88f, 88f)
+                uploadModelAndMvp(sunMat)
+                GLES20.glUniform4f(uColorLoc, 1.0f, 0.94f, 0.80f, 0.95f)
+                setMaterial(specPow = 8f, specStr = 0f, rimStr = 0f, envStr = 0f, emR = 0.6f, emG = 0.48f, emB = 0.28f)
+                bindTex(texSun)
+                drawTrianglesBuffer(qBuf, 6)
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            }
+
             GLES20.glDepthMask(true)
             GLES20.glUniform2f(uFogRangeLoc, fogNear, fogFar)
+            GLES20.glUniform1f(uShadowEnabledLoc, if (shadowReady) 1f else 0f)
         }
 
-        // 2. Grounded Biome Valley + Ocean / Cloud Sea
+        // 2. Grounded Biome Valley + Reflective Ocean / Cloud Sea
         val gx = ((snap.playerPos.x / 24f).toInt()) * 24f
         val gz = ((snap.playerPos.z / 24f).toInt()) * 24f
         if (!isHyper) {
             oceanBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, gx, if (isCitadel) -28f else -11.5f, gz)
-                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                uploadModelAndMvp(modelMatrix)
                 if (isCitadel) {
                     GLES20.glUniform4f(uColorLoc, 0.88f, 0.96f, 1.0f, 0.92f)
                 } else if (isForest) {
@@ -450,6 +603,7 @@ class SonicGlRenderer(
                     GLES20.glUniform4f(uColorLoc, 0.95f, 0.98f, 1.0f, 1f)
                 }
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
+                setMaterial(specPow = 64f, specStr = 0.82f, rimStr = 0.18f, envStr = 0.85f)
                 bindTex(texWater, snap.timeSec * 0.08f, snap.timeSec * 0.05f)
                 drawTrianglesBuffer(buf, 6)
             }
@@ -460,10 +614,10 @@ class SonicGlRenderer(
                 if (!isForest) {
                     Matrix.translateM(modelMatrix, 0, gx, -12.6f, gz)
                 }
-                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                uploadModelAndMvp(modelMatrix)
                 GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
+                setMaterial(specPow = 18f, specStr = 0.10f, rimStr = 0.12f, envStr = 0.05f)
                 bindTex(
                     when {
                         isHyper -> texMesaCliff
@@ -475,12 +629,12 @@ class SonicGlRenderer(
             }
         }
 
-        // 3. Textured Sculpted Hills, Cliffs, Track, Bridges, Ramps, Trees, Gates, Waterfalls
+        // 3. Textured Sculpted Hills, Cliffs, Track, Bridges, Ramps, Dash Pads, Rails, Trees, Gates, Waterfalls
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+        uploadModelAndMvp(modelMatrix)
         GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
         GLES20.glUniform1f(uUseLightingLoc, 1f)
+        setMaterial(specPow = 20f, specStr = 0.14f, rimStr = 0.14f, envStr = 0.06f)
 
         hillBuffer?.let { buf ->
             bindTex(
@@ -508,6 +662,12 @@ class SonicGlRenderer(
             drawTrianglesBuffer(buf, canyonCliffVertexCount)
         }
         trackBuffer?.let { buf ->
+            setMaterial(
+                specPow = if (isHyper || isCitadel) 48f else 22f,
+                specStr = if (isHyper || isCitadel) 0.55f else 0.16f,
+                rimStr = 0.16f,
+                envStr = if (isHyper) 0.35f else if (isCitadel) 0.28f else 0.07f
+            )
             bindTex(
                 when {
                     isHyper -> texHyperTrack
@@ -518,7 +678,46 @@ class SonicGlRenderer(
             )
             drawTrianglesBuffer(buf, trackVertexCount)
         }
+        // Emissive Animated UV-Scrolling Dash Pads & Dash Belts
+        val dashPulse = 0.65f + 0.35f * sin(snap.timeSec * 8.5f)
+        dashPadBuffer?.let { buf ->
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+            setMaterial(
+                specPow = 56f, specStr = 0.72f, rimStr = 0.40f, envStr = 0.35f,
+                rimR = 0.2f, rimG = 0.95f, rimB = 1.0f,
+                emR = 0.12f * dashPulse, emG = 0.65f * dashPulse, emB = 0.95f * dashPulse
+            )
+            bindTex(texDashPanel, 0f, -snap.timeSec * 2.4f)
+            drawTrianglesBuffer(buf, dashPadVertexCount)
+        }
+        dashBeltBuffer?.let { buf ->
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+            setMaterial(
+                specPow = 64f, specStr = 0.85f, rimStr = 0.50f, envStr = 0.45f,
+                rimR = 0.3f, rimG = 1.0f, rimB = 1.0f,
+                emR = 0.28f * dashPulse, emG = 0.92f * dashPulse, emB = 1.0f * dashPulse
+            )
+            bindTex(texDashBelt, 0f, -snap.timeSec * 3.8f)
+            drawTrianglesBuffer(buf, dashBeltVertexCount)
+        }
+        dashRingBuffer?.let { buf ->
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+            GLES20.glDepthMask(false)
+            GLES20.glUniform4f(uColorLoc, 0.95f, 0.98f, 1.0f, 0.92f)
+            GLES20.glUniform1f(uUseLightingLoc, 0f)
+            setMaterial(
+                specPow = 32f, specStr = 0.4f, rimStr = 0.6f, envStr = 0.2f,
+                emR = 0.45f * dashPulse, emG = 0.95f * dashPulse, emB = 1.0f * dashPulse
+            )
+            bindTex(texDashRing, snap.timeSec * 0.6f, 0f)
+            drawTrianglesBuffer(buf, dashRingVertexCount)
+            GLES20.glDepthMask(true)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glUniform1f(uUseLightingLoc, 1f)
+        }
+
         bridgeBuffer?.let { buf ->
+            setMaterial(specPow = 28f, specStr = 0.24f, rimStr = 0.16f, envStr = if (isCitadel || isHyper) 0.38f else 0.08f)
             if (isCitadel) {
                 GLES20.glUniform4f(uColorLoc, 0.65f, 0.94f, 1.0f, 0.86f)
                 bindTex(texMarble)
@@ -536,65 +735,84 @@ class SonicGlRenderer(
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
         }
         rampBuffer?.let { buf ->
+            setMaterial(specPow = 24f, specStr = 0.22f, rimStr = 0.20f, envStr = 0.08f)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
             bindTex(texRampWood)
             drawTrianglesBuffer(buf, rampVertexCount)
         }
+        grindRailBuffer?.let { buf ->
+            GLES20.glUniform4f(uColorLoc, 0.85f, 0.98f, 1.0f, 1f)
+            setMaterial(
+                specPow = 76f, specStr = 0.98f, rimStr = 0.56f, envStr = 1.25f,
+                rimR = 0.25f, rimG = 0.95f, rimB = 1.0f,
+                emR = 0.04f, emG = 0.18f, emB = 0.24f
+            )
+            bindTex(texWhite)
+            drawTrianglesBuffer(buf, grindRailVertexCount)
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+        }
+        setMaterial(specPow = 18f, specStr = 0.14f, rimStr = 0.18f, envStr = 0.06f)
         barkBuffer?.let { buf ->
             bindTex(if (isCitadel) texMarble else if (isForest) texToonBark else texBark)
             drawTrianglesBuffer(buf, barkVertexCount)
         }
         canopyBuffer?.let { buf ->
+            setMaterial(
+                specPow = 16f, specStr = 0.12f, rimStr = 0.26f, envStr = 0.06f,
+                rimR = if (isForest) 1.0f else 0.75f,
+                rimG = if (isForest) 0.82f else 1.0f,
+                rimB = if (isForest) 0.92f else 0.72f
+            )
             bindTex(if (isForest) texLeafSakura else texLeafGreen)
             drawTrianglesBuffer(buf, canopyVertexCount)
         }
         valleyTreeBuffer?.let { buf ->
             GLES20.glUniform4f(uColorLoc, 1.0f, 0.72f, 0.88f, 1f)
+            setMaterial(specPow = 12f, specStr = 0.06f, rimStr = 0.20f, envStr = 0.04f, rimR = 1.0f, rimG = 0.82f, rimB = 0.92f)
             bindTex(texTreeCutout)
             drawTrianglesBuffer(buf, valleyTreeVertexCount)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
         }
         grassTuftBuffer?.let { buf ->
             GLES20.glUniform4f(uColorLoc, 0.44f, 0.86f, 0.46f, 1f)
+            setMaterial(specPow = 14f, specStr = 0.08f, rimStr = 0.18f, envStr = 0.04f)
             bindTex(texGrassTuft)
             drawTrianglesBuffer(buf, grassTuftVertexCount)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
         }
         lanternBuffer?.let { buf ->
             GLES20.glUniform1f(uUseLightingLoc, 0f)
-            GLES20.glUniform4f(uColorLoc, 1.0f, 0.92f, 0.70f, 1f)
+            GLES20.glUniform4f(uColorLoc, 1.0f, 0.94f, 0.74f, 1f)
+            setMaterial(
+                specPow = 24f, specStr = 0.2f, rimStr = 0.35f, envStr = 0.1f,
+                emR = 0.92f, emG = 0.68f, emB = 0.26f
+            )
             bindTex(texLantern)
             drawTrianglesBuffer(buf, lanternVertexCount)
             GLES20.glUniform1f(uUseLightingLoc, 1f)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
         }
         propBuffer?.let { buf ->
+            setMaterial(specPow = 32f, specStr = 0.34f, rimStr = 0.24f, envStr = 0.20f)
             bindTex(texWhite)
             drawTrianglesBuffer(buf, propVertexCount)
         }
+
+        // Batched GLB Environment Props (sorted by model to minimize GL state/texture switches)
         val sMin = snap.playerTrackS - 25f
         val sMax = snap.playerTrackS + 190f
         if (zoneId == "emerald_loopway") {
             palmTreeGlb?.let { treeGlb ->
-                for (inst in palmTreeInstances) {
-                    if (inst.trackS < sMin || inst.trackS > sMax) continue
-                    Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, inst.matrix, 0)
-                    GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                    GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
-                    GLES20.glUniform1f(uUseLightingLoc, 1f)
-                    drawGlbModel(treeGlb)
-                }
+                drawPalmBatch(treeGlb, sMin, sMax)
             }
         }
-        for (inst in zoneGlbInstances) {
-            if (inst.trackS + inst.cullHalfSpan < sMin || inst.trackS - inst.cullHalfSpan > sMax) continue
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, inst.matrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, inst.r, inst.g, inst.b, 1f)
-            GLES20.glUniform1f(uUseLightingLoc, 1f)
-            drawGlbModel(inst.model)
-        }
+        drawSortedZoneGlbBatches(sMin, sMax)
+
+        // Reset modelMatrix before waterfall & goal gate
+        Matrix.setIdentityM(modelMatrix, 0)
+        uploadModelAndMvp(modelMatrix)
         waterfallBuffer?.let { buf ->
+            setMaterial(specPow = 54f, specStr = 0.72f, rimStr = 0.26f, envStr = 0.68f)
             bindTex(texWater, 0f, -snap.timeSec * 0.9f)
             drawTrianglesBuffer(buf, waterfallVertexCount)
         }
@@ -602,10 +820,12 @@ class SonicGlRenderer(
         val endSample = snap.zone.samples.last()
         drawGoalGate(endSample.pos, snap.timeSec)
 
-        // 4. Dynamic World Entities
+        // 4. Dynamic World Entities (with batched Ring GLB rendering!)
         bindTex(texWhite)
         val eMin = snap.playerTrackS - 14f
         val eMax = snap.playerTrackS + 190f
+        visibleRingMatrices.clear()
+
         fun drawLockReticle(pos: Vec3) {
             ringBuffer?.let { buf ->
                 bindTex(texWhite)
@@ -613,13 +833,14 @@ class SonicGlRenderer(
                 Matrix.translateM(modelMatrix, 0, pos.x, pos.y, pos.z)
                 Matrix.rotateM(modelMatrix, 0, snap.timeSec * 260f, 0f, 0f, 1f)
                 Matrix.scaleM(modelMatrix, 0, 1.55f, 1.55f, 1.55f)
-                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                uploadModelAndMvp(modelMatrix)
                 GLES20.glUniform4f(uColorLoc, 0.1f, 1.0f, 0.45f, 0.95f)
                 GLES20.glUniform1f(uUseLightingLoc, 0f)
+                setMaterial(specPow = 16f, specStr = 0f, rimStr = 0f, envStr = 0f, emR = 0.1f, emG = 0.95f, emB = 0.45f)
                 drawTrianglesBuffer(buf, ringVertexCount)
             }
         }
+
         for (entity in snap.zone.entities) {
             if (entity.collectedOrDestroyed) continue
             if (entity.trackS < eMin || entity.trackS > eMax) continue
@@ -627,40 +848,27 @@ class SonicGlRenderer(
             when (entity.type) {
                 EntityType.RING -> {
                     val bob = sin(snap.timeSec * 4.2f + entity.bobPhase) * 0.16f
-                    val rGlb = ringGlb
-                    if (rGlb != null) {
-                        Matrix.setIdentityM(modelMatrix, 0)
-                        Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + bob, entity.pos.z)
-                        Matrix.rotateM(modelMatrix, 0, snap.timeSec * 150f + entity.id * 22f, 0f, 1f, 0f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.96f, 0.55f, 1f)
-                        GLES20.glUniform1f(uUseLightingLoc, 1f)
-                        drawGlbModel(rGlb)
-                        bindTex(texWhite)
-                    } else {
-                        ringBuffer?.let { buf ->
-                            Matrix.setIdentityM(modelMatrix, 0)
-                            Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + bob, entity.pos.z)
-                            Matrix.rotateM(modelMatrix, 0, snap.timeSec * 150f + entity.id * 22f, 0f, 1f, 0f)
-                            Matrix.scaleM(modelMatrix, 0, 0.74f, 0.74f, 0.74f)
-                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                            GLES20.glUniform4f(uColorLoc, 1.0f, 0.84f, 0.08f, 1f)
-                            GLES20.glUniform1f(uUseLightingLoc, 1f)
-                            drawTrianglesBuffer(buf, ringVertexCount)
-                        }
+                    val m = FloatArray(16)
+                    Matrix.setIdentityM(m, 0)
+                    Matrix.translateM(m, 0, entity.pos.x, entity.pos.y + bob, entity.pos.z)
+                    Matrix.rotateM(m, 0, snap.timeSec * 150f + entity.id * 22f, 0f, 1f, 0f)
+                    if (ringGlb == null) {
+                        Matrix.scaleM(m, 0, 0.74f, 0.74f, 0.74f)
                     }
+                    visibleRingMatrices.add(m)
                 }
                 EntityType.SPINNER -> {
                     val hover = sin(snap.timeSec * 4.8f + entity.bobPhase) * 0.16f
                     val sGlb = spinnerGlb
+                    setMaterial(
+                        specPow = 54f, specStr = 0.78f, rimStr = 0.68f, envStr = 0.52f,
+                        rimR = 0.35f, rimG = 0.92f, rimB = 1.0f
+                    )
                     if (sGlb != null) {
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + hover, entity.pos.z)
                         Matrix.rotateM(modelMatrix, 0, snap.timeSec * 240f + entity.id * 35f, 0f, 1f, 0f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawGlbModel(sGlb)
@@ -670,8 +878,7 @@ class SonicGlRenderer(
                             Matrix.setIdentityM(modelMatrix, 0)
                             Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + hover, entity.pos.z)
                             Matrix.scaleM(modelMatrix, 0, 0.9f, 0.7f, 0.9f)
-                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                            uploadModelAndMvp(modelMatrix)
                             GLES20.glUniform4f(uColorLoc, 1.0f, 0.18f, 0.34f, 1f)
                             GLES20.glUniform1f(uUseLightingLoc, 1f)
                             drawTrianglesBuffer(buf, sphereVertexCount)
@@ -682,12 +889,15 @@ class SonicGlRenderer(
                 EntityType.EGGPAWN -> {
                     val hover = sin(snap.timeSec * 4.0f + entity.bobPhase) * 0.08f
                     val eGlb = eggpawnGlb ?: motobotGlb
+                    setMaterial(
+                        specPow = 56f, specStr = 0.80f, rimStr = 0.72f, envStr = 0.58f,
+                        rimR = 1.0f, rimG = 0.52f, rimB = 0.24f
+                    )
                     if (eGlb != null) {
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y - 0.85f + hover, entity.pos.z)
                         Matrix.rotateM(modelMatrix, 0, sin(snap.timeSec * 2.2f + entity.bobPhase) * 18f, 0f, 1f, 0f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawGlbModel(eGlb)
@@ -697,8 +907,7 @@ class SonicGlRenderer(
                             Matrix.setIdentityM(modelMatrix, 0)
                             Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + hover, entity.pos.z)
                             Matrix.scaleM(modelMatrix, 0, 0.92f, 1.05f, 0.92f)
-                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                            uploadModelAndMvp(modelMatrix)
                             GLES20.glUniform4f(uColorLoc, 1.0f, 0.28f, 0.14f, 1f)
                             GLES20.glUniform1f(uUseLightingLoc, 1f)
                             drawTrianglesBuffer(buf, sphereVertexCount)
@@ -709,12 +918,15 @@ class SonicGlRenderer(
                 EntityType.BEETON -> {
                     val hover = sin(snap.timeSec * 6.0f + entity.bobPhase) * 0.34f
                     val bGlb = beetonGlb ?: motobotGlb
+                    setMaterial(
+                        specPow = 56f, specStr = 0.82f, rimStr = 0.70f, envStr = 0.55f,
+                        rimR = 0.38f, rimG = 0.88f, rimB = 1.0f
+                    )
                     if (bGlb != null) {
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + hover, entity.pos.z)
                         Matrix.rotateM(modelMatrix, 0, sin(snap.timeSec * 3.0f + entity.bobPhase) * 16f, 0f, 1f, 0f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawGlbModel(bGlb)
@@ -724,8 +936,7 @@ class SonicGlRenderer(
                             Matrix.setIdentityM(modelMatrix, 0)
                             Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + hover, entity.pos.z)
                             Matrix.scaleM(modelMatrix, 0, 0.85f, 0.72f, 0.95f)
-                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                            uploadModelAndMvp(modelMatrix)
                             GLES20.glUniform4f(uColorLoc, 0.14f, 0.56f, 1.0f, 1f)
                             GLES20.glUniform1f(uUseLightingLoc, 1f)
                             drawTrianglesBuffer(buf, sphereVertexCount)
@@ -736,12 +947,15 @@ class SonicGlRenderer(
                 EntityType.MOTO_BOT -> {
                     val hover = sin(snap.timeSec * 5f + entity.bobPhase) * 0.2f
                     val mbGlb = motobotGlb
+                    setMaterial(
+                        specPow = 58f, specStr = 0.82f, rimStr = 0.70f, envStr = 0.55f,
+                        rimR = 1.0f, rimG = 0.42f, rimB = 0.25f
+                    )
                     if (mbGlb != null) {
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y - 0.55f + hover, entity.pos.z)
                         Matrix.rotateM(modelMatrix, 0, sin(snap.timeSec * 2f + entity.bobPhase) * 12f, 0f, 1f, 0f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawGlbModel(mbGlb)
@@ -751,8 +965,7 @@ class SonicGlRenderer(
                             Matrix.setIdentityM(modelMatrix, 0)
                             Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + hover, entity.pos.z)
                             Matrix.scaleM(modelMatrix, 0, 0.95f, 0.85f, 1.05f)
-                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                            uploadModelAndMvp(modelMatrix)
                             GLES20.glUniform4f(uColorLoc, 0.96f, 0.14f, 0.20f, 1f)
                             GLES20.glUniform1f(uUseLightingLoc, 1f)
                             drawTrianglesBuffer(buf, sphereVertexCount)
@@ -761,12 +974,12 @@ class SonicGlRenderer(
                     if (snap.lockedTarget?.id == entity.id) drawLockReticle(entity.pos)
                 }
                 EntityType.SPRING -> {
+                    setMaterial(specPow = 44f, specStr = 0.65f, rimStr = 0.42f, envStr = 0.35f, rimR = 1f, rimG = 0.6f, rimB = 0.3f)
                     discBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y, entity.pos.z)
                         Matrix.scaleM(modelMatrix, 0, 1.05f, 0.45f, 1.05f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1.0f, 0.2f, 0.18f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, discVertexCount)
@@ -774,25 +987,25 @@ class SonicGlRenderer(
                     if (snap.lockedTarget?.id == entity.id) drawLockReticle(entity.pos)
                 }
                 EntityType.STOMP_PAD -> {
+                    setMaterial(specPow = 54f, specStr = 0.72f, rimStr = 0.45f, envStr = 0.48f, emR = 0.24f, emG = 0.18f, emB = 0.02f)
                     discBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y, entity.pos.z)
                         Matrix.rotateM(modelMatrix, 0, snap.timeSec * 90f, 0f, 1f, 0f)
                         Matrix.scaleM(modelMatrix, 0, 1.25f, 0.28f, 1.25f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1.0f, 0.86f, 0.1f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, discVertexCount)
                     }
                 }
                 EntityType.SPIKE_GATE -> {
+                    setMaterial(specPow = 68f, specStr = 0.88f, rimStr = 0.42f, envStr = 0.75f)
                     coneBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y, entity.pos.z)
                         Matrix.scaleM(modelMatrix, 0, 0.9f, 1.45f, 0.9f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 0.88f, 0.90f, 0.95f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, coneVertexCount)
@@ -800,35 +1013,30 @@ class SonicGlRenderer(
                 }
                 EntityType.CREAM_NPC -> {
                     val cPos = entity.pos
-                    // Orange pinafore dress
+                    setMaterial(specPow = 32f, specStr = 0.36f, rimStr = 0.56f, envStr = 0.20f, rimR = 1.0f, rimG = 0.86f, rimB = 0.72f)
                     coneBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, cPos.x, cPos.y + 0.48f, cPos.z)
                         Matrix.scaleM(modelMatrix, 0, 0.34f, 0.58f, 0.34f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1.0f, 0.48f, 0.20f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, coneVertexCount)
                     }
-                    // White collar + blue tie
                     ringBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, cPos.x, cPos.y + 0.78f, cPos.z)
                         Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
                         Matrix.scaleM(modelMatrix, 0, 0.22f, 0.22f, 0.22f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1.0f, 1.0f, 1.0f, 1f)
                         drawTrianglesBuffer(buf, ringVertexCount)
                     }
-                    // Head + long rabbit ears + cute orange shoes
                     sphereBuffer?.let { buf ->
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, cPos.x, cPos.y + 1.05f, cPos.z)
                         Matrix.scaleM(modelMatrix, 0, 0.28f, 0.28f, 0.28f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1.0f, 0.95f, 0.86f, 1f)
                         drawTrianglesBuffer(buf, sphereVertexCount)
                         for (sx in listOf(-0.18f, 0.18f)) {
@@ -836,16 +1044,14 @@ class SonicGlRenderer(
                             Matrix.translateM(modelMatrix, 0, cPos.x + sx, cPos.y + 1.32f, cPos.z)
                             Matrix.rotateM(modelMatrix, 0, if (sx < 0) 20f else -20f, 0f, 0f, 1f)
                             Matrix.scaleM(modelMatrix, 0, 0.08f, 0.24f, 0.08f)
-                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                            uploadModelAndMvp(modelMatrix)
                             GLES20.glUniform4f(uColorLoc, 1.0f, 0.95f, 0.86f, 1f)
                             drawTrianglesBuffer(buf, sphereVertexCount)
 
                             Matrix.setIdentityM(modelMatrix, 0)
                             Matrix.translateM(modelMatrix, 0, cPos.x + sx * 0.6f, cPos.y + 0.08f, cPos.z)
                             Matrix.scaleM(modelMatrix, 0, 0.08f, 0.06f, 0.14f)
-                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                            uploadModelAndMvp(modelMatrix)
                             GLES20.glUniform4f(uColorLoc, 1.0f, 0.48f, 0.20f, 1f)
                             drawTrianglesBuffer(buf, sphereVertexCount)
                         }
@@ -854,13 +1060,13 @@ class SonicGlRenderer(
                 EntityType.CHEESE_RESCUE -> {
                     val bob = sin(snap.timeSec * 4.0f) * 0.25f
                     val ch = cheeseGlb
+                    setMaterial(specPow = 38f, specStr = 0.48f, rimStr = 0.62f, envStr = 0.30f, rimR = 0.58f, rimG = 0.94f, rimB = 1.0f)
                     if (ch != null) {
                         Matrix.setIdentityM(modelMatrix, 0)
                         Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + bob, entity.pos.z)
                         Matrix.rotateM(modelMatrix, 0, snap.timeSec * 120f, 0f, 1f, 0f)
                         Matrix.scaleM(modelMatrix, 0, 1.6f, 1.6f, 1.6f)
-                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        uploadModelAndMvp(modelMatrix)
                         GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawGlbModel(ch)
@@ -870,8 +1076,7 @@ class SonicGlRenderer(
                             Matrix.setIdentityM(modelMatrix, 0)
                             Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + bob, entity.pos.z)
                             Matrix.scaleM(modelMatrix, 0, 0.5f, 0.5f, 0.5f)
-                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                            uploadModelAndMvp(modelMatrix)
                             GLES20.glUniform4f(uColorLoc, 0.42f, 0.85f, 1.0f, 1f)
                             GLES20.glUniform1f(uUseLightingLoc, 1f)
                             drawTrianglesBuffer(buf, sphereVertexCount)
@@ -881,22 +1086,51 @@ class SonicGlRenderer(
             }
         }
 
-        // 5. Render .GLB Sonic Avatar + Cheese Chao Companion
+        // Batched Gold Rings with Bright Env Reflections & Rim Specular
+        if (visibleRingMatrices.isNotEmpty()) {
+            setMaterial(
+                specPow = 74f, specStr = 1.08f, rimStr = 0.66f, envStr = 1.40f,
+                rimR = 1.0f, rimG = 0.92f, rimB = 0.42f,
+                emR = 0.18f, emG = 0.13f, emB = 0.02f
+            )
+            GLES20.glUniform1f(uUseLightingLoc, 1f)
+            val rGlb = ringGlb
+            if (rGlb != null) {
+                GLES20.glUniform4f(uColorLoc, 1.0f, 0.96f, 0.55f, 1f)
+                drawGlbMatricesBatch(rGlb, visibleRingMatrices)
+            } else {
+                ringBuffer?.let { buf ->
+                    bindTex(texWhite)
+                    GLES20.glUniform4f(uColorLoc, 1.0f, 0.84f, 0.08f, 1f)
+                    bindBufferAttribs(buf)
+                    for (m in visibleRingMatrices) {
+                        uploadModelAndMvp(m)
+                        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, ringVertexCount)
+                    }
+                    unbindBufferAttribs()
+                }
+            }
+        }
+
+        // Additive Lantern Glow Halos + Speed-Tied 3D Speed-Lines & Sparkle Streaks
+        drawLanternGlowHalosAndSpeedFx(snap, eyePos, sMin, sMax)
+
+        // 5. Render .GLB Sonic Avatar + Cheese Chao Companion (with crisp PBR + Rim Lighting)
         val activeGlb = customSonicGlb ?: defaultSonicGlb
         if (activeGlb != null) {
-            drawSonicGlbAvatar(snap, activeGlb)
+            drawSonicGlbAvatar(snap, activeGlb, eyePos)
 
             val goalPos = endSample.pos + endSample.right * 3.2f
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, goalPos.x, goalPos.y, goalPos.z)
             Matrix.rotateM(modelMatrix, 0, snap.timeSec * 55f, 0f, 1f, 0f)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            uploadModelAndMvp(modelMatrix)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
             GLES20.glUniform1f(uUseLightingLoc, 1f)
+            setMaterial(specPow = 48f, specStr = 0.65f, rimStr = 0.72f, envStr = 0.45f, rimR = 0.30f, rimG = 0.88f, rimB = 1.0f)
             drawGlbModel(activeGlb)
         } else {
-            drawVrGlovedHandsAndShoes(snap)
+            drawVrGlovedHandsAndShoes(snap, eyePos)
         }
         drawCheeseCompanion(snap, eyePos)
 
@@ -913,11 +1147,211 @@ class SonicGlRenderer(
         }
     }
 
-    private fun drawSonicGlbAvatar(snap: RenderSnapshot, model: GlbModel) {
+    private fun drawGlbMatricesBatch(model: GlbModel, matrices: List<FloatArray>) {
+        if (matrices.isEmpty()) return
+        for (prim in model.primitives) {
+            if (prim.vertexCount <= 0) continue
+            bindTex(if (prim.textureId != 0) prim.textureId else texWhite)
+            bindBufferAttribs(prim.buffer)
+            for (i in matrices.indices) {
+                uploadModelAndMvp(matrices[i])
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, prim.vertexCount)
+            }
+            unbindBufferAttribs()
+        }
+    }
+
+    private fun drawPalmBatch(treeGlb: GlbModel, sMin: Float, sMax: Float) {
+        if (palmTreeInstances.isEmpty()) return
+        GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+        GLES20.glUniform1f(uUseLightingLoc, 1f)
+        setMaterial(specPow = 18f, specStr = 0.14f, rimStr = 0.24f, envStr = 0.06f, rimR = 0.72f, rimG = 0.96f, rimB = 0.66f)
+        for (prim in treeGlb.primitives) {
+            if (prim.vertexCount <= 0) continue
+            bindTex(if (prim.textureId != 0) prim.textureId else texWhite)
+            bindBufferAttribs(prim.buffer)
+            for (inst in palmTreeInstances) {
+                if (inst.trackS < sMin || inst.trackS > sMax) continue
+                uploadModelAndMvp(inst.matrix)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, prim.vertexCount)
+            }
+            unbindBufferAttribs()
+        }
+    }
+
+    private fun drawSortedZoneGlbBatches(sMin: Float, sMax: Float) {
+        if (zoneGlbInstances.isEmpty()) return
+        GLES20.glUniform1f(uUseLightingLoc, 1f)
+        var idx = 0
+        val n = zoneGlbInstances.size
+        while (idx < n) {
+            val model = zoneGlbInstances[idx].model
+            var groupEnd = idx + 1
+            while (groupEnd < n && zoneGlbInstances[groupEnd].model === model) {
+                groupEnd++
+            }
+            val rep = zoneGlbInstances[idx]
+            setMaterial(
+                specPow = rep.specPow,
+                specStr = rep.specStr,
+                rimStr = rep.rimStr,
+                envStr = rep.envStr
+            )
+            for (prim in model.primitives) {
+                if (prim.vertexCount <= 0) continue
+                bindTex(if (prim.textureId != 0) prim.textureId else texWhite)
+                bindBufferAttribs(prim.buffer)
+                for (k in idx until groupEnd) {
+                    val inst = zoneGlbInstances[k]
+                    if (inst.trackS + inst.cullHalfSpan < sMin || inst.trackS - inst.cullHalfSpan > sMax) continue
+                    uploadModelAndMvp(inst.matrix)
+                    GLES20.glUniform4f(uColorLoc, inst.r, inst.g, inst.b, 1f)
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, prim.vertexCount)
+                }
+                unbindBufferAttribs()
+            }
+            idx = groupEnd
+        }
+    }
+
+    private fun buildBillboardMatrix(pos: Vec3, eyePos: Vec3, widthM: Float, heightM: Float): FloatArray {
+        val toCam = (eyePos - pos).normalized()
+        var right = Vec3(0f, 1f, 0f).cross(toCam)
+        if (right.length() < 0.001f) right = Vec3(1f, 0f, 0f) else right = right.normalized()
+        val up = toCam.cross(right).normalized()
+        val m = FloatArray(16)
+        m[0] = right.x * widthM; m[1] = right.y * widthM; m[2] = right.z * widthM; m[3] = 0f
+        m[4] = up.x * heightM;   m[5] = up.y * heightM;   m[6] = up.z * heightM;   m[7] = 0f
+        m[8] = toCam.x;          m[9] = toCam.y;          m[10] = toCam.z;         m[11] = 0f
+        m[12] = pos.x;           m[13] = pos.y;           m[14] = pos.z;           m[15] = 1f
+        return m
+    }
+
+    private fun drawLanternGlowHalosAndSpeedFx(
+        snap: RenderSnapshot,
+        eyePos: Vec3,
+        sMin: Float,
+        sMax: Float
+    ) {
+        val qBuf = billboardQuadBuffer ?: return
+        val hasLanterns = lanternGlowPositions.isNotEmpty()
+        val speedNorm = ((snap.speedMps - 14f) / 36f).coerceIn(0f, 1.35f)
+        val fxIntensity = if (snap.isBoosting) (speedNorm + 0.45f).coerceIn(0.45f, 1.45f) else speedNorm
+        if (!hasLanterns && fxIntensity <= 0.04f) return
+
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+        GLES20.glDepthMask(false)
+        GLES20.glUniform1f(uUseLightingLoc, 0f)
+        GLES20.glUniform1f(uShadowEnabledLoc, 0f)
+
+        if (hasLanterns) {
+            val pulse = 0.88f + 0.12f * sin(snap.timeSec * 5.2f)
+            setMaterial(specPow = 8f, specStr = 0f, rimStr = 0f, envStr = 0f, emR = 0.9f, emG = 0.6f, emB = 0.15f)
+            GLES20.glUniform4f(uColorLoc, 1.0f, 0.82f, 0.42f, 0.58f * pulse)
+            bindTex(texSparkle)
+            bindBufferAttribs(qBuf)
+            for (lg in lanternGlowPositions) {
+                if (lg.trackS < sMin || lg.trackS > sMax) continue
+                val m = buildBillboardMatrix(lg.pos, eyePos, 2.3f * pulse, 2.3f * pulse)
+                uploadModelAndMvp(m)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+            }
+            unbindBufferAttribs()
+        }
+
+        if (fxIntensity > 0.05f) {
+            val fwd = snap.cameraForward.normalized()
+            val right = snap.cameraRight.normalized()
+            val up = snap.cameraUp.normalized()
+            val streamSpeed = 16f + snap.speedMps * 1.4f
+            val activeParticles = ((14 + (fxIntensity * 30f).toInt())).coerceAtMost(56)
+
+            // Speed-tied 3D sparkle streaks (Sparkle_283.png)
+            bindTex(texSparkle)
+            setMaterial(specPow = 8f, specStr = 0f, rimStr = 0f, envStr = 0f, emR = 0.25f, emG = 0.85f, emB = 1.0f)
+            bindBufferAttribs(qBuf)
+            for (i in 0 until activeParticles) {
+                val s0 = speedSparkleSeeds[i * 3]
+                val s1 = speedSparkleSeeds[i * 3 + 1]
+                val s2 = speedSparkleSeeds[i * 3 + 2]
+                val theta = s0 * 2f * PI.toFloat()
+                val radius = if (snap.isBoosting) 1.35f + s1 * 2.5f else 1.75f + s1 * 2.6f
+                val depthZ = 1.8f + ((1f - ((s2 + snap.timeSec * (streamSpeed / 22f)) % 1f)) * 20f)
+                val radial = right * cos(theta) + up * sin(theta)
+                val pPos = eyePos + fwd * depthZ + radial * radius
+                val sparkScale = (0.14f + s1 * 0.16f) * fxIntensity.coerceAtLeast(0.45f)
+                val alpha = (0.28f + 0.45f * fxIntensity.coerceIn(0f, 1f)) * (1f - (depthZ - 1.8f) / 20f)
+                if (snap.isBoosting) {
+                    GLES20.glUniform4f(uColorLoc, 0.36f, 0.96f, 1.0f, alpha.coerceIn(0f, 0.9f))
+                } else {
+                    GLES20.glUniform4f(uColorLoc, 0.88f, 0.96f, 1.0f, alpha.coerceIn(0f, 0.8f))
+                }
+                val m = buildBillboardMatrix(pPos, eyePos, sparkScale, sparkScale)
+                uploadModelAndMvp(m)
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+            }
+            unbindBufferAttribs()
+
+            // Crisp stretched anime speed-lines around peripheral field
+            if (fxIntensity > 0.28f) {
+                val lineCount = ((fxIntensity * 24f).toInt()).coerceIn(6, 28)
+                bindTex(texWhite)
+                bindBufferAttribs(qBuf)
+                val streakLen = 1.6f + fxIntensity * 2.6f
+                for (i in 0 until lineCount) {
+                    val s0 = speedSparkleSeeds[(i + 20) % 56 * 3]
+                    val s1 = speedSparkleSeeds[(i + 20) % 56 * 3 + 1]
+                    val s2 = speedSparkleSeeds[(i + 20) % 56 * 3 + 2]
+                    val theta = s0 * 2f * PI.toFloat()
+                    val radius = 1.55f + s1 * 1.45f
+                    val depthZ = 2.0f + ((1f - ((s2 + snap.timeSec * (streamSpeed / 16f)) % 1f)) * 16f)
+                    val radial = (right * cos(theta) + up * sin(theta)).normalized()
+                    val tangent = fwd.cross(radial).normalized()
+                    val pPos = eyePos + fwd * depthZ + radial * radius
+                    val alpha = (0.16f + 0.36f * fxIntensity.coerceIn(0f, 1f)) * (1f - (depthZ - 2.0f) / 16f)
+                    if (snap.isBoosting) {
+                        GLES20.glUniform4f(uColorLoc, 0.22f, 0.94f, 1.0f, alpha.coerceIn(0f, 0.72f))
+                    } else {
+                        GLES20.glUniform4f(uColorLoc, 0.92f, 0.97f, 1.0f, alpha.coerceIn(0f, 0.55f))
+                    }
+                    val lm = FloatArray(16)
+                    val thick = 0.020f
+                    lm[0] = tangent.x * thick; lm[1] = tangent.y * thick; lm[2] = tangent.z * thick; lm[3] = 0f
+                    lm[4] = fwd.x * streakLen; lm[5] = fwd.y * streakLen; lm[6] = fwd.z * streakLen; lm[7] = 0f
+                    lm[8] = -radial.x;         lm[9] = -radial.y;         lm[10] = -radial.z;        lm[11] = 0f
+                    lm[12] = pPos.x;           lm[13] = pPos.y;           lm[14] = pPos.z;           lm[15] = 1f
+                    uploadModelAndMvp(lm)
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
+                }
+                unbindBufferAttribs()
+            }
+        }
+
+        GLES20.glDepthMask(true)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glUniform1f(uUseLightingLoc, 1f)
+        GLES20.glUniform1f(uShadowEnabledLoc, if (shadowReady) 1f else 0f)
+    }
+
+    private fun drawSonicGlbAvatar(snap: RenderSnapshot, model: GlbModel, eyePos: Vec3) {
         val fwd = snap.playerForward.normalized()
         val up = snap.playerUp.normalized()
         val left = up.cross(fwd).normalized()
         val orthoUp = fwd.cross(left).normalized()
+
+        val boostGlow = if (snap.isBoosting) 1f else 0f
+        setMaterial(
+            specPow = 52f,
+            specStr = 0.72f + boostGlow * 0.22f,
+            rimStr = 0.76f + boostGlow * 0.34f,
+            envStr = 0.46f,
+            rimR = 0.28f,
+            rimG = 0.90f,
+            rimB = 1.0f,
+            emR = boostGlow * 0.06f,
+            emG = boostGlow * 0.22f,
+            emB = boostGlow * 0.34f
+        )
 
         if (snap.thirdPersonGlb || !model.hasSplitFirstPersonLegs) {
             val basis = FloatArray(16)
@@ -941,8 +1375,7 @@ class SonicGlRenderer(
             }
 
             Matrix.multiplyMM(modelMatrix, 0, basis, 0, animMat, 0)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            uploadModelAndMvp(modelMatrix)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
             GLES20.glUniform1f(uUseLightingLoc, 1f)
             drawGlbModel(model)
@@ -977,8 +1410,7 @@ class SonicGlRenderer(
             Matrix.translateM(legMat, 0, pivotX, 0.58f, 0f)
             Matrix.rotateM(legMat, 0, rotDeg, 1f, 0f, 0f)
             Matrix.multiplyMM(modelMatrix, 0, basis, 0, legMat, 0)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            uploadModelAndMvp(modelMatrix)
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
             GLES20.glUniform1f(uUseLightingLoc, 1f)
             drawTrianglesBuffer(buf, count)
@@ -986,7 +1418,6 @@ class SonicGlRenderer(
 
         for (prim in model.primitives) {
             bindTex(if (prim.textureId != 0) prim.textureId else texWhite)
-            // +X in model maps to player's left leg; -X maps to player's right leg
             drawFpLeg(prim.fpLeftLegBuffer, prim.fpLeftLegVertexCount, 0.105f, leftLegDeg)
             drawFpLeg(prim.fpRightLegBuffer, prim.fpRightLegVertexCount, -0.105f, rightLegDeg)
         }
@@ -995,12 +1426,14 @@ class SonicGlRenderer(
         val handLGlb = sonicHandLeftGlb
         val handRGlb = sonicHandRightGlb
         if (handLGlb != null && handRGlb != null) {
-            drawDedicatedVrGlove(snap, handLGlb, snap.leftHand, -1f)
-            drawDedicatedVrGlove(snap, handRGlb, snap.rightHand, 1f)
+            drawDedicatedVrGlove(snap, handLGlb, snap.leftHand, -1f, eyePos)
+            drawDedicatedVrGlove(snap, handRGlb, snap.rightHand, 1f, eyePos)
         } else if (model.hasSplitFirstPersonGloves) {
             Matrix.setIdentityM(viewMatrix, 0)
             val vpCam = FloatArray(16)
             Matrix.multiplyMM(vpCam, 0, projMatrix, 0, viewMatrix, 0)
+            GLES20.glUniform3f(uCameraPosLoc, 0f, 0f, 0f)
+            GLES20.glUniform1f(uShadowEnabledLoc, 0f)
             fun drawFpGlove(
                 buf: FloatBuffer?,
                 count: Int,
@@ -1017,6 +1450,7 @@ class SonicGlRenderer(
                 Matrix.rotateM(modelMatrix, 0, -hand.vz * 5f, 1f, 0f, 0f)
                 Matrix.scaleM(modelMatrix, 0, 1.05f, 1.05f, 1.05f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 if (snap.isBoosting) {
                     GLES20.glUniform4f(uColorLoc, 0.72f, 0.96f, 1.0f, 1f)
@@ -1031,8 +1465,10 @@ class SonicGlRenderer(
                 drawFpGlove(prim.fpLeftGloveBuffer, prim.fpLeftGloveVertexCount, snap.leftHand, -1f)
                 drawFpGlove(prim.fpRightGloveBuffer, prim.fpRightGloveVertexCount, snap.rightHand, 1f)
             }
+            GLES20.glUniform3f(uCameraPosLoc, eyePos.x, eyePos.y, eyePos.z)
+            GLES20.glUniform1f(uShadowEnabledLoc, if (shadowReady) 1f else 0f)
         } else {
-            drawVrGlovedHandsAndShoes(snap, includeShoes = false)
+            drawVrGlovedHandsAndShoes(snap, eyePos, includeShoes = false)
         }
     }
 
@@ -1040,11 +1476,21 @@ class SonicGlRenderer(
         snap: RenderSnapshot,
         handModel: GlbModel,
         hand: com.example.game.model.HandSample,
-        sideSign: Float
+        sideSign: Float,
+        eyePos: Vec3
     ) {
+        val boostGlow = if (snap.isBoosting) 1f else 0f
+        setMaterial(
+            specPow = 54f, specStr = 0.70f, rimStr = 0.78f + boostGlow * 0.30f, envStr = 0.44f,
+            rimR = 0.30f, rimG = 0.92f, rimB = 1.0f,
+            emR = boostGlow * 0.08f, emG = boostGlow * 0.25f, emB = boostGlow * 0.38f
+        )
         Matrix.setIdentityM(viewMatrix, 0)
         val vpCam = FloatArray(16)
         Matrix.multiplyMM(vpCam, 0, projMatrix, 0, viewMatrix, 0)
+        GLES20.glUniform3f(uCameraPosLoc, 0f, 0f, 0f)
+        GLES20.glUniform1f(uShadowEnabledLoc, 0f)
+
         val worldX = hand.x * 0.34f
         val worldY = -0.22f + hand.y * 0.32f
         val worldZ = -0.50f - hand.z * 0.24f
@@ -1053,6 +1499,7 @@ class SonicGlRenderer(
         Matrix.rotateM(modelMatrix, 0, sideSign * -10f + hand.vy * 4f, 0f, 0f, 1f)
         Matrix.rotateM(modelMatrix, 0, -hand.vz * 5f, 1f, 0f, 0f)
         Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
         if (snap.isBoosting) {
             GLES20.glUniform4f(uColorLoc, 0.72f, 0.96f, 1.0f, 1f)
@@ -1061,6 +1508,9 @@ class SonicGlRenderer(
         }
         GLES20.glUniform1f(uUseLightingLoc, 1f)
         drawGlbModel(handModel)
+
+        GLES20.glUniform3f(uCameraPosLoc, eyePos.x, eyePos.y, eyePos.z)
+        GLES20.glUniform1f(uShadowEnabledLoc, if (shadowReady) 1f else 0f)
     }
 
     private fun drawCheeseCompanion(snap: RenderSnapshot, eyePos: Vec3) {
@@ -1086,22 +1536,26 @@ class SonicGlRenderer(
         Matrix.setIdentityM(rot, 0)
         Matrix.rotateM(rot, 0, sin(snap.timeSec * 4.5f) * 8f, 0f, 0f, 1f)
         Matrix.multiplyMM(modelMatrix, 0, basis, 0, rot, 0)
-        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+        uploadModelAndMvp(modelMatrix)
         GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
         GLES20.glUniform1f(uUseLightingLoc, 1f)
+        setMaterial(specPow = 38f, specStr = 0.46f, rimStr = 0.62f, envStr = 0.32f, rimR = 0.56f, rimG = 0.94f, rimB = 1.0f)
         drawGlbModel(cheese)
     }
 
     private fun drawGoalGate(pos: Vec3, timeSec: Float) {
+        setMaterial(
+            specPow = 74f, specStr = 1.08f, rimStr = 0.68f, envStr = 1.40f,
+            rimR = 1.0f, rimG = 0.92f, rimB = 0.42f,
+            emR = 0.22f, emG = 0.16f, emB = 0.02f
+        )
         val rGlb = ringGlb
         if (rGlb != null) {
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, pos.x, pos.y + 3.4f, pos.z)
             Matrix.rotateM(modelMatrix, 0, timeSec * 70f, 0f, 1f, 0f)
             Matrix.scaleM(modelMatrix, 0, 5.6f, 5.6f, 5.6f)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            uploadModelAndMvp(modelMatrix)
             GLES20.glUniform4f(uColorLoc, 1.0f, 0.96f, 0.55f, 1f)
             GLES20.glUniform1f(uUseLightingLoc, 1f)
             drawGlbModel(rGlb)
@@ -1113,29 +1567,30 @@ class SonicGlRenderer(
             Matrix.translateM(modelMatrix, 0, pos.x, pos.y + 3.4f, pos.z)
             Matrix.rotateM(modelMatrix, 0, timeSec * 70f, 0f, 1f, 0f)
             Matrix.scaleM(modelMatrix, 0, 3.3f, 3.3f, 3.3f)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            uploadModelAndMvp(modelMatrix)
             GLES20.glUniform4f(uColorLoc, 1.0f, 0.88f, 0.12f, 1f)
             GLES20.glUniform1f(uUseLightingLoc, 1f)
             drawTrianglesBuffer(buf, ringVertexCount)
         }
     }
 
-    private fun drawVrGlovedHandsAndShoes(snap: RenderSnapshot, includeShoes: Boolean = true) {
+    private fun drawVrGlovedHandsAndShoes(snap: RenderSnapshot, eyePos: Vec3, includeShoes: Boolean = true) {
         val handLGlb = sonicHandLeftGlb
         val handRGlb = sonicHandRightGlb
         if (handLGlb != null && handRGlb != null) {
-            drawDedicatedVrGlove(snap, handLGlb, snap.leftHand, -1f)
-            drawDedicatedVrGlove(snap, handRGlb, snap.rightHand, 1f)
+            drawDedicatedVrGlove(snap, handLGlb, snap.leftHand, -1f, eyePos)
+            drawDedicatedVrGlove(snap, handRGlb, snap.rightHand, 1f, eyePos)
             if (!includeShoes) return
         }
 
         Matrix.setIdentityM(viewMatrix, 0)
         val vpCam = FloatArray(16)
         Matrix.multiplyMM(vpCam, 0, projMatrix, 0, viewMatrix, 0)
+        GLES20.glUniform3f(uCameraPosLoc, 0f, 0f, 0f)
+        GLES20.glUniform1f(uShadowEnabledLoc, 0f)
+        setMaterial(specPow = 52f, specStr = 0.68f, rimStr = 0.72f, envStr = 0.42f, rimR = 0.30f, rimG = 0.92f, rimB = 1.0f)
         bindTex(texWhite)
 
-        // White Sonic Gloves + Cuffs only (no nose sphere, no arms)
         fun renderHand(xNorm: Float, yNorm: Float, zNorm: Float) {
             val worldX = xNorm * 0.34f
             val worldY = -0.22f + yNorm * 0.32f
@@ -1146,6 +1601,7 @@ class SonicGlRenderer(
                 Matrix.translateM(modelMatrix, 0, worldX, worldY, worldZ)
                 Matrix.scaleM(modelMatrix, 0, 0.068f, 0.056f, 0.090f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 if (snap.isBoosting) {
                     GLES20.glUniform4f(uColorLoc, 0.55f, 0.96f, 1.0f, 0.98f)
@@ -1161,6 +1617,7 @@ class SonicGlRenderer(
                 Matrix.translateM(modelMatrix, 0, worldX, worldY - 0.008f, worldZ + 0.065f)
                 Matrix.scaleM(modelMatrix, 0, 0.060f, 0.060f, 0.095f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 0.88f, 0.93f, 0.99f, 1f)
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
@@ -1173,7 +1630,11 @@ class SonicGlRenderer(
             renderHand(snap.rightHand.x, snap.rightHand.y, snap.rightHand.z)
         }
 
-        if (!includeShoes) return
+        if (!includeShoes) {
+            GLES20.glUniform3f(uCameraPosLoc, eyePos.x, eyePos.y, eyePos.z)
+            GLES20.glUniform1f(uShadowEnabledLoc, if (shadowReady) 1f else 0f)
+            return
+        }
 
         val shoeView = FloatArray(16)
         Matrix.setRotateM(shoeView, 0, -snap.headPitchDeg, 1f, 0f, 0f)
@@ -1187,6 +1648,7 @@ class SonicGlRenderer(
                 Matrix.translateM(modelMatrix, 0, xPos, -1.04f, -0.30f + zStep * 0.5f)
                 Matrix.scaleM(modelMatrix, 0, 0.035f, 0.42f, 0.035f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpShoes, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 0.08f, 0.42f, 0.94f, 1f)
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
@@ -1197,6 +1659,7 @@ class SonicGlRenderer(
                 Matrix.translateM(modelMatrix, 0, xPos, -1.25f, -0.36f + zStep)
                 Matrix.scaleM(modelMatrix, 0, 0.085f, 0.058f, 0.165f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpShoes, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 0.92f, 0.12f, 0.16f, 1f)
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
@@ -1205,6 +1668,7 @@ class SonicGlRenderer(
                 Matrix.translateM(modelMatrix, 0, xPos, -1.29f, -0.36f + zStep)
                 Matrix.scaleM(modelMatrix, 0, 0.09f, 0.025f, 0.172f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpShoes, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 0.97f, 0.98f, 1f, 1f)
                 drawTrianglesBuffer(buf, sphereVertexCount)
@@ -1215,6 +1679,7 @@ class SonicGlRenderer(
                 Matrix.rotateM(modelMatrix, 0, 90f, 0f, 1f, 0f)
                 Matrix.scaleM(modelMatrix, 0, 0.082f, 0.068f, 0.095f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpShoes, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uModelLoc, 1, false, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
@@ -1223,6 +1688,196 @@ class SonicGlRenderer(
         }
         renderShoe(-0.14f, stride)
         renderShoe(0.14f, -stride)
+        GLES20.glUniform3f(uCameraPosLoc, eyePos.x, eyePos.y, eyePos.z)
+        GLES20.glUniform1f(uShadowEnabledLoc, if (shadowReady) 1f else 0f)
+    }
+
+    private fun initShadowFbo() {
+        shadowReady = false
+        val fbos = IntArray(1)
+        val texs = IntArray(1)
+        val rbs = IntArray(1)
+        GLES20.glGenFramebuffers(1, fbos, 0)
+        GLES20.glGenTextures(1, texs, 0)
+        GLES20.glGenRenderbuffers(1, rbs, 0)
+        shadowFbo = fbos[0]
+        shadowColorTex = texs[0]
+        shadowDepthRb = rbs[0]
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, shadowColorTex)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA,
+            shadowMapSize, shadowMapSize, 0,
+            GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null
+        )
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, shadowDepthRb)
+        GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, shadowMapSize, shadowMapSize)
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, shadowFbo)
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, shadowColorTex, 0)
+        GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT, GLES20.GL_RENDERBUFFER, shadowDepthRb)
+
+        val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+        shadowReady = (status == GLES20.GL_FRAMEBUFFER_COMPLETE)
+    }
+
+    private fun renderShadowPass(snap: RenderSnapshot) {
+        if (!shadowReady || shadowProgram == 0) return
+        val rawTarget = snap.playerPos + snap.cameraForward * 14f
+        val snapStep = 0.5f
+        val cx = kotlin.math.floor(rawTarget.x / snapStep) * snapStep
+        val cy = rawTarget.y
+        val cz = kotlin.math.floor(rawTarget.z / snapStep) * snapStep
+        val lPosX = cx + sunLightDir.x * 68f
+        val lPosY = cy + sunLightDir.y * 68f
+        val lPosZ = cz + sunLightDir.z * 68f
+
+        Matrix.setLookAtM(lightViewMatrix, 0, lPosX, lPosY, lPosZ, cx, cy, cz, 0f, 1f, 0f)
+        Matrix.orthoM(lightProjMatrix, 0, -44f, 44f, -44f, 44f, 2f, 145f)
+        Matrix.multiplyMM(lightVpMatrix, 0, lightProjMatrix, 0, lightViewMatrix, 0)
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, shadowFbo)
+        GLES20.glViewport(0, 0, shadowMapSize, shadowMapSize)
+        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glClearColor(1f, 1f, 1f, 1f)
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+
+        GLES20.glUseProgram(shadowProgram)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texWhite)
+        GLES20.glUniform1i(sTexLoc, 0)
+        GLES20.glUniformMatrix4fv(sMvpLoc, 1, false, lightVpMatrix, 0)
+
+        fun drawShadowBuffer(buf: FloatBuffer?, count: Int) {
+            if (buf == null || count <= 0) return
+            val stride = 11 * 4
+            buf.position(0)
+            GLES20.glEnableVertexAttribArray(sPosLoc)
+            GLES20.glVertexAttribPointer(sPosLoc, 3, GLES20.GL_FLOAT, false, stride, buf)
+            buf.position(9)
+            GLES20.glEnableVertexAttribArray(sUvLoc)
+            GLES20.glVertexAttribPointer(sUvLoc, 2, GLES20.GL_FLOAT, false, stride, buf)
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count)
+            GLES20.glDisableVertexAttribArray(sPosLoc)
+            GLES20.glDisableVertexAttribArray(sUvLoc)
+        }
+
+        drawShadowBuffer(trackBuffer, trackVertexCount)
+        drawShadowBuffer(bridgeBuffer, bridgeVertexCount)
+        drawShadowBuffer(rampBuffer, rampVertexCount)
+        drawShadowBuffer(hillBuffer, hillVertexCount)
+        drawShadowBuffer(railBuffer, railVertexCount)
+        drawShadowBuffer(grindRailBuffer, grindRailVertexCount)
+        drawShadowBuffer(propBuffer, propVertexCount)
+
+        val shMin = snap.playerTrackS - 32f
+        val shMax = snap.playerTrackS + 72f
+
+        palmTreeGlb?.let { tree ->
+            if (snap.zone.info.id == "emerald_loopway") {
+                for (prim in tree.primitives) {
+                    if (prim.vertexCount <= 0) continue
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (prim.textureId != 0) prim.textureId else texWhite)
+                    val stride = 11 * 4
+                    prim.buffer.position(0)
+                    GLES20.glEnableVertexAttribArray(sPosLoc)
+                    GLES20.glVertexAttribPointer(sPosLoc, 3, GLES20.GL_FLOAT, false, stride, prim.buffer)
+                    prim.buffer.position(9)
+                    GLES20.glEnableVertexAttribArray(sUvLoc)
+                    GLES20.glVertexAttribPointer(sUvLoc, 2, GLES20.GL_FLOAT, false, stride, prim.buffer)
+                    for (inst in palmTreeInstances) {
+                        if (inst.trackS < shMin || inst.trackS > shMax) continue
+                        Matrix.multiplyMM(shadowMvpMatrix, 0, lightVpMatrix, 0, inst.matrix, 0)
+                        GLES20.glUniformMatrix4fv(sMvpLoc, 1, false, shadowMvpMatrix, 0)
+                        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, prim.vertexCount)
+                    }
+                    GLES20.glDisableVertexAttribArray(sPosLoc)
+                    GLES20.glDisableVertexAttribArray(sUvLoc)
+                }
+            }
+        }
+
+        var idx = 0
+        val n = zoneGlbInstances.size
+        while (idx < n) {
+            val model = zoneGlbInstances[idx].model
+            var groupEnd = idx + 1
+            while (groupEnd < n && zoneGlbInstances[groupEnd].model === model) groupEnd++
+            for (prim in model.primitives) {
+                if (prim.vertexCount <= 0) continue
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (prim.textureId != 0) prim.textureId else texWhite)
+                val stride = 11 * 4
+                prim.buffer.position(0)
+                GLES20.glEnableVertexAttribArray(sPosLoc)
+                GLES20.glVertexAttribPointer(sPosLoc, 3, GLES20.GL_FLOAT, false, stride, prim.buffer)
+                prim.buffer.position(9)
+                GLES20.glEnableVertexAttribArray(sUvLoc)
+                GLES20.glVertexAttribPointer(sUvLoc, 2, GLES20.GL_FLOAT, false, stride, prim.buffer)
+                for (k in idx until groupEnd) {
+                    val inst = zoneGlbInstances[k]
+                    if (inst.trackS + inst.cullHalfSpan < shMin || inst.trackS - inst.cullHalfSpan > shMax) continue
+                    Matrix.multiplyMM(shadowMvpMatrix, 0, lightVpMatrix, 0, inst.matrix, 0)
+                    GLES20.glUniformMatrix4fv(sMvpLoc, 1, false, shadowMvpMatrix, 0)
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, prim.vertexCount)
+                }
+                GLES20.glDisableVertexAttribArray(sPosLoc)
+                GLES20.glDisableVertexAttribArray(sUvLoc)
+            }
+            idx = groupEnd
+        }
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texWhite)
+        val activeGlb = customSonicGlb ?: defaultSonicGlb
+        if (activeGlb != null && snap.thirdPersonGlb) {
+            val fwd = snap.playerForward.normalized()
+            val up = snap.playerUp.normalized()
+            val left = up.cross(fwd).normalized()
+            val orthoUp = fwd.cross(left).normalized()
+            val basis = FloatArray(16)
+            basis[0] = left.x;    basis[1] = left.y;    basis[2] = left.z;    basis[3] = 0f
+            basis[4] = orthoUp.x; basis[5] = orthoUp.y; basis[6] = orthoUp.z; basis[7] = 0f
+            basis[8] = fwd.x;     basis[9] = fwd.y;     basis[10] = fwd.z;    basis[11] = 0f
+            basis[12] = snap.playerGroundPos.x; basis[13] = snap.playerGroundPos.y; basis[14] = snap.playerGroundPos.z; basis[15] = 1f
+            Matrix.multiplyMM(shadowMvpMatrix, 0, lightVpMatrix, 0, basis, 0)
+            GLES20.glUniformMatrix4fv(sMvpLoc, 1, false, shadowMvpMatrix, 0)
+            for (prim in activeGlb.primitives) {
+                drawShadowBuffer(prim.buffer, prim.vertexCount)
+            }
+        }
+
+        for (entity in snap.zone.entities) {
+            if (entity.collectedOrDestroyed) continue
+            if (entity.trackS < shMin || entity.trackS > shMax) continue
+            if (entity.type == EntityType.EGGPAWN || entity.type == EntityType.BEETON || entity.type == EntityType.SPINNER || entity.type == EntityType.MOTO_BOT) {
+                val glb = when (entity.type) {
+                    EntityType.SPINNER -> spinnerGlb
+                    EntityType.EGGPAWN -> eggpawnGlb ?: motobotGlb
+                    EntityType.BEETON -> beetonGlb ?: motobotGlb
+                    else -> motobotGlb
+                }
+                if (glb != null) {
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    val yOff = if (entity.type == EntityType.EGGPAWN) -0.85f else if (entity.type == EntityType.MOTO_BOT) -0.55f else 0f
+                    Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + yOff, entity.pos.z)
+                    Matrix.multiplyMM(shadowMvpMatrix, 0, lightVpMatrix, 0, modelMatrix, 0)
+                    GLES20.glUniformMatrix4fv(sMvpLoc, 1, false, shadowMvpMatrix, 0)
+                    for (prim in glb.primitives) {
+                        drawShadowBuffer(prim.buffer, prim.vertexCount)
+                    }
+                }
+            }
+        }
+
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
     }
 
     private fun drawComfortVignettePass(alpha: Float, boostPulse: Float) {
@@ -1241,8 +1896,7 @@ class SonicGlRenderer(
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
 
-    private fun drawTrianglesBuffer(buf: FloatBuffer, count: Int) {
-        if (count <= 0) return
+    private fun bindBufferAttribs(buf: FloatBuffer) {
         val stride = 11 * 4
         buf.position(0)
         GLES20.glEnableVertexAttribArray(aPosLoc)
@@ -1259,13 +1913,20 @@ class SonicGlRenderer(
         buf.position(9)
         GLES20.glEnableVertexAttribArray(aUvLoc)
         GLES20.glVertexAttribPointer(aUvLoc, 2, GLES20.GL_FLOAT, false, stride, buf)
+    }
 
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count)
-
+    private fun unbindBufferAttribs() {
         GLES20.glDisableVertexAttribArray(aPosLoc)
         GLES20.glDisableVertexAttribArray(aNormLoc)
         GLES20.glDisableVertexAttribArray(aColorLoc)
         GLES20.glDisableVertexAttribArray(aUvLoc)
+    }
+
+    private fun drawTrianglesBuffer(buf: FloatBuffer, count: Int) {
+        if (count <= 0) return
+        bindBufferAttribs(buf)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count)
+        unbindBufferAttribs()
     }
 
     private fun buildBasisMatrix(pos: Vec3, fwd: Vec3, up: Vec3): FloatArray {
@@ -1286,6 +1947,10 @@ class SonicGlRenderer(
         val bridgeFloats = ArrayList<Float>()
         val rampFloats = ArrayList<Float>()
         val wallFloats = ArrayList<Float>()
+        val grindRailFloats = ArrayList<Float>()
+        val dashPadFloats = ArrayList<Float>()
+        val dashBeltFloats = ArrayList<Float>()
+        val dashRingFloats = ArrayList<Float>()
         val barkFloats = ArrayList<Float>()
         val canopyFloats = ArrayList<Float>()
         val wfFloats = ArrayList<Float>()
@@ -1297,6 +1962,7 @@ class SonicGlRenderer(
         val lanternFloats = ArrayList<Float>()
         palmTreeInstances.clear()
         zoneGlbInstances.clear()
+        lanternGlowPositions.clear()
 
         val zoneId = zone.info.id
         val isForest = zoneId == "sakura_forest"
@@ -1505,6 +2171,45 @@ class SonicGlRenderer(
                 pushTriUv(trackFloats, ra, nRa, tintR, tintG, tintB, 0.9f, v0, rbOuter, nRbOuter, 0.86f, 0.92f, 0.86f, 1f, v1, raOuter, nRaOuter, 0.86f, 0.92f, 0.86f, 1f, v0)
                 pushTriUv(trackFloats, ra, nRa, tintR, tintG, tintB, 0.9f, v0, rb, nRb, tintR, tintG, tintB, 0.9f, v1, rbOuter, nRbOuter, 0.86f, 0.92f, 0.86f, 1f, v1)
 
+                if (a.isBoostPad) {
+                    val beltHw = a.halfWidth * 0.42f
+                    val beltHwB = b.halfWidth * 0.42f
+                    val baL = a.pos - a.right * beltHw + a.up * 0.03f
+                    val baR = a.pos + a.right * beltHw + a.up * 0.03f
+                    val bbL = b.pos - b.right * beltHwB + b.up * 0.03f
+                    val bbR = b.pos + b.right * beltHwB + b.up * 0.03f
+                    val bv0 = a.s * 0.35f
+                    val bv1 = b.s * 0.35f
+                    pushTriUv(dashBeltFloats, baL, a.up, 1f, 1f, 1f, 0f, bv0, bbR, b.up, 1f, 1f, 1f, 1f, bv1, baR, a.up, 1f, 1f, 1f, 1f, bv0)
+                    pushTriUv(dashBeltFloats, baL, a.up, 1f, 1f, 1f, 0f, bv0, bbL, b.up, 1f, 1f, 1f, 0f, bv1, bbR, b.up, 1f, 1f, 1f, 1f, bv1)
+
+                    if (i % 3 == 0) {
+                        val padHw = a.halfWidth * 0.54f
+                        val padHwB = b.halfWidth * 0.54f
+                        val paL = a.pos - a.right * padHw + a.up * 0.048f
+                        val paR = a.pos + a.right * padHw + a.up * 0.048f
+                        val pbL = b.pos - b.right * padHwB + b.up * 0.048f
+                        val pbR = b.pos + b.right * padHwB + b.up * 0.048f
+                        pushTriUv(dashPadFloats, paL, a.up, 1f, 1f, 1f, 0f, 0f, pbR, b.up, 1f, 1f, 1f, 1f, 1f, paR, a.up, 1f, 1f, 1f, 1f, 0f)
+                        pushTriUv(dashPadFloats, paL, a.up, 1f, 1f, 1f, 0f, 0f, pbL, b.up, 1f, 1f, 1f, 0f, 1f, pbR, b.up, 1f, 1f, 1f, 1f, 1f)
+                    }
+
+                    if (i == 0 || !samples[i - 1].isBoostPad) {
+                        val rc = a.pos + a.up * 2.3f
+                        val rHalf = 2.35f
+                        val r00 = rc - a.right * rHalf - a.up * rHalf
+                        val r10 = rc + a.right * rHalf - a.up * rHalf
+                        val r11 = rc + a.right * rHalf + a.up * rHalf
+                        val r01 = rc - a.right * rHalf + a.up * rHalf
+                        val nF = a.forward
+                        val nB = a.forward * -1f
+                        pushTriUv(dashRingFloats, r00, nF, 1f, 1f, 1f, 0f, 1f, r10, nF, 1f, 1f, 1f, 1f, 1f, r11, nF, 1f, 1f, 1f, 1f, 0f)
+                        pushTriUv(dashRingFloats, r00, nF, 1f, 1f, 1f, 0f, 1f, r11, nF, 1f, 1f, 1f, 1f, 0f, r01, nF, 1f, 1f, 1f, 0f, 0f)
+                        pushTriUv(dashRingFloats, r00, nB, 1f, 1f, 1f, 0f, 1f, r11, nB, 1f, 1f, 1f, 1f, 0f, r10, nB, 1f, 1f, 1f, 1f, 1f)
+                        pushTriUv(dashRingFloats, r00, nB, 1f, 1f, 1f, 0f, 1f, r01, nB, 1f, 1f, 1f, 0f, 0f, r11, nB, 1f, 1f, 1f, 1f, 0f)
+                    }
+                }
+
                 if (!a.isLoop && !b.isLoop && !isCitadel) {
                     val dropMid = if (isForest) 4.6f else 4.2f
                     val flareMid = if (isForest) 7.4f else 3.2f
@@ -1557,7 +2262,9 @@ class SonicGlRenderer(
                         for (sideSign in listOf(-1f, 1f)) {
                             val stPos = a.pos + a.right * (sideSign * (a.halfWidth + 1.9f)) - Vec3(0f, 0.25f, 0f)
                             addCylinder(wallFloats, stPos + Vec3(0f, 0.9f, 0f), 0.22f, 0.32f, 1.8f, 10, 0.82f, 0.84f, 0.80f)
-                            addCylinder(lanternFloats, stPos + Vec3(0f, 2.02f, 0f), 0.28f, 0.28f, 0.45f, 8, 1.0f, 0.92f, 0.65f)
+                            val lanternMid = stPos + Vec3(0f, 2.02f, 0f)
+                            addCylinder(lanternFloats, lanternMid, 0.28f, 0.28f, 0.45f, 8, 1.0f, 0.92f, 0.65f)
+                            lanternGlowPositions.add(LanternGlowPos(a.s, lanternMid))
                             addCylinder(wallFloats, stPos + Vec3(0f, 2.45f, 0f), 0.08f, 0.62f, 0.52f, 8, 0.75f, 0.78f, 0.74f)
                         }
                     }
@@ -1626,7 +2333,7 @@ class SonicGlRenderer(
                                 val sc = 0.85f + (i % 4) * 0.10f
                                 Matrix.scaleM(mat, 0, sc, sc, sc)
                                 val (tr, tg, tb) = if (i % 5 == 0) Triple(0.88f, 0.65f, 1.0f) else Triple(1.0f, 0.76f, 0.90f)
-                                zoneGlbInstances.add(GlbInstance(a.s, sTree, mat, tr, tg, tb, cullHalfSpan = 12f))
+                                zoneGlbInstances.add(GlbInstance(a.s, sTree, mat, tr, tg, tb, cullHalfSpan = 12f, specPow = 16f, specStr = 0.12f, rimStr = 0.28f, envStr = 0.06f))
                             } else {
                                 // Sculpted multi-puff cherry blossom canopy
                                 addCylinder(barkFloats, base + Vec3(0f, 3.8f, 0f), 0.36f, 0.64f, 7.6f, 12, 0.60f, 0.42f, 0.28f)
@@ -1729,7 +2436,7 @@ class SonicGlRenderer(
                             Matrix.scaleM(local, 0, 1.4f, 1.15f, 1.4f)
                             val world = FloatArray(16)
                             Matrix.multiplyMM(world, 0, archBasis, 0, local, 0)
-                            zoneGlbInstances.add(GlbInstance(a.s, pModel, world))
+                            zoneGlbInstances.add(GlbInstance(a.s, pModel, world, specPow = 32f, specStr = 0.35f, rimStr = 0.28f, envStr = 0.22f))
                         }
                     }
                     archMossGlb?.let { archModel ->
@@ -1739,7 +2446,7 @@ class SonicGlRenderer(
                         Matrix.scaleM(local, 0, (span * 2.15f) / 4.2f, 1.2f, 1.4f)
                         val world = FloatArray(16)
                         Matrix.multiplyMM(world, 0, archBasis, 0, local, 0)
-                        zoneGlbInstances.add(GlbInstance(a.s, archModel, world))
+                        zoneGlbInstances.add(GlbInstance(a.s, archModel, world, specPow = 28f, specStr = 0.30f, rimStr = 0.26f, envStr = 0.18f))
                     }
                 }
 
@@ -1749,10 +2456,11 @@ class SonicGlRenderer(
                         val fPos = a.pos + a.right * (side * (a.halfWidth - 0.15f))
                         val fBasis = buildBasisMatrix(fPos, a.forward, a.up)
                         Matrix.scaleM(fBasis, 0, 1.0f, 1.0f, 1.4f)
-                        zoneGlbInstances.add(GlbInstance(a.s, fModel, fBasis))
+                        zoneGlbInstances.add(GlbInstance(a.s, fModel, fBasis, specPow = 20f, specStr = 0.22f, rimStr = 0.22f, envStr = 0.10f))
                         if (isForest) {
                             val lPos = fPos + a.up * 1.62f
                             addCylinder(lanternFloats, lPos, 0.22f, 0.18f, 0.40f, 8, 1.0f, 0.94f, 0.72f)
+                            lanternGlowPositions.add(LanternGlowPos(a.s, lPos))
                         }
                     }
                 }
@@ -1772,7 +2480,7 @@ class SonicGlRenderer(
                             Matrix.rotateM(mat, 0, (i * 41f) % 360f, 0f, 1f, 0f)
                             val sc = 0.95f + (i % 3) * 0.10f
                             Matrix.scaleM(mat, 0, sc, sc, sc)
-                            zoneGlbInstances.add(GlbInstance(a.s, sTree, mat, 1.0f, 0.74f, 0.89f, cullHalfSpan = 14f))
+                            zoneGlbInstances.add(GlbInstance(a.s, sTree, mat, 1.0f, 0.74f, 0.89f, cullHalfSpan = 14f, specPow = 16f, specStr = 0.12f, rimStr = 0.28f, envStr = 0.06f))
                         }
                     }
                 }
@@ -1796,7 +2504,7 @@ class SonicGlRenderer(
                             isCitadel -> Triple(0.95f, 1.0f, 1.0f)
                             else -> Triple(1.0f, 1.0f, 1.0f)
                         }
-                        zoneGlbInstances.add(GlbInstance(a.s, rModel, mat, rr, rg, rb, cullHalfSpan = if (isForest) 28f else 8f))
+                        zoneGlbInstances.add(GlbInstance(a.s, rModel, mat, rr, rg, rb, cullHalfSpan = if (isForest) 28f else 8f, specPow = 22f, specStr = 0.20f, rimStr = 0.22f, envStr = 0.12f))
                     }
                 } else if (i % 34 == 11 && pillarBrokenGlb != null) {
                     val pbModel = pillarBrokenGlb!!
@@ -1807,7 +2515,7 @@ class SonicGlRenderer(
                         Matrix.setIdentityM(mat, 0)
                         Matrix.translateM(mat, 0, pbPos.x, pbPos.y, pbPos.z)
                         Matrix.rotateM(mat, 0, (i * 34f) % 360f, 0f, 1f, 0f)
-                        zoneGlbInstances.add(GlbInstance(a.s, pbModel, mat))
+                        zoneGlbInstances.add(GlbInstance(a.s, pbModel, mat, specPow = 28f, specStr = 0.28f, rimStr = 0.24f, envStr = 0.16f))
                     }
                 }
             }
@@ -1840,7 +2548,11 @@ class SonicGlRenderer(
                     r = lrColR,
                     g = lrColG,
                     b = lrColB,
-                    cullHalfSpan = 90f
+                    cullHalfSpan = 90f,
+                    specPow = 34f,
+                    specStr = 0.38f,
+                    rimStr = 0.28f,
+                    envStr = 0.22f
                 )
             )
         }
@@ -1894,12 +2606,12 @@ class SonicGlRenderer(
                 val segVec = pB - pA
                 val segLen = segVec.length().coerceAtLeast(0.4f)
                 val segFwd = segVec.normalized()
-                addHorizontalBeam(propFloats, mid, segFwd, sA.up, segLen * 1.06f, 0.13f, 0.22f, 0.90f, 1.0f)
+                addHorizontalBeam(grindRailFloats, mid, segFwd, sA.up, segLen * 1.06f, 0.13f, 0.30f, 0.94f, 1.0f)
                 if (segCount % 3 == 0) {
                     addCylinder(propFloats, sA.pos + sA.right * rail.lateralOffset + sA.up * (rail.lift * 0.5f), 0.08f, 0.11f, rail.lift, 8, 0.24f, 0.28f, 0.36f)
                 }
                 if (segCount == 0) {
-                    addSmoothSphere(propFloats, pA, 0.16f, 0.16f, 0.16f, 0.22f, 0.90f, 1.0f)
+                    addSmoothSphere(grindRailFloats, pA, 0.16f, 0.16f, 0.16f, 0.30f, 0.94f, 1.0f)
                 }
                 segCount++
                 rs += railStep
@@ -1923,10 +2635,16 @@ class SonicGlRenderer(
             }
         }
 
+        zoneGlbInstances.sortBy { System.identityHashCode(it.model) }
+
         trackBuffer = toFloatBuffer(trackFloats); trackVertexCount = trackFloats.size / 11
         bridgeBuffer = toFloatBuffer(bridgeFloats); bridgeVertexCount = bridgeFloats.size / 11
         rampBuffer = toFloatBuffer(rampFloats); rampVertexCount = rampFloats.size / 11
         railBuffer = toFloatBuffer(wallFloats); railVertexCount = wallFloats.size / 11
+        grindRailBuffer = toFloatBuffer(grindRailFloats); grindRailVertexCount = grindRailFloats.size / 11
+        dashPadBuffer = toFloatBuffer(dashPadFloats); dashPadVertexCount = dashPadFloats.size / 11
+        dashBeltBuffer = toFloatBuffer(dashBeltFloats); dashBeltVertexCount = dashBeltFloats.size / 11
+        dashRingBuffer = toFloatBuffer(dashRingFloats); dashRingVertexCount = dashRingFloats.size / 11
         barkBuffer = toFloatBuffer(barkFloats); barkVertexCount = barkFloats.size / 11
         canopyBuffer = toFloatBuffer(canopyFloats); canopyVertexCount = canopyFloats.size / 11
         waterfallBuffer = toFloatBuffer(wfFloats); waterfallVertexCount = wfFloats.size / 11
@@ -2190,7 +2908,13 @@ class SonicGlRenderer(
             .asFloatBuffer()
             .apply { put(quadData); position(0) }
 
-        // Smooth Sky Dome (zenith at v=0, bright horizon haze at v=1)
+        val bqF = ArrayList<Float>(6 * 11)
+        val bN = Vec3(0f, 0f, 1f)
+        pushTriUv(bqF, Vec3(-0.5f, -0.5f, 0f), bN, 1f, 1f, 1f, 0f, 1f, Vec3(0.5f, -0.5f, 0f), bN, 1f, 1f, 1f, 1f, 1f, Vec3(0.5f, 0.5f, 0f), bN, 1f, 1f, 1f, 1f, 0f)
+        pushTriUv(bqF, Vec3(-0.5f, -0.5f, 0f), bN, 1f, 1f, 1f, 0f, 1f, Vec3(0.5f, 0.5f, 0f), bN, 1f, 1f, 1f, 1f, 0f, Vec3(-0.5f, 0.5f, 0f), bN, 1f, 1f, 1f, 0f, 0f)
+        billboardQuadBuffer = toFloatBuffer(bqF)
+
+        // Smooth Sky Dome (zenith at v=0, bright horizon haze at v=1, wrapped U for skybox layers)
         val skyF = ArrayList<Float>()
         val sStacks = 12
         val sSlices = 24
@@ -2203,15 +2927,17 @@ class SonicGlRenderer(
             val v0 = 1.0f - f0
             val v1 = 1.0f - f1
             for (j in 0 until sSlices) {
-                val th0 = (j.toFloat() / sSlices) * 2f * PI.toFloat()
-                val th1 = ((j + 1).toFloat() / sSlices) * 2f * PI.toFloat()
+                val u0 = j.toFloat() / sSlices
+                val u1 = (j + 1).toFloat() / sSlices
+                val th0 = u0 * 2f * PI.toFloat()
+                val th1 = u1 * 2f * PI.toFloat()
                 val p00 = spherePoint(phi0, th0) * sRad
                 val p10 = spherePoint(phi1, th0) * sRad
                 val p11 = spherePoint(phi1, th1) * sRad
                 val p01 = spherePoint(phi0, th1) * sRad
                 val nUp = Vec3(0f, 1f, 0f)
-                pushTriUv(skyF, p00, nUp, 1f, 1f, 1f, 0.5f, v0, p11, nUp, 1f, 1f, 1f, 0.5f, v1, p10, nUp, 1f, 1f, 1f, 0.5f, v1)
-                pushTriUv(skyF, p00, nUp, 1f, 1f, 1f, 0.5f, v0, p01, nUp, 1f, 1f, 1f, 0.5f, v0, p11, nUp, 1f, 1f, 1f, 0.5f, v1)
+                pushTriUv(skyF, p00, nUp, 1f, 1f, 1f, u0, v0, p11, nUp, 1f, 1f, 1f, u1, v1, p10, nUp, 1f, 1f, 1f, u0, v1)
+                pushTriUv(skyF, p00, nUp, 1f, 1f, 1f, u0, v0, p01, nUp, 1f, 1f, 1f, u1, v0, p11, nUp, 1f, 1f, 1f, u1, v1)
             }
         }
         skyDomeBuffer = toFloatBuffer(skyF)
@@ -2256,8 +2982,9 @@ class SonicGlRenderer(
 
     private fun buildTextures() {
         texWhite = uploadSolidTexture(255, 255, 255)
-        texGrass = uploadGrassTexture(isForest = false)
-        texForestGrass = uploadGrassTexture(isForest = true)
+        val ghGrBmp = loadAssetBitmap("ghz_ground_Grass_238.png")
+        texGrass = uploadGrassTexture(isForest = false, ghGrBmp = ghGrBmp)
+        texForestGrass = uploadGrassTexture(isForest = true, ghGrBmp = ghGrBmp)
         texCliff = uploadCliffTexture()
         texWood = uploadWoodTexture()
         texBark = uploadBarkTexture()
@@ -2272,7 +2999,7 @@ class SonicGlRenderer(
         texSkyHyper = uploadSkyTexture(Color.rgb(82, 28, 108), Color.rgb(198, 92, 114), Color.rgb(252, 168, 96))
         texSkyCitadel = uploadSkyTexture(Color.rgb(16, 76, 194), Color.rgb(90, 176, 246), Color.rgb(196, 236, 255))
 
-        texGhGr = loadAssetBitmap("ghz_ground_Grass_238.png")?.let { uploadBitmapTexture(it) } ?: texWhite
+        texGhGr = ghGrBmp?.let { uploadBitmapTexture(it) } ?: texWhite
         texRampWood = loadAssetBitmap("ghz_tn1_woodbridgewoodhold_001_dif_255.png")?.let { uploadBitmapTexture(it) } ?: texWhite
         texToonBark = loadAssetBitmap("ToonBark_237.png")?.let { uploadBitmapTexture(it) } ?: texWhite
         texTreeCutout = loadAssetBitmap("Tree_Cutout_293.png")?.let { uploadBitmapTexture(it) } ?: texWhite
@@ -2281,8 +3008,11 @@ class SonicGlRenderer(
         texSonicShoes = loadAssetBitmap("chr_sonic_shoes_dif_HD_276.png")?.let { uploadBitmapTexture(it) } ?: texWhite
         texCheese = loadAssetBitmap("chr_cheese_office_dif_HD_260.png")?.let { uploadBitmapTexture(it) } ?: texWhite
         texDashPanel = loadAssetBitmap("cmn_metal_ms_dashpanel_pow_282.png")?.let { uploadBitmapTexture(it) } ?: texWhite
+        texDashRing = loadAssetBitmap("cmn_dashring02_Emitj_262.png")?.let { uploadBitmapTexture(it) } ?: texWhite
+        texDashBelt = loadAssetBitmap("cmn_metal_ms_dashbelt_pow_264.png")?.let { uploadBitmapTexture(it) } ?: texWhite
         texGoalBanner = loadAssetBitmap("GOAL_290.png")?.let { uploadBitmapTexture(it) } ?: texWhite
         texSparkle = loadAssetBitmap("Sparkle_283.png")?.let { uploadBitmapTexture(it) } ?: texWhite
+        texSun = loadAssetBitmap("sun1_286.png")?.let { uploadBitmapTexture(it, clampEdge = true) } ?: texWhite
         texGloriousPinkSky = loadAssetBitmap("Epic_GloriousPink_Cam_5_Down-Y_259.png")?.let { uploadBitmapTexture(it) }
             ?: uploadSkyTexture(Color.rgb(155, 110, 235), Color.rgb(240, 140, 195), Color.rgb(252, 230, 242))
         texGrassTuft = loadAssetBitmap("cartoon-grass-transparent-3_BW_2_273.png")?.let { uploadBitmapTexture(it) } ?: texWhite
@@ -2380,25 +3110,30 @@ class SonicGlRenderer(
         return uploadBitmapTexture(bmp)
     }
 
-    private fun uploadGrassTexture(isForest: Boolean): Int {
+    private fun uploadGrassTexture(isForest: Boolean, ghGrBmp: Bitmap? = null): Int {
         val sz = 256
         val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val rng = Random(if (isForest) 7171 else 4242)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        canvas.drawColor(if (isForest) Color.rgb(34, 92, 42) else Color.rgb(36, 138, 48))
-        for (i in 0 until 2200) {
+        if (ghGrBmp != null) {
+            canvas.drawBitmap(ghGrBmp, null, android.graphics.Rect(0, 0, sz, sz), paint)
+            canvas.drawColor(if (isForest) Color.argb(68, 28, 92, 42) else Color.argb(46, 36, 152, 52))
+        } else {
+            canvas.drawColor(if (isForest) Color.rgb(34, 92, 42) else Color.rgb(36, 138, 48))
+        }
+        for (i in 0 until 1400) {
             val gx = rng.nextFloat() * sz
             val gy = rng.nextFloat() * sz
-            val len = 4f + rng.nextFloat() * 8f
+            val len = 4f + rng.nextFloat() * 7f
             val lean = (rng.nextFloat() - 0.5f) * 4f
             val s = rng.nextFloat()
             paint.color = if (isForest) {
-                if (s > 0.65f) Color.rgb(74, 158, 68) else if (s > 0.25f) Color.rgb(44, 118, 52) else Color.rgb(24, 72, 32)
+                if (s > 0.65f) Color.argb(135, 84, 174, 76) else if (s > 0.25f) Color.argb(120, 48, 126, 56) else Color.argb(110, 24, 72, 32)
             } else {
-                if (s > 0.65f) Color.rgb(92, 208, 80) else if (s > 0.25f) Color.rgb(50, 162, 60) else Color.rgb(24, 108, 36)
+                if (s > 0.65f) Color.argb(140, 100, 218, 88) else if (s > 0.25f) Color.argb(120, 52, 168, 62) else Color.argb(110, 24, 108, 36)
             }
-            paint.strokeWidth = 1.4f
+            paint.strokeWidth = 1.3f
             canvas.drawLine(gx, gy, gx + lean, gy - len, paint)
         }
         // Sun-worn natural footpath down the center
@@ -2580,18 +3315,25 @@ class SonicGlRenderer(
     companion object {
         private const val VERTEX_SHADER_3D = """
             uniform mat4 uMvp;
+            uniform mat4 uModel;
+            uniform mat4 uLightVp;
             attribute vec3 aPos;
             attribute vec3 aNormal;
             attribute vec3 aColor;
             attribute vec2 aUv;
+            varying vec3 vWorldPos;
             varying vec3 vNormal;
             varying vec3 vColor;
             varying vec2 vUv;
+            varying vec4 vLightPos;
             varying float vDepth;
             void main() {
-                vNormal = aNormal;
+                vec4 worldPos = uModel * vec4(aPos, 1.0);
+                vWorldPos = worldPos.xyz;
+                vNormal = mat3(uModel[0].xyz, uModel[1].xyz, uModel[2].xyz) * aNormal;
                 vColor = aColor;
                 vUv = aUv;
+                vLightPos = uLightVp * worldPos;
                 vec4 clip = uMvp * vec4(aPos, 1.0);
                 vDepth = clip.w;
                 gl_Position = clip;
@@ -2599,32 +3341,123 @@ class SonicGlRenderer(
         """
 
         private const val FRAGMENT_SHADER_3D = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
             precision mediump float;
+            #endif
             uniform vec4 uTintColor;
             uniform vec3 uLightDir;
+            uniform vec3 uCameraPos;
             uniform float uUseLighting;
             uniform vec3 uFogColor;
             uniform vec2 uFogRange;
             uniform sampler2D uTex;
+            uniform sampler2D uShadowTex;
+            uniform sampler2D uEnvTex;
             uniform vec2 uUvOffset;
+            uniform vec4 uMatSpecRim;
+            uniform vec3 uRimColor;
+            uniform vec3 uEmissive;
+            uniform vec3 uAmbientSky;
+            uniform vec3 uAmbientGround;
+            uniform float uShadowEnabled;
+            varying vec3 vWorldPos;
             varying vec3 vNormal;
             varying vec3 vColor;
             varying vec2 vUv;
+            varying vec4 vLightPos;
             varying float vDepth;
             void main() {
                 vec4 texSample = texture2D(uTex, vUv + uUvOffset);
                 if (texSample.a < 0.35) discard;
                 vec3 n = normalize(vNormal);
                 vec3 l = normalize(uLightDir);
-                float diff = max(dot(n, l), 0.0);
+                vec3 v = normalize(uCameraPos - vWorldPos);
+                float nDotL = max(dot(n, l), 0.0);
+
+                float shadowFactor = 1.0;
+                if (uShadowEnabled > 0.5 && uUseLighting > 0.5) {
+                    vec3 projCoords = vLightPos.xyz / max(vLightPos.w, 0.0001);
+                    projCoords = projCoords * 0.5 + 0.5;
+                    if (projCoords.x > 0.01 && projCoords.x < 0.99 &&
+                        projCoords.y > 0.01 && projCoords.y < 0.99 &&
+                        projCoords.z > 0.0 && projCoords.z < 1.0) {
+                        float bias = max(0.0032 * (1.0 - nDotL), 0.0014);
+                        float curDepth = projCoords.z - bias;
+                        float texel = 1.0 / 1024.0;
+                        float sum = 0.0;
+                        for (int sx = 0; sx <= 1; sx++) {
+                            for (int sy = 0; sy <= 1; sy++) {
+                                vec2 uvS = projCoords.xy + (vec2(float(sx), float(sy)) - 0.5) * texel;
+                                vec2 rg = texture2D(uShadowTex, uvS).rg;
+                                float sd = rg.r + rg.g / 255.0;
+                                sum += (curDepth <= sd) ? 1.0 : 0.0;
+                            }
+                        }
+                        shadowFactor = mix(0.36, 1.0, sum * 0.25);
+                    }
+                }
+
                 float hemi = 0.5 + 0.5 * n.y;
-                vec3 h = normalize(l + vec3(0.0, 0.35, 0.94));
-                float spec = pow(max(dot(n, h), 0.0), 24.0) * 0.24;
-                float light = mix(1.0, 0.42 + 0.28 * hemi + 0.44 * diff, uUseLighting);
-                vec3 lit = texSample.rgb * vColor * uTintColor.rgb * light + vec3(spec * uUseLighting);
-                float fog = clamp((vDepth - uFogRange.x) / (uFogRange.y - uFogRange.x), 0.0, 1.0);
+                vec3 ambient = mix(uAmbientGround, uAmbientSky, hemi) * 0.62;
+                vec3 h = normalize(l + v);
+                float spec = pow(max(dot(n, h), 0.0), max(uMatSpecRim.x, 1.0)) * uMatSpecRim.y * shadowFactor;
+                vec3 sunDiff = vec3(1.0, 0.97, 0.92) * (nDotL * 0.88 * shadowFactor);
+
+                float fresnel = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+                vec3 rim = uRimColor * fresnel * uMatSpecRim.z * (0.45 + 0.55 * shadowFactor);
+
+                vec3 rDir = reflect(-v, n);
+                float envU = atan(rDir.z, rDir.x + 0.00001) * 0.15915494 + 0.5;
+                float envV = clamp(0.5 - rDir.y * 0.48, 0.02, 0.98);
+                vec3 envCol = texture2D(uEnvTex, vec2(envU, envV)).rgb;
+                vec3 envTerm = envCol * (0.35 + 0.65 * fresnel) * uMatSpecRim.w;
+
+                vec3 baseCol = texSample.rgb * vColor * uTintColor.rgb;
+                vec3 litPbr = baseCol * (ambient + sunDiff)
+                    + vec3(1.0, 0.96, 0.88) * spec
+                    + envTerm * mix(vec3(1.0), baseCol, 0.45)
+                    + rim
+                    + uEmissive;
+                vec3 unlitCol = baseCol + uEmissive;
+                vec3 lit = mix(unlitCol, litPbr, uUseLighting);
+
+                float fog = clamp((vDepth - uFogRange.x) / max(uFogRange.y - uFogRange.x, 0.001), 0.0, 1.0);
                 vec3 col = mix(lit, uFogColor, fog * 0.90);
                 gl_FragColor = vec4(col, texSample.a * uTintColor.a);
+            }
+        """
+
+        private const val VERTEX_SHADER_SHADOW = """
+            uniform mat4 uShadowMvp;
+            attribute vec3 aPos;
+            attribute vec2 aUv;
+            varying vec2 vUv;
+            varying float vShadowDepth;
+            void main() {
+                vUv = aUv;
+                vec4 clip = uShadowMvp * vec4(aPos, 1.0);
+                vShadowDepth = clip.z / max(clip.w, 0.0001) * 0.5 + 0.5;
+                gl_Position = clip;
+            }
+        """
+
+        private const val FRAGMENT_SHADER_SHADOW = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
+            precision mediump float;
+            #endif
+            uniform sampler2D uShadowDiffuseTex;
+            varying vec2 vUv;
+            varying float vShadowDepth;
+            void main() {
+                if (texture2D(uShadowDiffuseTex, vUv).a < 0.35) discard;
+                float d = clamp(vShadowDepth, 0.0, 1.0);
+                float hi = floor(d * 255.0) / 255.0;
+                float lo = fract(d * 255.0);
+                gl_FragColor = vec4(hi, lo, 0.0, 1.0);
             }
         """
 

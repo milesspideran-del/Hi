@@ -437,6 +437,10 @@
   <script type="module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
     // ---------------- ARCADE AUDIO SYNTH ----------------
     class SynthAudio {
@@ -1125,8 +1129,8 @@
 
     // VirtuaSonic Extracted .png Textures Pipeline
     const virtuaTexLoader = new THREE.TextureLoader();
-    const loadVirtuaTex = (path, repX = 1, repY = 1, flipY = true) => {
-      const t = virtuaTexLoader.load('./textures/' + path);
+    const loadVirtuaTex = (path, repX = 1, repY = 1, flipY = true, onLoad = null) => {
+      const t = virtuaTexLoader.load('./textures/' + path, onLoad || undefined);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.repeat.set(repX, repY);
       t.colorSpace = THREE.SRGBColorSpace;
@@ -1141,12 +1145,48 @@
     const pillarTex = loadVirtuaTex('qua_o_ty1_piller02_292.png', 1, 2);
     const sonicShoesTex = loadVirtuaTex('chr_sonic_shoes_dif_HD_276.png', 1, 1, false);
     const cheeseTex = loadVirtuaTex('chr_cheese_office_dif_HD_260.png', 1, 1, false);
-    const dashPanelTexture = loadVirtuaTex('cmn_metal_ms_dashpanel_pow_282.png', 1, 1);
+    const dashPanelTexture = loadVirtuaTex('cmn_metal_ms_dashpanel_pow_282.png', 1, 1, true);
+    const dashBeltTex = loadVirtuaTex('cmn_metal_ms_dashbelt_pow_264.png', 1, 4, true);
+    const dashRingEmitTex = loadVirtuaTex('cmn_dashring02_Emitj_262.png', 1, 1, true);
     const goalBannerTex = loadVirtuaTex('GOAL_290.png', 1, 1, true);
     const stageClearTex = loadVirtuaTex('StageClear_228.png', 1, 1, true);
     const sparkleTex = loadVirtuaTex('Sparkle_283.png', 1, 1, true);
     const grassTuftTex = loadVirtuaTex('cartoon-grass-transparent-3_BW_2_273.png', 1, 1, true);
     const lanternTex = loadVirtuaTex('qua_b_ty1_lantern02_279.png', 1, 1, true);
+    const sunTex = loadVirtuaTex('sun1_286.png', 1, 1, true);
+    const gloriousPinkSkyTex = loadVirtuaTex('Epic_GloriousPink_Cam_5_Down-Y_259.png', 1, 1, true, () => {
+      if (typeof refreshSkyEnv === 'function') refreshSkyEnv();
+    });
+    gloriousPinkSkyTex.wrapS = THREE.RepeatWrapping;
+    gloriousPinkSkyTex.wrapT = THREE.ClampToEdgeWrapping;
+
+    function blendGrassTextureIntoCanvas(targetTex, img, alpha = 0.65, preserveCenterTrail = false) {
+      const c = targetTex?.image;
+      if (!c || !img) return;
+      const ctx = c.getContext('2d');
+      if (!ctx) return;
+      const w = c.width, h = c.height;
+      ctx.save();
+      if (preserveCenterTrail) {
+        ctx.beginPath();
+        ctx.rect(0, 0, Math.floor(w * 0.31), h);
+        ctx.rect(Math.floor(w * 0.69), 0, Math.ceil(w * 0.31), h);
+        ctx.clip();
+      }
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(img, 0, 0, w, h);
+      ctx.restore();
+      targetTex.needsUpdate = true;
+    }
+
+    const ghzGrassTex = loadVirtuaTex('ghz_ground_Grass_238.png', 4, 4, true, (tex) => {
+      const img = tex.image;
+      blendGrassTextureIntoCanvas(valleyGreenPBR.map, img, 0.72, false);
+      blendGrassTextureIntoCanvas(hillGreenPBR.map, img, 0.70, false);
+      blendGrassTextureIntoCanvas(grassGreenPBR.map, img, 0.72, true);
+      blendGrassTextureIntoCanvas(valleyForestPBR.map, img, 0.38, false);
+      blendGrassTextureIntoCanvas(grassForestPBR.map, img, 0.42, true);
+    });
 
     // ---------------- SMOOTH HIGH-RES TRACK BUILDER ----------------
     function buildZone(zoneId) {
@@ -1560,65 +1600,134 @@
       return { zoneId, length, step, samples, entities, rails, ramps, loopRange };
     }
 
-    // ---------------- THREE.JS PBR SCENE + SHADOWS + SKY ENVIRONMENT ----------------
+    // ---------------- THREE.JS PBR SCENE + BLOOM + SHADOWS + SKY ENVIRONMENT ----------------
     const canvas = document.getElementById('gl-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 3.0));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.xr.enabled = true;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.16;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x3ba8f5);
-    scene.fog = new THREE.FogExp2(0x9be2ff, 0.0020);
+    scene.fog = new THREE.FogExp2(0x9be2ff, 0.0018);
 
-    // Smooth Sky Dome Shader with warm sunlit horizon glow
+    // Smooth Sky Dome Shader blending Epic_GloriousPink_Cam_5_Down-Y_259.png + sunlit corona
     const skyGeo = new THREE.SphereGeometry(540, 40, 24);
     const skyUniforms = {
       topColor: { value: new THREE.Color(0x0b58d4) },
       midColor: { value: new THREE.Color(0x47c2ff) },
       botColor: { value: new THREE.Color(0xd2f4ff) },
-      sunDir: { value: new THREE.Vector3(0.45, 0.72, 0.35).normalize() }
+      sunDir: { value: new THREE.Vector3(0.45, 0.72, 0.35).normalize() },
+      skyTex: { value: gloriousPinkSkyTex },
+      skyTexMix: { value: 0.42 },
+      skyTint: { value: new THREE.Color(0xffffff) }
     };
     const skyMat = new THREE.ShaderMaterial({
       uniforms: skyUniforms,
       side: THREE.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 vWorldPos; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-      fragmentShader: `uniform vec3 topColor; uniform vec3 midColor; uniform vec3 botColor; uniform vec3 sunDir; varying vec3 vWorldPos;
+      fragmentShader: `uniform vec3 topColor; uniform vec3 midColor; uniform vec3 botColor; uniform vec3 sunDir;
+        uniform sampler2D skyTex; uniform float skyTexMix; uniform vec3 skyTint;
+        varying vec3 vWorldPos;
         void main() {
           vec3 dir = normalize(vWorldPos);
           float h = clamp(dir.y, -0.2, 1.0);
-          vec3 col = mix(botColor, midColor, smoothstep(-0.05, 0.28, h));
-          col = mix(col, topColor, smoothstep(0.25, 0.85, h));
+          vec3 gradCol = mix(botColor, midColor, smoothstep(-0.05, 0.28, h));
+          gradCol = mix(gradCol, topColor, smoothstep(0.25, 0.85, h));
+          vec2 skyUv = vec2(atan(dir.z, dir.x) / 6.2831853 + 0.5, clamp(asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265 + 0.5, 0.02, 0.98));
+          vec3 texCol = texture2D(skyTex, skyUv).rgb * skyTint;
+          float upperMask = smoothstep(-0.05, 0.55, h);
+          vec3 col = mix(gradCol, mix(gradCol, texCol * 1.15, upperMask), skyTexMix);
           float sunDot = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.94, 0.78) * (pow(sunDot, 22.0) * 0.28 + pow(sunDot, 220.0) * 0.95);
+          col += vec3(1.0, 0.92, 0.76) * (pow(sunDot, 18.0) * 0.34 + pow(sunDot, 180.0) * 1.15);
           gl_FragColor = vec4(col, 1.0);
         }`
     });
     const skyDome = new THREE.Mesh(skyGeo, skyMat);
     scene.add(skyDome);
 
-    // Generate PBR Environment Reflection Map from Sky Dome
+    // Radiant Additive Sun Corona Flare using sun1_286.png
+    const sunFlareGroup = new THREE.Group();
+    const sunCoreMat = new THREE.SpriteMaterial({
+      map: sunTex,
+      color: 0xfff5d6,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false
+    });
+    const sunHaloMat = new THREE.SpriteMaterial({
+      map: sparkleTex,
+      color: 0xffd28a,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false
+    });
+    const sunSprite = new THREE.Sprite(sunCoreMat);
+    sunSprite.scale.set(140, 140, 1);
+    const sunHaloSprite = new THREE.Sprite(sunHaloMat);
+    sunHaloSprite.scale.set(240, 240, 1);
+    sunFlareGroup.add(sunHaloSprite, sunSprite);
+    sunFlareGroup.position.copy(skyUniforms.sunDir.value).multiplyScalar(460);
+    scene.add(sunFlareGroup);
+
+    // Generate PBR Environment Reflection Map from Sky Dome + Sun Specular Highlight
     const pmremGen = new THREE.PMREMGenerator(renderer);
+    pmremGen.compileEquirectangularShader();
     function refreshSkyEnv() {
       const envScene = new THREE.Scene();
-      const envDome = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 16), skyMat);
+      const envDome = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 20), skyMat);
       envScene.add(envDome);
-      const envRT = pmremGen.fromScene(envScene, 0.04);
+      const envSun = new THREE.Mesh(
+        new THREE.SphereGeometry(3.2, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfff0cc })
+      );
+      envSun.position.copy(skyUniforms.sunDir.value).multiplyScalar(32);
+      envScene.add(envSun);
+      const envRT = pmremGen.fromScene(envScene, 0.035);
       if (scene.environment) scene.environment.dispose();
       scene.environment = envRT.texture;
+      scene.environmentIntensity = 1.32;
     }
     refreshSkyEnv();
 
     const playerRig = new THREE.Group();
     scene.add(playerRig);
 
-    const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.03, 600);
+    const camera = new THREE.PerspectiveCamera(78, window.innerWidth / window.innerHeight, 0.03, 620);
     playerRig.add(camera);
+
+    // 2D Console Bloom Pipeline (VR keeps direct stereo renderer.render for Quest 3S)
+    const composer = new EffectComposer(renderer);
+    composer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
+    composer.setSize(window.innerWidth, window.innerHeight);
+    const renderPass = new RenderPass(scene, camera);
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.38,
+      0.52,
+      0.86
+    );
+    const outputPass = new OutputPass();
+    composer.addPass(renderPass);
+    composer.addPass(bloomPass);
+    composer.addPass(outputPass);
+
+    function renderFrame(session) {
+      if (!session && !renderer.xr.isPresenting) {
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+    }
 
     // Reflective Normal-Mapped Ocean/River Water + Grounded Tiled Undulating Valley Terrain
     const waterMat = new THREE.MeshStandardMaterial({
@@ -1690,20 +1799,21 @@
     }
     scene.add(horizonHills);
 
-    const hemiLight = new THREE.HemisphereLight(0xdff4ff, 0x3b4d2b, 0.95);
+    const hemiLight = new THREE.HemisphereLight(0xdff4ff, 0x3b4d2b, 1.08);
     scene.add(hemiLight);
-    const dirLight = new THREE.DirectionalLight(0xfff6e0, 1.75);
+    const dirLight = new THREE.DirectionalLight(0xfff4dc, 2.05);
     dirLight.position.set(45, 85, 35);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(2048, 2048);
     dirLight.shadow.camera.near = 5;
-    dirLight.shadow.camera.far = 220;
-    const dCam = 48;
+    dirLight.shadow.camera.far = 210;
+    const dCam = 42;
     dirLight.shadow.camera.left = -dCam;
     dirLight.shadow.camera.right = dCam;
     dirLight.shadow.camera.top = dCam;
     dirLight.shadow.camera.bottom = -dCam;
-    dirLight.shadow.bias = -0.0008;
+    dirLight.shadow.bias = -0.0005;
+    dirLight.shadow.normalBias = 0.024;
     scene.add(dirLight);
     scene.add(dirLight.target);
 
@@ -1724,17 +1834,53 @@
     vigPlane.renderOrder = 999;
     camera.add(vigPlane);
 
-    // 3D Radial Speed Lines + Smooth Fresnel Boost Aura Cone (Zero Wireframe Triangles!)
+    // 3D Radial Speed Lines + Speed-Tied Additive Sparkle Streaks (Sparkle_283.png)
     const speedLinesGroup = new THREE.Group();
-    const speedLineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
-    for (let i = 0; i < 18; i++) {
-      const ang = (i / 18) * Math.PI * 2;
-      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0025, 0.95, 8), speedLineMat);
+    const speedLineMat = new THREE.MeshBasicMaterial({
+      color: 0xd8f8ff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2;
+      const line = new THREE.Mesh(new THREE.CylinderGeometry(0.0020, 0.0045, 1.15, 6), speedLineMat);
       line.rotation.x = Math.PI / 2;
-      line.position.set(Math.cos(ang) * 0.44, Math.sin(ang) * 0.34, -0.7 - (i % 3) * 0.25);
+      line.userData.ang = ang;
+      line.userData.rad = 0.40 + (i % 3) * 0.09;
+      line.position.set(Math.cos(ang) * line.userData.rad, Math.sin(ang) * (line.userData.rad * 0.78), -0.65 - (i % 4) * 0.24);
       speedLinesGroup.add(line);
     }
     camera.add(speedLinesGroup);
+
+    const SPEED_SPARKLE_COUNT = 84;
+    const speedSparklePos = new Float32Array(SPEED_SPARKLE_COUNT * 3);
+    const speedSparkleMeta = [];
+    for (let i = 0; i < SPEED_SPARKLE_COUNT; i++) {
+      const ang = (i / SPEED_SPARKLE_COUNT) * Math.PI * 2 + (i % 5) * 0.37;
+      const rad = 0.28 + (i % 7) * 0.14;
+      const zOff = -0.35 - ((i * 0.19) % 2.4);
+      speedSparklePos[i * 3] = Math.cos(ang) * rad;
+      speedSparklePos[i * 3 + 1] = Math.sin(ang) * (rad * 0.76);
+      speedSparklePos[i * 3 + 2] = zOff;
+      speedSparkleMeta.push({ ang, rad, speedMul: 0.75 + (i % 5) * 0.18 });
+    }
+    const speedSparkleGeo = new THREE.BufferGeometry();
+    speedSparkleGeo.setAttribute('position', new THREE.BufferAttribute(speedSparklePos, 3));
+    const speedSparkleMat = new THREE.PointsMaterial({
+      map: sparkleTex,
+      color: 0x7ff6ff,
+      size: 0.095,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true
+    });
+    const speedSparklePoints = new THREE.Points(speedSparkleGeo, speedSparkleMat);
+    speedSparklePoints.frustumCulled = false;
+    camera.add(speedSparklePoints);
 
     const boostUniforms = { uAlpha: { value: 0 }, uTime: { value: 0 } };
 
@@ -1931,7 +2077,88 @@
       }, 60);
     }
 
-    function applyMaterialStyle(root, { color, emissive = 0x000000, emissiveIntensity = 0, roughness = 0.35, metalness = 0.15, doubleSide = false } = {}) {
+    const activeEmissiveMaterials = { dashPad: null, dashBelt: null, dashRing: null, lantern: null };
+    const ringInstState = { batches: [], items: [], dummy: new THREE.Object3D(), spinQuat: new THREE.Quaternion(), yAxis: new THREE.Vector3(0, 1, 0) };
+
+    function applyRimLighting(mat, { rimColor = 0x5ce8ff, rimPower = 2.6, rimStrength = 0.72 } = {}) {
+      if (!mat || !mat.isMeshStandardMaterial || mat.userData._rimApplied) return mat;
+      mat.userData._rimApplied = true;
+      const c = new THREE.Color(rimColor);
+      mat.customProgramCacheKey = () => `rim_${c.getHexString()}_${rimPower.toFixed(2)}_${rimStrength.toFixed(2)}`;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uRimColor = { value: c };
+        shader.uniforms.uRimPower = { value: rimPower };
+        shader.uniforms.uRimStrength = { value: rimStrength };
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            'void main() {',
+            'uniform vec3 uRimColor;\nuniform float uRimPower;\nuniform float uRimStrength;\nvoid main() {'
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+            vec3 rimN = normalize(vNormal);
+            vec3 rimV = normalize(vViewPosition);
+            float rimFresnel = pow(1.0 - clamp(abs(dot(rimN, rimV)), 0.0, 1.0), uRimPower);
+            totalEmissiveRadiance += uRimColor * (rimFresnel * uRimStrength);`
+          );
+      };
+      mat.needsUpdate = true;
+      return mat;
+    }
+
+    function createInstancedBatchesForTemplate(templateRoot, matrices, parentGroup, { colorArray = null, castShadow = true, receiveShadow = true } = {}) {
+      if (!templateRoot || !matrices || matrices.length === 0) return [];
+      const savedPos = templateRoot.position.clone();
+      const savedQuat = templateRoot.quaternion.clone();
+      const savedScale = templateRoot.scale.clone();
+      templateRoot.position.set(0, 0, 0);
+      templateRoot.quaternion.identity();
+      templateRoot.scale.set(1, 1, 1);
+      templateRoot.updateMatrixWorld(true);
+
+      const parts = [];
+      templateRoot.traverse((obj) => {
+        if (obj.isMesh && obj.geometry && obj.material) {
+          parts.push({
+            geometry: obj.geometry,
+            material: obj.material,
+            localMatrix: obj.matrixWorld.clone()
+          });
+        }
+      });
+
+      templateRoot.position.copy(savedPos);
+      templateRoot.quaternion.copy(savedQuat);
+      templateRoot.scale.copy(savedScale);
+      templateRoot.updateMatrixWorld(true);
+
+      const created = [];
+      const finalM = new THREE.Matrix4();
+      for (const p of parts) {
+        const inst = new THREE.InstancedMesh(p.geometry, p.material, matrices.length);
+        inst.castShadow = castShadow;
+        inst.receiveShadow = receiveShadow;
+        for (let i = 0; i < matrices.length; i++) {
+          finalM.multiplyMatrices(matrices[i], p.localMatrix);
+          inst.setMatrixAt(i, finalM);
+          if (colorArray && colorArray[i]) {
+            inst.setColorAt(i, colorArray[i]);
+          }
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        inst.computeBoundingSphere();
+        parentGroup.add(inst);
+        created.push({ inst, localMatrix: p.localMatrix });
+      }
+      return created;
+    }
+
+    function applyMaterialStyle(root, {
+      color, emissive = 0x000000, emissiveIntensity = 0, roughness = 0.30, metalness = 0.18,
+      envMapIntensity = 1.4, rimColor = null, rimPower = 2.6, rimStrength = 0.65, doubleSide = false
+    } = {}) {
       root.traverse((obj) => {
         if (!obj.isMesh) return;
         const mat = new THREE.MeshStandardMaterial({
@@ -1940,8 +2167,12 @@
           emissiveIntensity,
           roughness,
           metalness,
+          envMapIntensity,
           side: doubleSide ? THREE.DoubleSide : THREE.FrontSide
         });
+        if (rimColor !== null) {
+          applyRimLighting(mat, { rimColor, rimPower, rimStrength });
+        }
         obj.material = mat;
         obj.castShadow = true;
         obj.receiveShadow = true;
@@ -1990,6 +2221,7 @@
         if (obj.material) {
           obj.material = obj.material.clone();
           obj.material.side = THREE.DoubleSide;
+          applyRimLighting(obj.material, { rimColor: 0x8be8ff, rimPower: 2.5, rimStrength: 0.62 });
         }
       });
       return mirrored;
@@ -2139,6 +2371,7 @@
           geo.setAttribute('uv', new THREE.Float32BufferAttribute(uArr, 2));
           const clonedMat = mat.clone();
           clonedMat.side = THREE.DoubleSide;
+          applyRimLighting(clonedMat, { rimColor: 0x38dcff, rimPower: 2.6, rimStrength: 0.78 });
           const m = new THREE.Mesh(geo, clonedMat);
           m.castShadow = true;
           m.receiveShadow = true;
@@ -2186,6 +2419,7 @@
             geo.setAttribute('uv', new THREE.Float32BufferAttribute(uArr, 2));
             const gm = b.mat.clone();
             gm.side = THREE.DoubleSide;
+            applyRimLighting(gm, { rimColor: 0x8be8ff, rimPower: 2.5, rimStrength: 0.62 });
             const mesh = new THREE.Mesh(geo, gm);
             targetHolder.add(mesh);
           };
@@ -2208,7 +2442,29 @@
         if (obj.isMesh && obj.material) {
           const mName = (obj.material.name || obj.name || '').toLowerCase();
           if (mName.includes('shoe') || mName.includes('material__132')) {
-            obj.material = new THREE.MeshStandardMaterial({ map: sonicShoesTex, roughness: 0.25 });
+            obj.material = new THREE.MeshStandardMaterial({
+              map: sonicShoesTex,
+              roughness: 0.18,
+              metalness: 0.24,
+              envMapIntensity: 1.5
+            });
+            applyRimLighting(obj.material, { rimColor: 0x52e0ff, rimPower: 2.8, rimStrength: 0.65 });
+          } else {
+            if (!obj.material.isMeshStandardMaterial) {
+              obj.material = new THREE.MeshStandardMaterial({
+                color: obj.material.color ? obj.material.color.clone() : new THREE.Color(0x1e74ff),
+                map: obj.material.map || null,
+                roughness: 0.28,
+                metalness: 0.16,
+                envMapIntensity: 1.4
+              });
+            } else {
+              obj.material = obj.material.clone();
+              obj.material.roughness = Math.min(obj.material.roughness ?? 0.35, 0.32);
+              obj.material.metalness = Math.max(obj.material.metalness ?? 0.1, 0.16);
+              obj.material.envMapIntensity = 1.4;
+            }
+            applyRimLighting(obj.material, { rimColor: 0x38dcff, rimPower: 2.5, rimStrength: 0.85 });
           }
         }
       });
@@ -2237,8 +2493,15 @@
         (gltf) => applySonicGlb(gltf, 'Active .GLB: sonic_character.glb'),
         undefined,
         () => {
-          glbStatusEl.textContent = 'Using procedural rig (load a .glb file via button)';
-          glbStatusEl.style.color = '#ffd600';
+          gltfLoader.load(
+            './models/chr_Sonic_HD.001_640.glb',
+            (gltf) => applySonicGlb(gltf, 'Active .GLB: chr_Sonic_HD.001_640.glb'),
+            undefined,
+            () => {
+              glbStatusEl.textContent = 'Using procedural rig (load a .glb file via button)';
+              glbStatusEl.style.color = '#ffd600';
+            }
+          );
         }
       );
     }
@@ -2259,7 +2522,10 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         const pivot = wrapNormalizedGlb(gWrap, 0.23, { preRotY: Math.PI, centerY: true, byMaxDim: true });
-        applyMaterialStyle(pivot, { color: 0xf8faff, roughness: 0.28, metalness: 0.06, doubleSide: true });
+        applyMaterialStyle(pivot, {
+          color: 0xf8fbff, roughness: 0.22, metalness: 0.08, envMapIntensity: 1.38,
+          rimColor: 0x9cf0ff, rimPower: 2.4, rimStrength: 0.62, doubleSide: true
+        });
         sonicHandRightTemplate = pivot;
         sonicHandLeftTemplate = makeXMirroredGlb(pivot);
         applyDedicatedSonicHands();
@@ -2272,10 +2538,12 @@
           if (o.isMesh) {
             o.material = new THREE.MeshStandardMaterial({
               map: cheeseTex,
-              color: 0x8ae2ff,
-              roughness: 0.38,
-              metalness: 0.08
+              color: 0x96e8ff,
+              roughness: 0.28,
+              metalness: 0.14,
+              envMapIntensity: 1.4
             });
+            applyRimLighting(o.material, { rimColor: 0x70f3ff, rimPower: 2.4, rimStrength: 0.72 });
           }
         });
         cheeseTemplate = pivot;
@@ -2286,7 +2554,11 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         const pivot = wrapNormalizedGlb(gWrap, 1.18, { centerY: true, byHeightOnly: true });
-        applyMaterialStyle(pivot, { color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.42, roughness: 0.18, metalness: 0.68 });
+        applyMaterialStyle(pivot, {
+          color: 0xffdf38, emissive: 0xffa200, emissiveIntensity: 0.56,
+          roughness: 0.13, metalness: 0.94, envMapIntensity: 2.45,
+          rimColor: 0xfff088, rimPower: 2.8, rimStrength: 0.52
+        });
         ringGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
@@ -2294,7 +2566,11 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         const pivot = wrapNormalizedGlb(gWrap, 1.65, { centerY: true, byMaxDim: true });
-        applyMaterialStyle(pivot, { color: 0xff2e54, emissive: 0x5c0a1c, emissiveIntensity: 0.28, roughness: 0.24, metalness: 0.55 });
+        applyMaterialStyle(pivot, {
+          color: 0xff2e54, emissive: 0x7a0a24, emissiveIntensity: 0.42,
+          roughness: 0.18, metalness: 0.72, envMapIntensity: 1.9,
+          rimColor: 0xff6b9d, rimPower: 2.4, rimStrength: 0.85
+        });
         spinnerGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
@@ -2302,7 +2578,11 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         const pivot = wrapNormalizedGlb(gWrap, 1.80, { byHeightOnly: true });
-        applyMaterialStyle(pivot, { color: 0xef4e2b, emissive: 0x260804, emissiveIntensity: 0.10, roughness: 0.28, metalness: 0.42 });
+        applyMaterialStyle(pivot, {
+          color: 0xf4522e, emissive: 0x2e0904, emissiveIntensity: 0.18,
+          roughness: 0.20, metalness: 0.58, envMapIntensity: 1.75,
+          rimColor: 0xff6e42, rimPower: 2.4, rimStrength: 0.82
+        });
         eggpawnGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
@@ -2310,7 +2590,11 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         const pivot = wrapNormalizedGlb(gWrap, 1.38, { centerY: true, byHeightOnly: true });
-        applyMaterialStyle(pivot, { color: 0x1e88ff, emissive: 0x092458, emissiveIntensity: 0.28, roughness: 0.26, metalness: 0.48 });
+        applyMaterialStyle(pivot, {
+          color: 0x2292ff, emissive: 0x0a2e6e, emissiveIntensity: 0.36,
+          roughness: 0.18, metalness: 0.64, envMapIntensity: 1.85,
+          rimColor: 0x35e0ff, rimPower: 2.3, rimStrength: 0.86
+        });
         beetonGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
@@ -3465,6 +3749,8 @@
       while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
       entityMeshes.clear();
       animatedProps.length = 0;
+      ringInstState.batches = [];
+      ringInstState.items = [];
       window.__cheeseEntityId = null;
       zone = buildZone(zoneId);
 
@@ -3479,35 +3765,63 @@
       valleyMesh.visible = false;
       horizonHills.visible = false;
 
-      // 1. SKY & ATMOSPHERE
+      // 1. SKY & ATMOSPHERE (Sky Dome + Epic_GloriousPink + Sun Corona + Soft Hemisphere Fill)
       if (isSakura) {
-        skyUniforms.topColor.value.setHex(0x7ca8f8);   // Soft periwinkle sky blue top
-        skyUniforms.midColor.value.setHex(0xf7b2d9);   // Dreamy pastel sakura pink mid
-        skyUniforms.botColor.value.setHex(0xffeaf4);   // Soft cream-blossom horizon
-        scene.fog.color.setHex(0xf4d6e8);              // Gentle blush mist fog
-        scene.fog.density = 0.0011;
-        waterMat.color.setHex(0x4ba5e8);               // Serene azure sky-lit water
+        skyUniforms.topColor.value.setHex(0x6d9ef8);
+        skyUniforms.midColor.value.setHex(0xf9a8d4);
+        skyUniforms.botColor.value.setHex(0xffeaf4);
+        skyUniforms.skyTexMix.value = 0.56;
+        skyUniforms.skyTint.value.setHex(0xffe6f5);
+        skyUniforms.sunDir.value.set(0.45, 0.70, 0.35).normalize();
+        scene.fog.color.setHex(0xf4d6e8);
+        scene.fog.density = 0.00105;
+        waterMat.color.setHex(0x4ba5e8);
+        hemiLight.color.setHex(0xffe9f7);
+        hemiLight.groundColor.setHex(0x2f4f2b);
+        dirLight.color.setHex(0xfff0dd);
+        sunCoreMat.color.setHex(0xfff2da);
       } else if (isHyper) {
         skyUniforms.topColor.value.setHex(0x3a105c);
         skyUniforms.midColor.value.setHex(0xe85a34);
         skyUniforms.botColor.value.setHex(0xffcb78);
+        skyUniforms.skyTexMix.value = 0.48;
+        skyUniforms.skyTint.value.setHex(0xffa478);
+        skyUniforms.sunDir.value.set(0.35, 0.42, 0.72).normalize();
         scene.fog.color.setHex(0xffa670);
-        scene.fog.density = 0.0020;
+        scene.fog.density = 0.0018;
         waterMat.color.setHex(0x223b7a);
+        hemiLight.color.setHex(0xffcaa6);
+        hemiLight.groundColor.setHex(0x3a1f16);
+        dirLight.color.setHex(0xffc994);
+        sunCoreMat.color.setHex(0xffc878);
       } else if (isCitadel) {
         skyUniforms.topColor.value.setHex(0x0b43ad);
         skyUniforms.midColor.value.setHex(0x3ca0f0);
         skyUniforms.botColor.value.setHex(0xdaf6ff);
+        skyUniforms.skyTexMix.value = 0.32;
+        skyUniforms.skyTint.value.setHex(0xdcf5ff);
+        skyUniforms.sunDir.value.set(0.45, 0.74, 0.32).normalize();
         scene.fog.color.setHex(0xa8e4ff);
-        scene.fog.density = 0.0020;
+        scene.fog.density = 0.0017;
         waterMat.color.setHex(0x0a86eb);
+        hemiLight.color.setHex(0xdff5ff);
+        hemiLight.groundColor.setHex(0x2d4868);
+        dirLight.color.setHex(0xf4fbff);
+        sunCoreMat.color.setHex(0xe8f9ff);
       } else {
         skyUniforms.topColor.value.setHex(0x1652c2);
         skyUniforms.midColor.value.setHex(0x52b6f7);
         skyUniforms.botColor.value.setHex(0xdfdcff);
+        skyUniforms.skyTexMix.value = 0.36;
+        skyUniforms.skyTint.value.setHex(0xf0e4ff);
+        skyUniforms.sunDir.value.set(0.45, 0.72, 0.35).normalize();
         scene.fog.color.setHex(0xb3d9fa);
-        scene.fog.density = 0.0020;
+        scene.fog.density = 0.0017;
         waterMat.color.setHex(0x0e7be0);
+        hemiLight.color.setHex(0xdff4ff);
+        hemiLight.groundColor.setHex(0x2f5427);
+        dirLight.color.setHex(0xfff5df);
+        sunCoreMat.color.setHex(0xfff5d6);
       }
       refreshSkyEnv();
 
@@ -3792,10 +4106,84 @@
 
       const lanternMat = new THREE.MeshStandardMaterial({
         map: lanternTex,
-        emissive: 0xffb347,
-        emissiveIntensity: 0.75,
-        roughness: 0.35
+        emissiveMap: lanternTex,
+        emissive: 0xffba52,
+        emissiveIntensity: 1.95,
+        roughness: 0.28,
+        envMapIntensity: 1.2
       });
+      activeEmissiveMaterials.lantern = lanternMat;
+
+      const dashPadMat = new THREE.MeshStandardMaterial({
+        map: dashPanelTexture || dashTex,
+        emissiveMap: dashPanelTexture || dashTex,
+        emissive: 0x38f2ff,
+        emissiveIntensity: 1.85,
+        roughness: 0.18,
+        metalness: 0.35,
+        side: THREE.DoubleSide
+      });
+      activeEmissiveMaterials.dashPad = dashPadMat;
+
+      const dashBeltMat = new THREE.MeshStandardMaterial({
+        map: dashBeltTex,
+        emissiveMap: dashBeltTex,
+        emissive: 0x00eeff,
+        emissiveIntensity: 1.75,
+        roughness: 0.16,
+        metalness: 0.42,
+        side: THREE.DoubleSide
+      });
+      activeEmissiveMaterials.dashBelt = dashBeltMat;
+
+      const dashRingFrameMat = new THREE.MeshStandardMaterial({
+        color: 0xffd23f,
+        emissive: 0xff8800,
+        emissiveIntensity: 0.72,
+        metalness: 0.90,
+        roughness: 0.14,
+        envMapIntensity: 2.2
+      });
+      const dashRingPortalMat = new THREE.MeshBasicMaterial({
+        map: dashRingEmitTex,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.96,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      activeEmissiveMaterials.dashRing = dashRingFrameMat;
+
+      const lanternHaloMat = new THREE.MeshBasicMaterial({
+        map: sparkleTex,
+        color: 0xffcf70,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+
+      // Instanced Prop Matrices Collectors (locked 60+ FPS prop batching)
+      const batchFenceMats = [];
+      const batchLanternMats = [];
+      const batchLanternHaloMats = [];
+      const batchPillarMats = [];
+      const batchArchMats = [];
+      const batchRockMats = [];
+      const batchRockCols = [];
+      const batchSakuraPineMats = [];
+      const batchSakuraPineCols = [];
+      const batchPalmMats = [];
+      const batchDashPadMats = [];
+      const batchDashBeltMats = [];
+      const batchRailBarMats = [];
+      const batchRailPostMats = [];
+      const bDummy = new THREE.Object3D();
+      const bTmpQ = new THREE.Quaternion();
+      const bTmpM = new THREE.Matrix4();
+      const bTmpY = new THREE.Vector3(0, 1, 0);
 
       const addBridgeAbutment = (smp) => {
         const abutMat = isCitadel ? new THREE.MeshStandardMaterial({ color: 0xe6f4ff, roughness: 0.25 }) : stoneMasonryMat;
@@ -3844,7 +4232,6 @@
           grassRows.push({ pts: [g0, g1, g2, g3, g4], u: [0, 0.1, 0.5, 0.9, 1], v: i * 0.25 });
 
           if (!a.isLoop && !isCitadel) {
-            // Taper hillside shoulders smoothly near bridges/gaps and map cliff texture horizontally along the road
             const edgeTaper = smoothStep(0, 10, openSpanDist[i]);
             const midReach = THREE.MathUtils.lerp(2.2, 5.8, edgeTaper);
             const footReach = THREE.MathUtils.lerp(4.8, 13.8, edgeTaper);
@@ -3896,56 +4283,89 @@
           }
         }
 
-        if (a.isBoost && i % 4 === 0 && i < zone.samples.length - 1) {
+        // Emissive Dash Belts (UV scrolling), Boost Dash Pads, & Glowing Dash Rings (cmn_dashring02_Emitj_262.png)
+        if (a.isBoost && i < zone.samples.length - 1) {
           const b = zone.samples[i + 1];
-          const pad = new THREE.Mesh(
-            new THREE.PlaneGeometry(3.4, 3.8),
-            new THREE.MeshBasicMaterial({ map: dashPanelTexture || dashTex, side: THREE.DoubleSide })
-          );
-          pad.position.copy(a.pos).addScaledVector(a.up, 0.08);
-          pad.lookAt(b.pos);
-          pad.rotateX(-Math.PI / 2);
-          worldGroup.add(pad);
+          if (i % 2 === 0) {
+            bDummy.position.copy(a.pos).lerp(b.pos, 0.5).addScaledVector(a.up, 0.055);
+            bTmpM.lookAt(a.pos, b.pos, a.up);
+            bDummy.quaternion.setFromRotationMatrix(bTmpM);
+            bDummy.rotateX(-Math.PI / 2);
+            bDummy.scale.set(1, 1, 1);
+            bDummy.updateMatrix();
+            batchDashBeltMats.push(bDummy.matrix.clone());
+          }
+          if (i % 4 === 0) {
+            bDummy.position.copy(a.pos).addScaledVector(a.up, 0.09);
+            bTmpM.lookAt(a.pos, b.pos, a.up);
+            bDummy.quaternion.setFromRotationMatrix(bTmpM);
+            bDummy.rotateX(-Math.PI / 2);
+            bDummy.scale.set(1, 1, 1);
+            bDummy.updateMatrix();
+            batchDashPadMats.push(bDummy.matrix.clone());
+          }
+          if (!prevSmp?.isBoost) {
+            const dRing = new THREE.Group();
+            const dTorus = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.20, 12, 32), dashRingFrameMat);
+            const dDisc = new THREE.Mesh(new THREE.PlaneGeometry(5.1, 5.1), dashRingPortalMat);
+            const dDiscBack = dDisc.clone();
+            dDiscBack.rotation.y = Math.PI;
+            dRing.add(dTorus, dDisc, dDiscBack);
+            dRing.position.copy(a.pos).addScaledVector(a.up, 2.55);
+            dRing.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up));
+            worldGroup.add(dRing);
+            animatedProps.push({ kind: 'dashring', obj: dDisc });
+          }
         }
 
         if (!a.isLoop && !a.isBridge && !a.isTunnel && !a.isGap) {
-          // Grounded mossy stone arches spanning the valley
+          // Grounded mossy stone arches spanning the valley (batched into InstancedMesh)
           if ((pillarGlbTemplate || archMossGlbTemplate) && (i % 96 === 36)) {
-            const archGroup = new THREE.Group();
             const span = hw + 0.8;
+            const archQ = new THREE.Quaternion().setFromRotationMatrix(
+              new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up)
+            );
             if (pillarGlbTemplate) {
-              const pL = pillarGlbTemplate.clone(true);
-              pL.position.set(-span, 0, 0);
-              pL.scale.set(1.4, 1.15, 1.4);
-              const pR = pillarGlbTemplate.clone(true);
-              pR.position.set(span, 0, 0);
-              pR.scale.set(1.4, 1.15, 1.4);
-              archGroup.add(pL, pR);
+              for (const sgn of [-1, 1]) {
+                bDummy.position.copy(a.pos).addScaledVector(a.right, sgn * span);
+                bDummy.quaternion.copy(archQ);
+                bDummy.scale.set(1.4, 1.15, 1.4);
+                bDummy.updateMatrix();
+                batchPillarMats.push(bDummy.matrix.clone());
+              }
             }
             if (archMossGlbTemplate) {
-              const lintel = archMossGlbTemplate.clone(true);
-              lintel.position.set(0, 6.2, 0);
-              lintel.scale.set((span * 2.15) / 4.9, 1.0, 1.35);
-              archGroup.add(lintel);
+              bDummy.position.copy(a.pos).addScaledVector(a.up, 6.2);
+              bDummy.quaternion.copy(archQ);
+              bDummy.scale.set((span * 2.15) / 4.9, 1.0, 1.35);
+              bDummy.updateMatrix();
+              batchArchMats.push(bDummy.matrix.clone());
             }
-            archGroup.position.copy(a.pos);
-            archGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up));
-            worldGroup.add(archGroup);
           }
 
-          // Fences along meadow edges topped with lanterns
+          // Fences along meadow edges topped with glowing lanterns (batched!)
           if (fenceGlbTemplate && (i % 14 === 4)) {
             const side = (i % 28 === 4) ? -1 : 1;
-            const fence = fenceGlbTemplate.clone(true);
-            fence.position.copy(a.pos).addScaledVector(a.right, side * (hw - 0.15));
-            fence.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up));
-            fence.scale.set(1.0, 1.0, 1.35);
-            worldGroup.add(fence);
+            const fPos = a.pos.clone().addScaledVector(a.right, side * (hw - 0.15));
+            const fQuat = new THREE.Quaternion().setFromRotationMatrix(
+              new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up)
+            );
+            bDummy.position.copy(fPos);
+            bDummy.quaternion.copy(fQuat);
+            bDummy.scale.set(1.0, 1.0, 1.35);
+            bDummy.updateMatrix();
+            batchFenceMats.push(bDummy.matrix.clone());
 
             if (isSakura) {
-              const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.40, 8), lanternMat);
-              lantern.position.copy(fence.position).addScaledVector(a.up, 1.52);
-              worldGroup.add(lantern);
+              const lPos = fPos.clone().addScaledVector(a.up, 1.52);
+              bDummy.position.copy(lPos);
+              bDummy.quaternion.copy(fQuat);
+              bDummy.scale.set(1, 1, 1);
+              bDummy.updateMatrix();
+              batchLanternMats.push(bDummy.matrix.clone());
+              bDummy.scale.set(1.35, 1.35, 1.35);
+              bDummy.updateMatrix();
+              batchLanternHaloMats.push(bDummy.matrix.clone());
             }
           }
 
@@ -3962,13 +4382,26 @@
 
           // Roadside foliage & landmarks grounded cleanly on hillside slopes & clear of track curves
           if (isSakura) {
+            const placeRoadsideSakura = (tPos, scaleVal, seedVal) => {
+              if (sakuraPineGlbTemplate && (seedVal % 3 !== 0)) {
+                bDummy.position.copy(tPos);
+                bDummy.rotation.set(0, seedVal * 1.5, 0);
+                bDummy.scale.setScalar(scaleVal * (0.95 + (seedVal % 4) * 0.1));
+                bDummy.updateMatrix();
+                batchSakuraPineMats.push(bDummy.matrix.clone());
+                const tintHex = (seedVal % 5 === 0) ? 0xe0a6ff : (seedVal % 2 === 0) ? 0xffa8d8 : 0xffc6e6;
+                batchSakuraPineCols.push(new THREE.Color(tintHex));
+              } else {
+                worldGroup.add(createForestTree(tPos, true, scaleVal, seedVal));
+              }
+            };
             if (i % 14 === 2) {
               const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
               const latDist = hw + 2.8 + (i % 3) * 1.4;
               const tPos = a.pos.clone().addScaledVector(a.right, side * latDist);
               tPos.y = calcSlopeGroundY(a, latDist, tPos.x, tPos.z) - 0.55;
               if (tPos.y > waterY + 2.2 && minDistToTrack(tPos.x, tPos.z) >= hw + 2.4) {
-                worldGroup.add(createForestTree(tPos, true, 0.90 + (i % 4) * 0.10, i));
+                placeRoadsideSakura(tPos, 0.90 + (i % 4) * 0.10, i);
               }
             }
             if (i % 28 === 16) {
@@ -3977,7 +4410,7 @@
               const tPos2 = a.pos.clone().addScaledVector(a.right, side * latDist2);
               tPos2.y = calcSlopeGroundY(a, latDist2, tPos2.x, tPos2.z) - 0.65;
               if (tPos2.y > waterY + 2.5 && minDistToTrack(tPos2.x, tPos2.z) >= hw + 8.0) {
-                worldGroup.add(createForestTree(tPos2, true, 1.0 + (i % 3) * 0.10, i + 7));
+                placeRoadsideSakura(tPos2, 1.0 + (i % 3) * 0.10, i + 7);
               }
             }
           } else if (isCitadel && i % 14 === 2) {
@@ -4002,11 +4435,19 @@
             const pPos = a.pos.clone().addScaledVector(a.right, side * latDist);
             pPos.y = calcSlopeGroundY(a, latDist, pPos.x, pPos.z) - 0.45;
             if (pPos.y > waterY + 1.5 && minDistToTrack(pPos.x, pPos.z) >= hw + 2.2) {
-              worldGroup.add(createPalmTree(pPos));
+              if (palmTreeGlbTemplate) {
+                bDummy.position.copy(pPos);
+                bDummy.rotation.set(0, ((i * 1.37) % (Math.PI * 2)), 0);
+                bDummy.scale.setScalar(0.92 + (i % 5) * 0.05);
+                bDummy.updateMatrix();
+                batchPalmMats.push(bDummy.matrix.clone());
+              } else {
+                worldGroup.add(createPalmTree(pPos));
+              }
             }
           }
 
-          // Distant Mossy Canyon Cliff Walls bordering outer valley (grounded on carved terrain, >= 34m clear of road)
+          // Distant Mossy Canyon Cliff Walls bordering outer valley (batched into InstancedMesh)
           if (rockGlbTemplate && (i % 24 === 6)) {
             for (const side of [-1, 1]) {
               const cliffDist = hw + 35 + ((i * 7) % 10);
@@ -4014,25 +4455,66 @@
               const islandY = calcIslandH(rkPos.x, rkPos.z);
               if (islandY < waterY + 1.0 || minDistToTrack(rkPos.x, rkPos.z) < 34.0) continue;
               rkPos.y = islandY - 1.8;
-              const rk = rockGlbTemplate.clone(true);
-              rk.position.copy(rkPos);
-              rk.rotation.y = (i * 1.1 + side) % (Math.PI * 2);
+              bDummy.position.copy(rkPos);
+              bDummy.rotation.set(0, (i * 1.1 + side) % (Math.PI * 2), 0);
               const cliffScale = isSakura ? (1.8 + (i % 3) * 0.35) : (1.4 + (i % 3) * 0.30);
-              rk.scale.set(cliffScale * 1.1, cliffScale * 1.35, cliffScale * 1.1);
-              if (isHyper || isCitadel) {
-                rk.traverse((o) => {
-                  if (o.isMesh && o.material) {
-                    o.material = o.material.clone();
-                    o.material.color.setHex(isHyper ? 0xc45e32 : 0xcce2f5);
-                  }
-                });
-              }
-              worldGroup.add(rk);
+              bDummy.scale.set(cliffScale * 1.1, cliffScale * 1.35, cliffScale * 1.1);
+              bDummy.updateMatrix();
+              batchRockMats.push(bDummy.matrix.clone());
+              batchRockCols.push(new THREE.Color(isHyper ? 0xc45e32 : isCitadel ? 0xcce2f5 : 0x9aa896));
             }
           }
         }
       }
       flushGrass(); flushSlope(); flushBridge();
+
+      // Emit Instanced Batches for Roadside Foliage, Fences, Lanterns, Arches, Rocks, Dash Belts & Dash Pads
+      if (batchFenceMats.length > 0 && fenceGlbTemplate) {
+        createInstancedBatchesForTemplate(fenceGlbTemplate, batchFenceMats, worldGroup, { castShadow: true, receiveShadow: true });
+      }
+      if (batchLanternMats.length > 0) {
+        const lanInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.18, 0.40, 8), lanternMat, batchLanternMats.length);
+        for (let idx = 0; idx < batchLanternMats.length; idx++) lanInst.setMatrixAt(idx, batchLanternMats[idx]);
+        lanInst.instanceMatrix.needsUpdate = true;
+        lanInst.computeBoundingSphere();
+        worldGroup.add(lanInst);
+
+        const haloGeo = new THREE.PlaneGeometry(1.15, 1.15);
+        const haloInst = new THREE.InstancedMesh(haloGeo, lanternHaloMat, batchLanternHaloMats.length);
+        for (let idx = 0; idx < batchLanternHaloMats.length; idx++) haloInst.setMatrixAt(idx, batchLanternHaloMats[idx]);
+        haloInst.instanceMatrix.needsUpdate = true;
+        haloInst.computeBoundingSphere();
+        worldGroup.add(haloInst);
+      }
+      if (batchPillarMats.length > 0 && pillarGlbTemplate) {
+        createInstancedBatchesForTemplate(pillarGlbTemplate, batchPillarMats, worldGroup, { castShadow: true, receiveShadow: true });
+      }
+      if (batchArchMats.length > 0 && archMossGlbTemplate) {
+        createInstancedBatchesForTemplate(archMossGlbTemplate, batchArchMats, worldGroup, { castShadow: true, receiveShadow: true });
+      }
+      if (batchSakuraPineMats.length > 0 && sakuraPineGlbTemplate) {
+        createInstancedBatchesForTemplate(sakuraPineGlbTemplate, batchSakuraPineMats, worldGroup, { colorArray: batchSakuraPineCols, castShadow: true, receiveShadow: true });
+      }
+      if (batchPalmMats.length > 0 && palmTreeGlbTemplate) {
+        createInstancedBatchesForTemplate(palmTreeGlbTemplate, batchPalmMats, worldGroup, { castShadow: true, receiveShadow: true });
+      }
+      if (batchRockMats.length > 0 && rockGlbTemplate) {
+        createInstancedBatchesForTemplate(rockGlbTemplate, batchRockMats, worldGroup, { colorArray: batchRockCols, castShadow: true, receiveShadow: true });
+      }
+      if (batchDashBeltMats.length > 0) {
+        const beltInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.5, 2.2), dashBeltMat, batchDashBeltMats.length);
+        for (let idx = 0; idx < batchDashBeltMats.length; idx++) beltInst.setMatrixAt(idx, batchDashBeltMats[idx]);
+        beltInst.instanceMatrix.needsUpdate = true;
+        beltInst.computeBoundingSphere();
+        worldGroup.add(beltInst);
+      }
+      if (batchDashPadMats.length > 0) {
+        const padInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.4, 3.8), dashPadMat, batchDashPadMats.length);
+        for (let idx = 0; idx < batchDashPadMats.length; idx++) padInst.setMatrixAt(idx, batchDashPadMats[idx]);
+        padInst.instanceMatrix.needsUpdate = true;
+        padInst.computeBoundingSphere();
+        worldGroup.add(padInst);
+      }
 
       // Smooth Curved Wooden Launch Ramps (clean sloped wedge deck flush with track)
       const rampDeckMat = new THREE.MeshStandardMaterial({
@@ -4075,15 +4557,17 @@
         if (sMeshR) worldGroup.add(sMeshR);
       });
 
-      // Sleek Metallic Cyan Grind Rails + Support Struts (Zero giant cyan walls!)
+      // Sleek Metallic Cyan Grind Rails + Support Struts (Instanced Batches + PBR Env Reflections)
       const railBarMat = new THREE.MeshStandardMaterial({
         color: 0x3ae8ff,
-        emissive: 0x09485e,
-        emissiveIntensity: 0.35,
-        metalness: 0.82,
-        roughness: 0.22
+        emissive: 0x0b6482,
+        emissiveIntensity: 0.58,
+        metalness: 0.90,
+        roughness: 0.14,
+        envMapIntensity: 2.25
       });
-      const railPostMat = new THREE.MeshStandardMaterial({ color: 0x3b4458, metalness: 0.65, roughness: 0.38 });
+      applyRimLighting(railBarMat, { rimColor: 0x8af6ff, rimPower: 2.5, rimStrength: 0.55 });
+      const railPostMat = new THREE.MeshStandardMaterial({ color: 0x434d63, metalness: 0.72, roughness: 0.30, envMapIntensity: 1.4 });
       zone.rails.forEach((rail) => {
         const stepR = 2.5;
         let segIdx = 0;
@@ -4094,19 +4578,35 @@
           const pB = sB.pos.clone().addScaledVector(sB.right, rail.lat).addScaledVector(sB.up, rail.lift);
           const mid = pA.clone().lerp(pB, 0.5);
           const segLen = Math.max(0.4, pA.distanceTo(pB));
-          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, segLen * 1.06, 12), railBarMat);
-          bar.position.copy(mid);
-          bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pB.clone().sub(pA).normalize());
-          worldGroup.add(bar);
+          bDummy.position.copy(mid);
+          bDummy.quaternion.setFromUnitVectors(bTmpY, pB.clone().sub(pA).normalize());
+          bDummy.scale.set(1, segLen * 1.06, 1);
+          bDummy.updateMatrix();
+          batchRailBarMats.push(bDummy.matrix.clone());
           if (segIdx % 3 === 0) {
-            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, rail.lift, 8), railPostMat);
-            post.position.copy(sA.pos).addScaledVector(sA.right, rail.lat).addScaledVector(sA.up, rail.lift * 0.5);
-            post.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sA.up);
-            worldGroup.add(post);
+            bDummy.position.copy(sA.pos).addScaledVector(sA.right, rail.lat).addScaledVector(sA.up, rail.lift * 0.5);
+            bDummy.quaternion.setFromUnitVectors(bTmpY, sA.up);
+            bDummy.scale.set(1, rail.lift, 1);
+            bDummy.updateMatrix();
+            batchRailPostMats.push(bDummy.matrix.clone());
           }
           segIdx++;
         }
       });
+      if (batchRailBarMats.length > 0) {
+        const railBarInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.13, 0.13, 1.0, 12), railBarMat, batchRailBarMats.length);
+        for (let idx = 0; idx < batchRailBarMats.length; idx++) railBarInst.setMatrixAt(idx, batchRailBarMats[idx]);
+        railBarInst.instanceMatrix.needsUpdate = true;
+        railBarInst.computeBoundingSphere();
+        worldGroup.add(railBarInst);
+      }
+      if (batchRailPostMats.length > 0) {
+        const railPostInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.08, 0.11, 1.0, 8), railPostMat, batchRailPostMats.length);
+        for (let idx = 0; idx < batchRailPostMats.length; idx++) railPostInst.setMatrixAt(idx, batchRailPostMats[idx]);
+        railPostInst.instanceMatrix.needsUpdate = true;
+        railPostInst.computeBoundingSphere();
+        worldGroup.add(railPostInst);
+      }
 
       // Goal Ring + GOAL_290.png Banner + Victory Podium
       const endS = zone.samples[zone.samples.length - 1];
@@ -4114,7 +4614,7 @@
         ? ringGlbTemplate.clone(true)
         : new THREE.Mesh(
             new THREE.TorusGeometry(3.6, 0.45, 20, 44),
-            new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xffaa00, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.15 })
+            new THREE.MeshStandardMaterial({ color: 0xffdf38, emissive: 0xffa800, emissiveIntensity: 0.62, metalness: 0.94, roughness: 0.13, envMapIntensity: 2.4 })
           );
       if (ringGlbTemplate) goalMesh.scale.multiplyScalar(6.0);
       goalMesh.position.copy(endS.pos).add(new THREE.Vector3(0, 3.8, 0));
@@ -4134,28 +4634,35 @@
       animatedProps.push({ kind: 'goal', obj: podiumAvatarHolder });
       worldGroup.add(podiumAvatarHolder);
 
-      // 7. ENTITY PLACEMENT (Rings, Badniks, Spinners, Monitors, Springs, Spikes, Cream, Cheese, Broken Fences)
-      const ringGeo = new THREE.TorusGeometry(0.72, 0.17, 16, 32);
-      const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.5 });
+      // 7. ENTITY PLACEMENT (Batched Rings + Badniks, Spinners, Monitors, Springs, Spikes, Cream, Cheese, Broken Fences)
+      const ringGeo = new THREE.TorusGeometry(0.72, 0.17, 14, 28);
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0xffdf38, emissive: 0xffa200, emissiveIntensity: 0.56,
+        roughness: 0.13, metalness: 0.94, envMapIntensity: 2.45
+      });
+      applyRimLighting(ringMat, { rimColor: 0xfff088, rimPower: 2.8, rimStrength: 0.52 });
       const spikeGeo = new THREE.ConeGeometry(0.68, 1.45, 24);
-      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.65, roughness: 0.20 });
+      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.78, roughness: 0.18, envMapIntensity: 1.6 });
 
+      const ringEntitiesToBatch = [];
       for (const ent of zone.entities) {
         if (ent.dead) continue;
         let mesh = null;
         if (ent.type === 'ring') {
-          mesh = ringGlbTemplate ? ringGlbTemplate.clone(true) : new THREE.Mesh(ringGeo, ringMat);
-          mesh.position.copy(ent.pos);
+          const instIdx = ringEntitiesToBatch.length;
+          ringEntitiesToBatch.push({ ent, pos: ent.pos.clone(), phase: (ent.id % 12) * 0.22 });
+          entityMeshes.set(ent.id, { visible: true, instIdx, isRingInstProxy: true });
+          continue;
         } else if (ent.type === 'eggpawn') {
           mesh = eggpawnGlbTemplate ? eggpawnGlbTemplate.clone(true)
             : motobotGlbTemplate ? motobotGlbTemplate.clone(true)
-            : new THREE.Mesh(new THREE.SphereGeometry(0.9, 18, 14), new THREE.MeshStandardMaterial({ color: 0xff4624 }));
+            : new THREE.Mesh(new THREE.SphereGeometry(0.9, 18, 14), new THREE.MeshStandardMaterial({ color: 0xff4624, metalness: 0.45, roughness: 0.25 }));
           mesh.position.copy(ent.pos);
           if (eggpawnGlbTemplate) mesh.position.y -= 0.9;
           mesh.lookAt(ent.pos.clone().add(sampleTrack(ent.s).forward));
         } else if (ent.type === 'beeton') {
           mesh = beetonGlbTemplate ? beetonGlbTemplate.clone(true)
-            : new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.85, 10, 14), new THREE.MeshStandardMaterial({ color: 0x1680ff }));
+            : new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.85, 10, 14), new THREE.MeshStandardMaterial({ color: 0x1680ff, metalness: 0.5, roughness: 0.22 }));
           mesh.position.copy(ent.pos);
           mesh.lookAt(ent.pos.clone().sub(sampleTrack(ent.s).forward));
           animatedProps.push({ kind: 'beeton', obj: mesh, entity: ent, baseY: ent.pos.y });
@@ -4183,7 +4690,7 @@
           continue;
         } else if (ent.type === 'monitor') {
           mesh = new THREE.Group();
-          const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 1.35, 24), new THREE.MeshStandardMaterial({ color: 0x7c879c, metalness: 0.5, roughness: 0.25 }));
+          const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 1.35, 24), new THREE.MeshStandardMaterial({ color: 0x7c879c, metalness: 0.65, roughness: 0.22, envMapIntensity: 1.6 }));
           const screen = new THREE.Mesh(new THREE.CircleGeometry(0.56, 28), new THREE.MeshBasicMaterial({ map: ent.kind === 'boost' ? monBoostTex : monRingTex }));
           screen.position.z = 0.94;
           const screenBack = screen.clone();
@@ -4195,11 +4702,11 @@
           mesh.position.copy(ent.pos);
         } else if (ent.type === 'spring') {
           mesh = new THREE.Group();
-          const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.32, 28), new THREE.MeshStandardMaterial({ color: 0xff2233 }));
+          const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.32, 28), new THREE.MeshStandardMaterial({ color: 0xff2233, emissive: 0x4a040a, roughness: 0.25 }));
           pad.position.y = 0.25;
           const star = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.34, 5), new THREE.MeshBasicMaterial({ color: 0xffd600 }));
           star.position.y = 0.27;
-          const coil = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.10, 10, 22), new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.7 }));
+          const coil = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.10, 10, 22), new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.85, roughness: 0.18, envMapIntensity: 1.7 }));
           coil.rotation.x = Math.PI / 2;
           coil.position.y = -0.05;
           mesh.add(pad, star, coil);
@@ -4213,6 +4720,20 @@
           entityMeshes.set(ent.id, mesh);
         }
       }
+
+      if (ringEntitiesToBatch.length > 0) {
+        const ringMatrices = ringEntitiesToBatch.map((r) => {
+          bDummy.position.copy(r.pos);
+          bDummy.rotation.set(0, r.phase, 0);
+          bDummy.scale.set(1, 1, 1);
+          bDummy.updateMatrix();
+          return bDummy.matrix.clone();
+        });
+        const ringTemplate = ringGlbTemplate || new THREE.Mesh(ringGeo, ringMat);
+        ringInstState.batches = createInstancedBatchesForTemplate(ringTemplate, ringMatrices, worldGroup, { castShadow: true, receiveShadow: false });
+        ringInstState.items = ringEntitiesToBatch;
+      }
+
       rebuildCustomWorld();
       injectCreativeGameplayEntities();
     }
@@ -4683,16 +5204,49 @@
       waterfallTex.offset.y -= dt * 2.5;
       waterNormalTex.offset.x += dt * 0.14;
       waterNormalTex.offset.y += dt * 0.09;
+      dashBeltTex.offset.y -= dt * 3.8;
+      dashPanelTexture.offset.y -= dt * 1.4;
+      const pulseWave = 0.85 + 0.22 * Math.sin(tSec * 7.5);
+      if (activeEmissiveMaterials.dashPad) activeEmissiveMaterials.dashPad.emissiveIntensity = 1.65 * pulseWave;
+      if (activeEmissiveMaterials.dashBelt) activeEmissiveMaterials.dashBelt.emissiveIntensity = 1.55 * pulseWave;
+      if (activeEmissiveMaterials.dashRing) activeEmissiveMaterials.dashRing.emissiveIntensity = 0.65 + 0.35 * Math.sin(tSec * 6.0);
+      if (activeEmissiveMaterials.lantern) activeEmissiveMaterials.lantern.emissiveIntensity = 1.80 + 0.25 * Math.sin(tSec * 4.5);
+
       for (const prop of animatedProps) {
         if (prop.kind === 'flower') prop.obj.rotation.z += dt * 1.4;
         else if (prop.kind === 'goal') prop.obj.rotation.y += dt * 1.5;
+        else if (prop.kind === 'dashring') prop.obj.rotation.z -= dt * 3.8;
         else if (prop.kind === 'spinner' && !prop.entity?.dead) prop.obj.rotation.y += dt * 4.2;
         else if (prop.kind === 'beeton' && !prop.entity?.dead) prop.obj.position.y = prop.baseY + Math.sin(tSec * 4.5 + prop.entity.id) * 0.25;
       }
+
+      if (ringInstState.batches.length > 0 && ringInstState.items.length > 0) {
+        const tmpM = new THREE.Matrix4();
+        const tmpF = new THREE.Matrix4();
+        for (let rIdx = 0; rIdx < ringInstState.items.length; rIdx++) {
+          const ri = ringInstState.items[rIdx];
+          if (ri.ent.dead) {
+            ringInstState.dummy.position.copy(ri.pos);
+            ringInstState.dummy.scale.set(0, 0, 0);
+          } else {
+            ringInstState.dummy.position.copy(ri.pos);
+            ringInstState.dummy.rotation.set(0, ri.phase + tSec * 3.0, 0);
+            ringInstState.dummy.scale.set(1, 1, 1);
+          }
+          ringInstState.dummy.updateMatrix();
+          tmpM.copy(ringInstState.dummy.matrix);
+          for (const batch of ringInstState.batches) {
+            tmpF.multiplyMatrices(tmpM, batch.localMatrix);
+            batch.inst.setMatrixAt(rIdx, tmpF);
+          }
+        }
+        for (const batch of ringInstState.batches) batch.inst.instanceMatrix.needsUpdate = true;
+      }
+
       zone.entities.forEach((e) => {
         if (!e.dead && e.type === 'ring') {
           const m = entityMeshes.get(e.id);
-          if (m) m.rotation.y += dt * 3.0;
+          if (m && !m.isRingInstProxy) m.rotation.y += dt * 3.0;
         }
       });
       for (const p of particles) {
@@ -4739,6 +5293,8 @@
         leftArm.visible = false;
         rightArm.visible = false;
         spinShellGroup.visible = false;
+        speedLineMat.opacity = 0;
+        speedSparkleMat.opacity = 0;
         vrCreativePanel.visible = false;
         vrPanelDot.visible = false;
         creativeGhostHolder.visible = false;
@@ -4757,8 +5313,10 @@
         sonicAvatarHolder.rotation.set(0, tSec * 0.75, 0);
         sonicAvatarSpin.position.set(0, 0, 0);
         sonicAvatarSpin.rotation.set(0, 0, 0);
+        skyDome.position.copy(playerRig.position);
+        sunFlareGroup.position.copy(playerRig.position).addScaledVector(skyUniforms.sunDir.value, 460);
         sfx.updateWind(0, false);
-        renderer.render(scene, camera);
+        renderFrame(session);
         return;
       }
 
@@ -4766,6 +5324,7 @@
         sfx.updateWind(0, false);
         vigMat.opacity = 0;
         speedLineMat.opacity = 0;
+        speedSparkleMat.opacity = 0;
         boostUniforms.uAlpha.value = 0;
         spinUniforms.uAlpha.value = 0;
         spinRingMat.opacity = 0;
@@ -5072,6 +5631,7 @@
         creative._pendingVrGrip = false;
 
         skyDome.position.copy(playerRig.position);
+        sunFlareGroup.position.copy(playerRig.position).addScaledVector(skyUniforms.sunDir.value, 460);
         horizonHills.position.set(playerRig.position.x, 0, playerRig.position.z);
         valleyMesh.position.set(Math.floor(playerRig.position.x / 60) * 60, 0, Math.floor(playerRig.position.z / 60) * 60);
         waterMesh.position.x = playerRig.position.x;
@@ -5085,7 +5645,7 @@
           document.getElementById('hud2d-stats').textContent =
             `CREATIVE | ${pf.label.toUpperCase()} | ${creative.rotDeg}° | ${creative.scale.toFixed(1)}x | ${creative.items.length} PROPS`;
         }
-        renderer.render(scene, camera);
+        renderFrame(session);
         return;
       }
 
@@ -5247,7 +5807,7 @@
         sfx.updateWind(0, false);
         if (btnJump) resetRun(state.zoneId);
         drawVrHud();
-        renderer.render(scene, camera);
+        renderFrame(session);
         return;
       }
 
@@ -5764,16 +6324,39 @@
       state.vignette = THREE.MathUtils.lerp(state.vignette, targetVig, Math.min(1, dt * 7));
       vigMat.opacity = state.vignette;
 
-      const speedAlpha = THREE.MathUtils.clamp((state.speed - 13) / 28, 0, 0.88);
-      speedLineMat.opacity = speedAlpha;
-      if (speedAlpha > 0.04) {
+      const boostingNow = state.isBoosting || state.boostPadT > 0 || state.isLightDashing;
+      const speedAlpha = THREE.MathUtils.clamp((state.speed - 11) / 30, 0, 0.92);
+      speedLineMat.opacity = speedAlpha * (boostingNow ? 1.0 : 0.72);
+      speedLineMat.color.setHex(boostingNow ? 0x6ef6ff : 0xe4f9ff);
+      if (speedAlpha > 0.03) {
+        const stretch = 1.0 + THREE.MathUtils.clamp(state.speed / 36, 0, 1.4);
         speedLinesGroup.children.forEach((l) => {
-          l.position.z += dt * (14 + state.speed * 0.52);
-          if (l.position.z > -0.15) l.position.z = -1.4;
+          l.scale.y = stretch;
+          l.position.z += dt * (15 + state.speed * 0.65);
+          if (l.position.z > -0.15) l.position.z = -1.65;
         });
       }
 
-      const boostingNow = state.isBoosting || state.boostPadT > 0 || state.isLightDashing;
+      speedSparkleMat.opacity = THREE.MathUtils.clamp((state.speed - 10) / 32, 0, 0.92);
+      speedSparkleMat.color.setHex(boostingNow ? 0x3bf3ff : 0xffe484);
+      speedSparkleMat.size = boostingNow ? 0.13 : 0.085;
+      if (speedSparkleMat.opacity > 0.03) {
+        const sArr = speedSparkleGeo.attributes.position.array;
+        for (let i = 0; i < SPEED_SPARKLE_COUNT; i++) {
+          const idx = i * 3;
+          sArr[idx + 2] += dt * (10 + state.speed * 0.78) * speedSparkleMeta[i].speedMul;
+          if (sArr[idx + 2] > -0.12) {
+            const ang = speedSparkleMeta[i].ang + tSec * 0.6;
+            const rad = speedSparkleMeta[i].rad;
+            sArr[idx] = Math.cos(ang) * rad;
+            sArr[idx + 1] = Math.sin(ang) * (rad * 0.76);
+            sArr[idx + 2] = -2.6;
+          }
+        }
+        speedSparkleGeo.attributes.position.needsUpdate = true;
+      }
+
+      bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, boostingNow ? 0.62 : 0.36 + speedAlpha * 0.12, Math.min(1, dt * 8));
       boostUniforms.uAlpha.value = THREE.MathUtils.lerp(boostUniforms.uAlpha.value, boostingNow ? 0.58 : 0, Math.min(1, dt * 10));
 
       const ballActive = state.isRolling || state.spinCharge > 0.05 || state.isHoming;
@@ -5899,21 +6482,26 @@
       }
 
       if (!session) {
+        const shakeAmt = boostingNow ? 0.022 : THREE.MathUtils.clamp((state.speed - 36) / 30, 0, 0.012);
+        const shakeX = Math.sin(tSec * 52.0) * shakeAmt;
+        const shakeY = Math.cos(tSec * 61.0) * shakeAmt * 0.75;
         if (thirdPersonGlb) {
-          camera.position.set(0, 2.05, 3.15);
+          camera.position.set(shakeX, 2.05 + shakeY, 3.15);
           camera.rotation.set(-0.14, THREE.MathUtils.degToRad(-headYawDeg * 0.55), 0);
         } else {
           const strideFreq = 18.0 + state.speed * 0.90;
           const fpBob = (state.speed > 2 && state.grounded && !state.isRolling) ? Math.sin(tSec * strideFreq) * (0.025 + state.speed * 0.0008) : 0;
           const fpRoll = (state.speed > 2 && state.grounded) ? Math.cos(tSec * strideFreq * 0.5) * 0.014 : 0;
-          camera.position.set(0, 1.48 + fpBob, 0.04);
+          camera.position.set(shakeX, 1.48 + fpBob + shakeY, 0.04);
           camera.rotation.set(-0.12, THREE.MathUtils.degToRad(-headYawDeg * 0.6), fpRoll);
         }
-        camera.fov = THREE.MathUtils.lerp(camera.fov, boostingNow ? 108 : 80 + (state.speed / 50) * 24, Math.min(1, dt * 10));
+        const targetFov = 76 + THREE.MathUtils.clamp(state.speed / 50, 0, 1) * 22 + (boostingNow ? 11 : 0);
+        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 10));
         camera.updateProjectionMatrix();
       }
 
       skyDome.position.copy(playerRig.position);
+      sunFlareGroup.position.copy(playerRig.position).addScaledVector(skyUniforms.sunDir.value, 460);
       horizonHills.position.set(playerRig.position.x, 0, playerRig.position.z);
       valleyMesh.position.set(Math.floor(playerRig.position.x / 60) * 60, 0, Math.floor(playerRig.position.z / 60) * 60);
       waterMesh.position.x = playerRig.position.x;
@@ -5927,7 +6515,7 @@
           `SCORE ${String(state.score).padStart(6, '0')} | TIME ${formatClock(state.elapsed)} | RINGS ${state.rings} | ${Math.round(state.speed * 3.6)} km/h`;
       }
 
-      renderer.render(scene, camera);
+      renderFrame(session);
     });
 
     const statusEl = document.getElementById('xr-status');
@@ -6210,6 +6798,8 @@
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.setSize(window.innerWidth, window.innerHeight);
     });
 
     resetRun('sakura');
