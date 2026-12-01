@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
                             snapshotProvider = viewModel::currentRenderSnapshot,
                             stereoProvider = viewModel::isStereoVrMode,
                             customGlbProvider = viewModel::currentCustomGlb,
+                            onRailCollisionMeasured = viewModel::setRailCollisionBounds,
                             onFrameTick = viewModel::onRenderFrameTick,
                             onTogglePause = viewModel::togglePause,
                             onToggleComfortDrawer = viewModel::toggleComfortDrawer,

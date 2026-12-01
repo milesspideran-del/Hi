@@ -356,6 +356,7 @@
         setTimeout(() => this.ring(), 80);
       }
       hazard() { this.tone(540, 115, 0.26, 'sawtooth', 0.16); }
+      grindTick() { this.tone(860 + Math.random() * 240, 620, 0.035, 'sawtooth', 0.045); }
       goal() {
         this.tone(523, 659, 0.12, 'triangle', 0.16);
         setTimeout(() => this.tone(784, 1046, 0.30, 'triangle', 0.16), 130);
@@ -960,6 +961,30 @@
     const monRingTex = makeMonitorIconTexture('rings');
     const monBoostTex = makeMonitorIconTexture('boost');
 
+    // VirtuaSonic Extracted .png Textures Pipeline
+    const virtuaTexLoader = new THREE.TextureLoader();
+    const loadVirtuaTex = (path, repX = 1, repY = 1, flipY = true) => {
+      const t = virtuaTexLoader.load('./textures/' + path);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repX, repY);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.flipY = flipY;
+      t.anisotropy = 8;
+      return t;
+    };
+    const ghzGroundGrassTex = loadVirtuaTex('ghz_ground_Grass_238.png', 32, 32);
+    const rampWoodTex = loadVirtuaTex('ghz_tn1_woodbridgewoodhold_001_dif_255.png', 2, 2);
+    const toonBarkTex = loadVirtuaTex('ToonBark_237.png', 2, 2);
+    const treeCutoutTex = loadVirtuaTex('Tree_Cutout_293.png', 1, 1, false);
+    const fenceTex = loadVirtuaTex('Fence_LOD_285.png', 1, 1, false);
+    const pillarTex = loadVirtuaTex('qua_o_ty1_piller02_292.png', 1, 2);
+    const sonicShoesTex = loadVirtuaTex('chr_sonic_shoes_dif_HD_276.png', 1, 1, false);
+    const cheeseTex = loadVirtuaTex('chr_cheese_office_dif_HD_260.png', 1, 1, false);
+    const dashPanelTexture = loadVirtuaTex('cmn_metal_ms_dashpanel_pow_282.png', 1, 1);
+    const goalBannerTex = loadVirtuaTex('GOAL_290.png', 1, 1, false);
+    const stageClearTex = loadVirtuaTex('StageClear_228.png', 1, 1, false);
+    const sparkleTex = loadVirtuaTex('Sparkle_283.png', 1, 1, false);
+
     // ---------------- SMOOTH HIGH-RES TRACK BUILDER ----------------
     function buildZone(zoneId) {
       const length = zoneId === 'emerald' ? 1450 : zoneId === 'citadel' ? 1500 : zoneId === 'forest' ? 1550 : 1700;
@@ -1189,18 +1214,40 @@
       }
 
       const bots = zoneId === 'emerald'
-        ? [118, 130, 195, 415, 496, 504, 650, 710]
+        ? [118, 130, 195, 415, 496, 504, 650, 710, 820, 960, 1120]
         : zoneId === 'forest'
-        ? [105, 190, 332, 340, 410, 650, 742, 750, 885]
+        ? [105, 190, 332, 340, 410, 650, 742, 750, 885, 1040, 1190]
         : zoneId === 'citadel'
-        ? [115, 174, 182, 248, 318, 326, 428, 518, 528, 825]
-        : [110, 122, 238, 248, 340, 610, 718, 728, 908, 918, 995];
+        ? [115, 174, 182, 248, 318, 326, 428, 518, 528, 825, 1010, 1180]
+        : [110, 122, 238, 248, 340, 610, 718, 728, 908, 918, 995, 1160];
       bots.forEach((bs, idx) => {
         const sm = sampleAt(bs);
-        const lat = sm.isGap ? 0 : (idx % 2 === 0 ? -0.9 : 0.9);
-        const lift = sm.isGap ? 3.5 : 1.35;
+        const isFlyer = sm.isGap || (idx % 3 === 1);
+        const lat = isFlyer ? (idx % 2 === 0 ? -0.6 : 0.6) : (idx % 2 === 0 ? -1.1 : 1.1);
+        const lift = sm.isGap ? 3.4 : (isFlyer ? 2.6 : 0.9);
         const pos = sm.pos.clone().addScaledVector(sm.right, lat).addScaledVector(sm.up, lift);
-        entities.push({ id: nextId++, type: 'bot', isFlyer: sm.isGap, s: bs, lat, lift, pos, dead: false });
+        entities.push({
+          id: nextId++,
+          type: isFlyer ? 'beeton' : 'eggpawn',
+          isFlyer,
+          s: bs,
+          lat,
+          lift,
+          pos,
+          dead: false
+        });
+      });
+
+      const spinners = zoneId === 'emerald' ? [92, 218, 462, 682, 910]
+        : zoneId === 'forest' ? [98, 285, 622, 792, 1010]
+        : zoneId === 'citadel' ? [95, 290, 488, 765, 980]
+        : [96, 212, 592, 760, 1080];
+      spinners.forEach((ss, idx) => {
+        const sm = sampleAt(ss);
+        const lat = idx % 2 === 0 ? -1.4 : 1.4;
+        const lift = 1.15;
+        const pos = sm.pos.clone().addScaledVector(sm.right, lat).addScaledVector(sm.up, lift);
+        entities.push({ id: nextId++, type: 'spinner', s: ss, lat, lift, pos, dead: false });
       });
 
       const monitors = zoneId === 'emerald' ? [82, 204, 465, 608]
@@ -1209,7 +1256,7 @@
         : [80, 355, 635, 790];
       monitors.forEach((ms, idx) => {
         const sm = sampleAt(ms);
-        const lat = idx % 2 === 0 ? -1.4 : 1.4;
+        const lat = idx % 2 === 0 ? -1.8 : 1.8;
         const pos = sm.pos.clone().addScaledVector(sm.right, lat).addScaledVector(sm.up, 1.05);
         entities.push({ id: nextId++, type: 'monitor', kind: idx % 2 === 0 ? 'rings' : 'boost', s: ms, lat, lift: 1.05, pos, dead: false });
       });
@@ -1230,12 +1277,71 @@
         : [155, 370, 645, 870];
       spikes.forEach((ks, idx) => {
         const sm = sampleAt(ks);
-        const lat = idx % 2 === 0 ? 1.3 : -1.3;
+        const lat = idx % 2 === 0 ? 1.5 : -1.5;
         const pos = sm.pos.clone().addScaledVector(sm.right, lat).addScaledVector(sm.up, 0.75);
         entities.push({ id: nextId++, type: 'spike', s: ks, lat, lift: 0.75, pos, dead: false });
       });
 
-      return { zoneId, length, step, samples, entities };
+      const rails = zoneId === 'emerald'
+        ? [
+            { sStart: 145, sEnd: 205, lat: -2.2, lift: 1.5 },
+            { sStart: 525, sEnd: 590, lat: 2.0, lift: 1.7 },
+            { sStart: 780, sEnd: 880, lat: 0.0, lift: 1.8 }
+          ]
+        : zoneId === 'forest'
+        ? [
+            { sStart: 170, sEnd: 235, lat: 2.2, lift: 1.6 },
+            { sStart: 360, sEnd: 430, lat: -2.0, lift: 1.6 },
+            { sStart: 870, sEnd: 960, lat: 0.0, lift: 1.8 }
+          ]
+        : zoneId === 'citadel'
+        ? [
+            { sStart: 120, sEnd: 200, lat: 0.0, lift: 2.0 },
+            { sStart: 270, sEnd: 350, lat: -2.2, lift: 2.1 },
+            { sStart: 460, sEnd: 555, lat: 2.0, lift: 2.2 },
+            { sStart: 840, sEnd: 940, lat: 0.0, lift: 2.0 }
+          ]
+        : [
+            { sStart: 150, sEnd: 225, lat: -2.1, lift: 1.8 },
+            { sStart: 620, sEnd: 705, lat: 2.1, lift: 1.9 },
+            { sStart: 840, sEnd: 945, lat: 0.0, lift: 2.0 }
+          ];
+
+      const ramps = zoneId === 'emerald'
+        ? [
+            { sStart: 472, sEnd: 486, lat: 0.0, halfWidth: 3.4, height: 3.0, launchVy: 15.5 },
+            { sStart: 626, sEnd: 640, lat: 0.0, halfWidth: 3.4, height: 3.0, launchVy: 15.5 }
+          ]
+        : zoneId === 'forest'
+        ? [
+            { sStart: 306, sEnd: 320, lat: 0.0, halfWidth: 3.4, height: 3.0, launchVy: 15.5 },
+            { sStart: 716, sEnd: 730, lat: 0.0, halfWidth: 3.4, height: 3.0, launchVy: 15.5 }
+          ]
+        : zoneId === 'citadel'
+        ? [
+            { sStart: 146, sEnd: 160, lat: 0.0, halfWidth: 3.4, height: 3.2, launchVy: 16.5 },
+            { sStart: 492, sEnd: 506, lat: 0.0, halfWidth: 3.4, height: 3.2, launchVy: 16.5 }
+          ]
+        : [
+            { sStart: 212, sEnd: 226, lat: 0.0, halfWidth: 3.4, height: 3.2, launchVy: 16.5 },
+            { sStart: 882, sEnd: 896, lat: 0.0, halfWidth: 3.4, height: 3.2, launchVy: 16.5 }
+          ];
+
+      // Add extra rings & floating Beetons along grind rails & ramp arcs!
+      rails.forEach((rail) => {
+        for (let s = rail.sStart + 6; s < rail.sEnd - 4; s += 8) {
+          const sm = sampleAt(s);
+          const pos = sm.pos.clone().addScaledVector(sm.right, rail.lat).addScaledVector(sm.up, rail.lift + 1.0);
+          entities.push({ id: nextId++, type: 'ring', s, lat: rail.lat, lift: rail.lift + 1.0, pos, dead: false });
+        }
+      });
+
+      const loopRange = zoneId === 'emerald' ? { s0: 250, s1: 375, radius: 21.0, cork: 11.0 }
+        : zoneId === 'forest' ? { s0: 460, s1: 590, radius: 22.0, cork: 12.0 }
+        : zoneId === 'citadel' ? { s0: 620, s1: 740, radius: 19.5, cork: 10.0 }
+        : { s0: 420, s1: 555, radius: 23.0, cork: 12.0 };
+
+      return { zoneId, length, step, samples, entities, rails, ramps, loopRange };
     }
 
     // ---------------- THREE.JS PBR SCENE + SHADOWS + SKY ENVIRONMENT ----------------
@@ -1593,20 +1699,120 @@
     let hasGlbGloves = false;
 
     const podiumAvatarHolder = new THREE.Group();
+    const cheeseHolder = new THREE.Group();
+    scene.add(cheeseHolder);
+
     let sonicGlbMixer = null;
     let sonicGlbTemplate = null;
     let motobotGlbTemplate = null;
     let palmTreeGlbTemplate = null;
+    let sonicHandRightTemplate = null;
+    let sonicHandLeftTemplate = null;
+    let cheeseTemplate = null;
+    let ringGlbTemplate = null;
+    let spinnerGlbTemplate = null;
+    let eggpawnGlbTemplate = null;
+    let beetonGlbTemplate = null;
+    let loopHelixGlbTemplate = null;
+    let rampGlbTemplate = null;
+    let railVisualGlbTemplate = null;
+    let railVisualSegLen = 2.0;
+    let railColHalfWidth = 0.65;
+    let railColHeight = 0.45;
+    let pillarGlbTemplate = null;
+    let archMossGlbTemplate = null;
+    let pillarBrokenGlbTemplate = null;
+    let toonTreeGlbTemplate = null;
+    let sakuraTreeGlbTemplate = null;
+    let fenceGlbTemplate = null;
+    let rockGlbTemplate = null;
+    let worldRebuildTimer = null;
 
-    function normalizeGlbModel(root, targetHeight = 1.48) {
+    function scheduleWorldRebuild() {
+      if (worldRebuildTimer) clearTimeout(worldRebuildTimer);
+      worldRebuildTimer = setTimeout(() => {
+        worldRebuildTimer = null;
+        populateWorld(state.zoneId);
+      }, 60);
+    }
+
+    function applyMaterialStyle(root, { color, emissive = 0x000000, emissiveIntensity = 0, roughness = 0.35, metalness = 0.15, doubleSide = false } = {}) {
+      root.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const mat = new THREE.MeshStandardMaterial({
+          color: color !== undefined ? color : 0xd8dce4,
+          emissive,
+          emissiveIntensity,
+          roughness,
+          metalness,
+          side: doubleSide ? THREE.DoubleSide : THREE.FrontSide
+        });
+        obj.material = mat;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      });
+      return root;
+    }
+
+    function makeXMirroredGlb(sourceRoot) {
+      const mirrored = sourceRoot.clone(true);
+      mirrored.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const g = obj.geometry.clone();
+        const pos = g.attributes.position;
+        const nrm = g.attributes.normal;
+        if (pos) {
+          for (let i = 0; i < pos.count; i++) pos.setX(i, -pos.getX(i));
+          pos.needsUpdate = true;
+        }
+        if (nrm) {
+          for (let i = 0; i < nrm.count; i++) nrm.setX(i, -nrm.getX(i));
+          nrm.needsUpdate = true;
+        }
+        if (g.index) {
+          const idx = g.index;
+          for (let i = 0; i + 2 < idx.count; i += 3) {
+            const b = idx.getX(i + 1);
+            const c = idx.getX(i + 2);
+            idx.setX(i + 1, c);
+            idx.setX(i + 2, b);
+          }
+          idx.needsUpdate = true;
+        } else if (pos) {
+          for (let i = 0; i + 2 < pos.count; i += 3) {
+            for (const attr of [pos, nrm, g.attributes.uv]) {
+              if (!attr) continue;
+              for (let k = 0; k < attr.itemSize; k++) {
+                const tmp = attr.array[(i + 1) * attr.itemSize + k];
+                attr.array[(i + 1) * attr.itemSize + k] = attr.array[(i + 2) * attr.itemSize + k];
+                attr.array[(i + 2) * attr.itemSize + k] = tmp;
+              }
+              attr.needsUpdate = true;
+            }
+          }
+        }
+        obj.geometry = g;
+        if (obj.material) {
+          obj.material = obj.material.clone();
+          obj.material.side = THREE.DoubleSide;
+        }
+      });
+      return mirrored;
+    }
+
+    function normalizeGlbModel(root, targetHeight = 1.48, opts = {}) {
+      if (opts.preRotX) root.rotation.x += opts.preRotX;
+      if (opts.preRotY) root.rotation.y += opts.preRotY;
       root.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(root);
       const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
       box.getSize(size);
-      box.getCenter(center);
-      const maxDim = Math.max(size.y, Math.max(size.x, size.z) * 0.65, 0.001);
-      const scale = targetHeight / maxDim;
+      const refDim = opts.byMaxDim
+        ? Math.max(size.x, size.y, size.z, 0.001)
+        : opts.byHeightOnly
+        ? Math.max(size.y, 0.001)
+        : Math.max(size.y, Math.max(size.x, size.z) * 0.65, 0.001);
+      const scale = targetHeight / refDim;
       root.scale.multiplyScalar(scale);
       root.updateMatrixWorld(true);
       const scaledBox = new THREE.Box3().setFromObject(root);
@@ -1614,7 +1820,7 @@
       scaledBox.getCenter(scaledCenter);
       root.position.x -= scaledCenter.x;
       root.position.z -= scaledCenter.z;
-      root.position.y -= scaledBox.min.y;
+      root.position.y -= opts.centerY ? scaledCenter.y : scaledBox.min.y;
       root.traverse((obj) => {
         if (obj.isMesh) {
           obj.castShadow = true;
@@ -1624,12 +1830,25 @@
       return root;
     }
 
+    function applyDedicatedSonicHands() {
+      if (!sonicHandRightTemplate) return;
+      while (fpLeftGloveHolder.children.length) fpLeftGloveHolder.remove(fpLeftGloveHolder.children[0]);
+      while (fpRightGloveHolder.children.length) fpRightGloveHolder.remove(fpRightGloveHolder.children[0]);
+      fpRightGloveHolder.add(sonicHandRightTemplate.clone(true));
+      fpLeftGloveHolder.add((sonicHandLeftTemplate || makeXMirroredGlb(sonicHandRightTemplate)).clone(true));
+      hasGlbGloves = true;
+      leftGlove.children.forEach((c) => { if (c !== fpLeftGloveHolder) c.visible = false; });
+      rightGlove.children.forEach((c) => { if (c !== fpRightGloveHolder) c.visible = false; });
+    }
+
     function buildSplitGlbFirstPersonParts(root) {
       while (fpLeftLegGroup.children.length) fpLeftLegGroup.remove(fpLeftLegGroup.children[0]);
       while (fpRightLegGroup.children.length) fpRightLegGroup.remove(fpRightLegGroup.children[0]);
-      while (fpLeftGloveHolder.children.length) fpLeftGloveHolder.remove(fpLeftGloveHolder.children[0]);
-      while (fpRightGloveHolder.children.length) fpRightGloveHolder.remove(fpRightGloveHolder.children[0]);
-      hasGlbGloves = false;
+      if (!sonicHandRightTemplate) {
+        while (fpLeftGloveHolder.children.length) fpLeftGloveHolder.remove(fpLeftGloveHolder.children[0]);
+        while (fpRightGloveHolder.children.length) fpRightGloveHolder.remove(fpRightGloveHolder.children[0]);
+        hasGlbGloves = false;
+      }
 
       root.updateMatrixWorld(true);
       const gloveLVerts = [];
@@ -1688,19 +1907,17 @@
           const cy = (vA.y + vB.y + vC.y) / 3;
           const cz = (vA.z + vB.z + vC.z) / 3;
 
-          // Clean Y-gap in sonic_character.glb: sock cuffs top out at 0.321, glove bottoms start at 0.401
           if (isClothGloveMat && cy >= 0.36 && minTriY >= 0.34 && cy <= 0.85) {
-            // In +Z-facing Sonic model rotated by PI around Y in 1st person,
-            // cx > 0 is Sonic's LEFT hand (player LEFT), cx < 0 is Sonic's RIGHT hand (player RIGHT).
-            if (cx > 0) {
-              gloveLVerts.push(cx, cy, cz);
-              pushTri(lGlvP, lGlvN, lGlvU, i0, i1, i2, 0, 0, 0);
-            } else {
-              gloveRVerts.push(cx, cy, cz);
-              pushTri(rGlvP, rGlvN, rGlvU, i0, i1, i2, 0, 0, 0);
+            if (!sonicHandRightTemplate) {
+              if (cx > 0) {
+                gloveLVerts.push(cx, cy, cz);
+                pushTri(lGlvP, lGlvN, lGlvU, i0, i1, i2, 0, 0, 0);
+              } else {
+                gloveRVerts.push(cx, cy, cz);
+                pushTri(rGlvP, rGlvN, rGlvU, i0, i1, i2, 0, 0, 0);
+              }
             }
           } else {
-            // Keep ONLY legs, full white sock cuffs, and red sneakers (y <= 0.35 for cloth soles+socks, y <= 0.58 for blue legs)
             const legMaxY = isClothGloveMat ? 0.35 : 0.58;
             if (cy <= legMaxY && maxTriY <= legMaxY + 0.03) {
               if (cx >= 0) {
@@ -1731,17 +1948,17 @@
         const mr = makePartMesh(rLegP, rLegN, rLegU);
         if (mr) fpRightLegGroup.add(mr);
 
-        if (lGlvP.length || rGlvP.length) {
+        if (!sonicHandRightTemplate && (lGlvP.length || rGlvP.length)) {
           gloveBuckets.push({ mat, lGlvP, lGlvN, lGlvU, rGlvP, rGlvN, rGlvU });
         }
       });
 
-      // Align Left & Right leg pivots in avatar space (where model cx >= 0 is Sonic's Left leg)
       fpLeftLegGroup.position.set(0.105, 0.58, 0);
       fpRightLegGroup.position.set(-0.105, 0.58, 0);
 
-      // Center & orient extracted GLB white gloves onto leftGlove / rightGlove VR controllers
-      if (gloveLVerts.length > 0 && gloveRVerts.length > 0) {
+      if (sonicHandRightTemplate) {
+        applyDedicatedSonicHands();
+      } else if (gloveLVerts.length > 0 && gloveRVerts.length > 0) {
         const computeCenter = (arr) => {
           let sx = 0, sy = 0, sz = 0, n = arr.length / 3;
           for (let i = 0; i < arr.length; i += 3) { sx += arr[i]; sy += arr[i + 1]; sz += arr[i + 2]; }
@@ -1755,7 +1972,6 @@
             if (!pArr.length) return;
             const outP = new Float32Array(pArr.length);
             const outN = new Float32Array(nArr.length);
-            // Center & apply pure rotation (x' = -dx, y' = dz, z' = dy) -> cuff toward +Z wrist, knuckles -Z forward, thumb +Y up
             const s = 0.94;
             for (let i = 0; i < pArr.length; i += 3) {
               const dx = pArr[i] - cx, dy = pArr[i + 1] - cy, dz = pArr[i + 2] - cz;
@@ -1775,11 +1991,9 @@
           buildGlove(b.rGlvP, b.rGlvN, b.rGlvU, rx, ry, rz, fpRightGloveHolder);
         }
         hasGlbGloves = fpLeftGloveHolder.children.length > 0 && fpRightGloveHolder.children.length > 0;
+        leftGlove.children.forEach((c) => { if (c !== fpLeftGloveHolder) c.visible = !hasGlbGloves; });
+        rightGlove.children.forEach((c) => { if (c !== fpRightGloveHolder) c.visible = !hasGlbGloves; });
       }
-
-      // Hide procedural glove primitives whenever real GLB white gloves are available
-      leftGlove.children.forEach((c) => { if (c !== fpLeftGloveHolder) c.visible = !hasGlbGloves; });
-      rightGlove.children.forEach((c) => { if (c !== fpRightGloveHolder) c.visible = !hasGlbGloves; });
     }
 
     function applySonicGlb(gltf, label) {
@@ -1788,6 +2002,14 @@
       sonicGlbMixer = null;
 
       const root = normalizeGlbModel(gltf.scene, 1.48);
+      root.traverse((obj) => {
+        if (obj.isMesh && obj.material) {
+          const mName = (obj.material.name || obj.name || '').toLowerCase();
+          if (mName.includes('shoe') || mName.includes('material__132')) {
+            obj.material = new THREE.MeshStandardMaterial({ map: sonicShoesTex, roughness: 0.25 });
+          }
+        }
+      });
       sonicGlbTemplate = root;
       const avatarClone = root.clone(true);
       sonicAvatarSpin.add(avatarClone);
@@ -1801,7 +2023,7 @@
         sonicGlbMixer = new THREE.AnimationMixer(avatarClone);
         sonicGlbMixer.clipAction(gltf.animations[0]).play();
       }
-      glbStatusEl.textContent = label + ' (FP: Legs + Gloves)';
+      glbStatusEl.textContent = label + ' (Virtua Sonic GLB Pack Active)';
       glbStatusEl.style.color = '#1ae066';
     }
 
@@ -1819,25 +2041,199 @@
       );
     }
 
-    gltfLoader.load(
-      './models/palm_tree.glb',
-      (gltf) => {
+    function loadVirtuaSonicPack() {
+      const load = (file, cb) => {
+        gltfLoader.load(encodeURI('./models/' + file), cb, undefined, () => {});
+      };
+      load('palm_tree.glb', (gltf) => {
         palmTreeGlbTemplate = normalizeGlbModel(gltf.scene, 8.6);
-        populateWorld(state.zoneId);
-      },
-      undefined,
-      () => {}
-    );
-
-    gltfLoader.load(
-      './models/motobot.glb',
-      (gltf) => {
+        scheduleWorldRebuild();
+      });
+      load('motobot.glb', (gltf) => {
         motobotGlbTemplate = normalizeGlbModel(gltf.scene, 1.25);
-        populateWorld(state.zoneId);
-      },
-      undefined,
-      () => {}
-    );
+        scheduleWorldRebuild();
+      });
+      load('Sonic_Hand_760.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 0.23, { preRotY: Math.PI, centerY: true, byMaxDim: true });
+        applyMaterialStyle(gWrap, { color: 0xf8faff, roughness: 0.28, metalness: 0.06, doubleSide: true });
+        sonicHandRightTemplate = gWrap;
+        sonicHandLeftTemplate = makeXMirroredGlb(gWrap);
+        applyDedicatedSonicHands();
+      });
+      load('Cheese_563.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 0.44, { preRotX: -Math.PI / 2, byHeightOnly: true });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: cheeseTex, roughness: 0.28, metalness: 0.12 }); });
+        cheeseTemplate = gWrap;
+        while (cheeseHolder.children.length) cheeseHolder.remove(cheeseHolder.children[0]);
+        cheeseHolder.add(gWrap.clone(true));
+      });
+      load('Ring_608.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 1.18, { centerY: true, byHeightOnly: true });
+        applyMaterialStyle(gWrap, { color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.42, roughness: 0.18, metalness: 0.68 });
+        ringGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('Spinner_618.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 1.65, { centerY: true, byMaxDim: true });
+        applyMaterialStyle(gWrap, { color: 0xff2e54, emissive: 0x5c0a1c, emissiveIntensity: 0.28, roughness: 0.24, metalness: 0.55 });
+        spinnerGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('enm_eggpawn_HD_638.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 1.80, { byHeightOnly: true });
+        applyMaterialStyle(gWrap, { color: 0xff4624, emissive: 0x3b0b04, emissiveIntensity: 0.16, roughness: 0.34, metalness: 0.32 });
+        eggpawnGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('enm_beeton_HD.001_624.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 1.38, { centerY: true, byHeightOnly: true });
+        applyMaterialStyle(gWrap, { color: 0x1e88ff, emissive: 0x092458, emissiveIntensity: 0.28, roughness: 0.26, metalness: 0.48 });
+        beetonGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('loop_pHelix1_639.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 1.0, { byHeightOnly: true });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: ghzGroundGrassTex, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }); });
+        loopHelixGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('_degree_ramp_pCylinder1_634.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 1.0, { preRotY: -Math.PI / 2, byHeightOnly: true });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: rampWoodTex, roughness: 0.35, metalness: 0.2, side: THREE.DoubleSide }); });
+        rampGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('Rail_Path_Visual_643.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 0.32, { preRotX: -Math.PI / 2, centerY: true, byHeightOnly: true });
+        applyMaterialStyle(gWrap, { color: 0x26ebff, emissive: 0x064f6e, emissiveIntensity: 0.35, roughness: 0.20, metalness: 0.78 });
+        const box = new THREE.Box3().setFromObject(gWrap);
+        const sz = new THREE.Vector3();
+        box.getSize(sz);
+        railVisualSegLen = Math.max(0.5, sz.z);
+        railVisualGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('Rail_Path_Col_622.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 0.32, { preRotX: -Math.PI / 2, centerY: true, byHeightOnly: true });
+        const box = new THREE.Box3().setFromObject(gWrap);
+        const sz = new THREE.Vector3();
+        box.getSize(sz);
+        railColHalfWidth = Math.max(0.55, sz.x * 0.95);
+        railColHeight = Math.max(0.45, sz.y * 1.4);
+      });
+      load('SM_Prop_Pillar_01_635.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 5.8, { byHeightOnly: true });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.75, metalness: 0.1 }); });
+        pillarGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('SM_Prop_Pillar_Arch_Moss_01_620.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 2.8, { byHeightOnly: true });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.75, metalness: 0.1 }); });
+        archMossGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('SM_Prop_Pillar_Broken_02_609.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 3.6, { byHeightOnly: true });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.78, metalness: 0.1 }); });
+        pillarBrokenGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('ToonTree (UnityEngine.Material)_598.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 13.5, { byMaxDim: true });
+        gWrap.traverse((o) => {
+          if (o.isMesh) {
+            const mName = (o.material?.name || o.name || '').toLowerCase();
+            const isBark = mName.includes('bark') || mName.includes('trunk');
+            o.material = new THREE.MeshStandardMaterial({
+              map: isBark ? toonBarkTex : treeCutoutTex,
+              roughness: 0.75,
+              transparent: !isBark,
+              alphaTest: isBark ? 0 : 0.4,
+              side: THREE.DoubleSide
+            });
+          }
+        });
+        toonTreeGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('PolygonNature_Leaves_Pine_Pink (UnityEngine.Material) 3_593.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 12.0, { byMaxDim: true });
+        gWrap.traverse((o) => {
+          if (o.isMesh) {
+            const mName = (o.material?.name || o.name || '').toLowerCase();
+            const isBark = mName.includes('bark') || mName.includes('trunk');
+            o.material = new THREE.MeshStandardMaterial({
+              map: isBark ? toonBarkTex : treeCutoutTex,
+              color: isBark ? 0xffffff : 0xf4a6d7,
+              roughness: 0.70,
+              transparent: !isBark,
+              alphaTest: isBark ? 0 : 0.4,
+              side: THREE.DoubleSide
+            });
+          }
+        });
+        sakuraTreeGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('SM_Prop_Fence_02_615.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 1.55, { preRotY: Math.PI / 2, byHeightOnly: true });
+        gWrap.traverse((o) => {
+          if (o.isMesh) {
+            o.material = new THREE.MeshStandardMaterial({
+              map: fenceTex,
+              roughness: 0.8,
+              transparent: true,
+              alphaTest: 0.4,
+              side: THREE.DoubleSide
+            });
+          }
+        });
+        fenceGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+      load('Rock3_653.glb', (gltf) => {
+        const gWrap = new THREE.Group();
+        gWrap.add(gltf.scene);
+        normalizeGlbModel(gWrap, 5.2, { byHeightOnly: true });
+        applyMaterialStyle(gWrap, { color: 0x8a7968, roughness: 0.88, metalness: 0.04 });
+        rockGlbTemplate = gWrap;
+        scheduleWorldRebuild();
+      });
+    }
+    loadVirtuaSonicPack();
     loadBundledSonicGlb();
 
     // Burst Particle Pool + Ambient Drifting Forest Petals
@@ -1938,6 +2334,13 @@
     }
 
     function createForestTree(pos, isSakura, scale = 1.0, seed = 0) {
+      if (isSakura && sakuraTreeGlbTemplate) {
+        const tree = sakuraTreeGlbTemplate.clone(true);
+        tree.position.copy(pos);
+        tree.rotation.y = seed * 1.5;
+        tree.scale.multiplyScalar(scale * 1.15);
+        return tree;
+      }
       const tree = new THREE.Group();
       const swayX = Math.sin(seed * 1.7) * 0.7;
       const swayZ = Math.cos(seed * 2.1) * 0.6;
@@ -2205,11 +2608,11 @@
       petalGroup.visible = isForest;
 
       if (isForest) {
-        skyUniforms.topColor.value.setHex(0x2a5470);
-        skyUniforms.midColor.value.setHex(0x88c9b8);
-        skyUniforms.botColor.value.setHex(0xffe6cc);
-        scene.fog.color.setHex(0xcbe8d6);
-        waterMat.color.setHex(0x147a75);
+        skyUniforms.topColor.value.setHex(0x8b5cf6);
+        skyUniforms.midColor.value.setHex(0xec4899);
+        skyUniforms.botColor.value.setHex(0xfbcfe8);
+        scene.fog.color.setHex(0xfce7f3);
+        waterMat.color.setHex(0xdb2777);
         hillMat.map = hillForestPBR.map;
         hillMat.bumpMap = hillForestPBR.bump;
         valleyMat.map = valleyForestPBR.map;
@@ -2378,12 +2781,75 @@
           worldGroup.add(pad);
         }
 
-        // Distinct Per-Map Flora, Crystals & Landmarks (clear of wider track edges!)
+        // Distinct Per-Map Flora, Ruins Arches, Fences, Rocks & Landmarks
         if (!a.isLoop && !a.isBridge && !a.isTunnel && !a.isGap) {
           if (zoneId === 'emerald' && i === 2) {
             worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, -(hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0))));
             worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, hw + 3.0).add(new THREE.Vector3(0, -0.4, 0))));
           }
+          // Modular Pillar + Mossy Stone Archways spanning the course
+          if ((pillarGlbTemplate || archMossGlbTemplate) && (i % 78 === 34)) {
+            const archGroup = new THREE.Group();
+            const span = hw + 0.8;
+            if (pillarGlbTemplate) {
+              const pL = pillarGlbTemplate.clone(true);
+              pL.position.set(-span, 0, 0);
+              pL.scale.set(1.5, 1.15, 1.5);
+              const pR = pillarGlbTemplate.clone(true);
+              pR.position.set(span, 0, 0);
+              pR.scale.set(1.5, 1.15, 1.5);
+              archGroup.add(pL, pR);
+            }
+            if (archMossGlbTemplate) {
+              const lintel = archMossGlbTemplate.clone(true);
+              lintel.position.set(0, 6.4, 0);
+              lintel.scale.set((span * 2.15) / 4.2, 1.2, 1.4);
+              archGroup.add(lintel);
+            }
+            archGroup.position.copy(a.pos);
+            archGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up));
+            worldGroup.add(archGroup);
+          }
+
+          // Fences bordering high curves & shoulders
+          if (fenceGlbTemplate && (i % 10 === 4)) {
+            const side = (i % 20 === 4) ? -1 : 1;
+            const fence = fenceGlbTemplate.clone(true);
+            fence.position.copy(a.pos).addScaledVector(a.right, side * (hw - 0.15));
+            fence.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up));
+            fence.scale.set(1.0, 1.0, 1.4);
+            worldGroup.add(fence);
+          }
+
+          // Stylized ToonTrees along grass & forest zones
+          if (toonTreeGlbTemplate && !isCitadel && (i % 24 === 12)) {
+            const side = (Math.floor(i / 24) % 2 === 0) ? -1 : 1;
+            const tObj = toonTreeGlbTemplate.clone(true);
+            tObj.position.copy(a.pos).addScaledVector(a.right, side * (hw + 7.5)).add(new THREE.Vector3(0, -1.6, 0));
+            tObj.rotation.y = (i * 0.7) % (Math.PI * 2);
+            const tintCol = isForest ? 0xff9cd0 : isHyper ? 0xd98a36 : 0x2ec44a;
+            tObj.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(tintCol); } });
+            worldGroup.add(tObj);
+          }
+
+          // Boulders & Broken Ruins along cliff shoulders
+          if (rockGlbTemplate && (i % 26 === 9)) {
+            const side = (i % 52 === 9) ? 1 : -1;
+            const rk = rockGlbTemplate.clone(true);
+            rk.position.copy(a.pos).addScaledVector(a.right, side * (hw + 6.8 + (i % 4))).add(new THREE.Vector3(0, -1.4, 0));
+            rk.rotation.y = (i * 1.1) % (Math.PI * 2);
+            rk.scale.multiplyScalar(0.85 + (i % 3) * 0.25);
+            const rCol = isHyper ? 0xc45e32 : isCitadel ? 0xcce2f5 : 0x8a7968;
+            rk.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(rCol); } });
+            worldGroup.add(rk);
+          } else if (pillarBrokenGlbTemplate && (i % 44 === 19)) {
+            const side = (i % 88 === 19) ? -1 : 1;
+            const pb = pillarBrokenGlbTemplate.clone(true);
+            pb.position.copy(a.pos).addScaledVector(a.right, side * (hw + 4.2)).add(new THREE.Vector3(0, -0.4, 0));
+            pb.rotation.y = i * 0.6;
+            worldGroup.add(pb);
+          }
+
           if (isForest) {
             if (i % 12 === 2) {
               const side = (Math.floor(i / 12) % 2 === 0) ? 1 : -1;
@@ -2409,7 +2875,6 @@
               worldGroup.add(createDesertCactus(cPos, 0.95 + (i % 3) * 0.2));
             }
           } else {
-            // Violet Vista Palms
             if (i % 12 === 2) {
               const side = (Math.floor(i / 12) % 2 === 0) ? 1 : -1;
               const treePos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0));
@@ -2486,12 +2951,84 @@
       flushSlope();
       flushBridge();
 
+      // 360° Helix Loop GLB Shell anchored cleanly around the zone's loop section
+      if (loopHelixGlbTemplate && zone.loopRange) {
+        const entrySample = sampleTrack(zone.loopRange.s0);
+        const loopMesh = loopHelixGlbTemplate.clone(true);
+        const targetDia = zone.loopRange.radius * 2.18;
+        loopMesh.scale.multiplyScalar(targetDia);
+        loopMesh.position.copy(entrySample.pos).addScaledVector(entrySample.right, zone.loopRange.cork * 0.5);
+        loopMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), entrySample.forward, entrySample.up));
+        const loopTint = isForest ? 0xd992a8 : isCitadel ? 0x99dcff : isHyper ? 0x6280ff : 0x52c468;
+        loopMesh.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(loopTint); } });
+        worldGroup.add(loopMesh);
+      }
+
+      // Curved Launch Ramps (_degree_ramp_pCylinder1_634.glb)
+      zone.ramps.forEach((ramp) => {
+        const sMid = sampleTrack((ramp.sStart + ramp.sEnd) * 0.5);
+        const len = Math.max(4, ramp.sEnd - ramp.sStart);
+        if (rampGlbTemplate) {
+          const rMesh = rampGlbTemplate.clone(true);
+          rMesh.position.copy(sMid.pos).addScaledVector(sMid.right, ramp.lat);
+          rMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), sMid.forward, sMid.up));
+          rMesh.scale.set(ramp.halfWidth * 1.85, ramp.height, len * 0.96);
+          worldGroup.add(rMesh);
+        } else {
+          const rGeo = new THREE.BoxGeometry(ramp.halfWidth * 1.9, ramp.height, len);
+          const rMesh = new THREE.Mesh(rGeo, new THREE.MeshStandardMaterial({ color: 0x10d8ff }));
+          rMesh.position.copy(sMid.pos).addScaledVector(sMid.right, ramp.lat).addScaledVector(sMid.up, ramp.height * 0.35);
+          rMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), sMid.forward, sMid.up));
+          worldGroup.add(rMesh);
+        }
+      });
+
+      // Grind Rails (Rail_Path_Visual_643.glb tiled along each spline segment)
+      zone.rails.forEach((rail) => {
+        const stepR = Math.max(1.8, railVisualSegLen * 0.95);
+        for (let rs = rail.sStart; rs < rail.sEnd; rs += stepR) {
+          const sA = sampleTrack(rs);
+          const sB = sampleTrack(Math.min(rail.sEnd, rs + stepR));
+          const pA = sA.pos.clone().addScaledVector(sA.right, rail.lat).addScaledVector(sA.up, rail.lift);
+          const pB = sB.pos.clone().addScaledVector(sB.right, rail.lat).addScaledVector(sB.up, rail.lift);
+          const mid = pA.clone().lerp(pB, 0.5);
+          const segLen = Math.max(0.5, pA.distanceTo(pB));
+          if (railVisualGlbTemplate) {
+            const seg = railVisualGlbTemplate.clone(true);
+            seg.position.copy(mid);
+            seg.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(pA, pB, sA.up));
+            seg.scale.z *= (segLen / Math.max(0.5, railVisualSegLen)) * 1.06;
+            worldGroup.add(seg);
+          } else {
+            const bar = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.14, 0.14, segLen * 1.04, 10),
+              new THREE.MeshStandardMaterial({ color: 0x26ebff, metalness: 0.75, roughness: 0.2 })
+            );
+            bar.position.copy(mid);
+            bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pB.clone().sub(pA).normalize());
+            worldGroup.add(bar);
+          }
+          if (Math.round(rs / stepR) % 4 === 0) {
+            const strutH = rail.lift;
+            const strut = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.08, 0.10, strutH, 8),
+              new THREE.MeshStandardMaterial({ color: 0x3b4861, metalness: 0.6, roughness: 0.35 })
+            );
+            strut.position.copy(sA.pos).addScaledVector(sA.right, rail.lat).addScaledVector(sA.up, strutH * 0.5);
+            worldGroup.add(strut);
+          }
+        }
+      });
+
       // Giant Goal Ring + Victory .GLB Podium
       const endS = zone.samples[zone.samples.length - 1];
-      const goalMesh = new THREE.Mesh(
-        new THREE.TorusGeometry(3.6, 0.45, 20, 44),
-        new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xffaa00, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.15 })
-      );
+      const goalMesh = ringGlbTemplate
+        ? ringGlbTemplate.clone(true)
+        : new THREE.Mesh(
+            new THREE.TorusGeometry(3.6, 0.45, 20, 44),
+            new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xffaa00, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.15 })
+          );
+      if (ringGlbTemplate) goalMesh.scale.multiplyScalar(6.0);
       goalMesh.position.copy(endS.pos).add(new THREE.Vector3(0, 3.8, 0));
       goalMesh.castShadow = true;
       animatedProps.push({ kind: 'goal', obj: goalMesh });
@@ -2501,7 +3038,7 @@
       animatedProps.push({ kind: 'goal', obj: podiumAvatarHolder });
       worldGroup.add(podiumAvatarHolder);
 
-      // Entities: Smooth High-Segment Rings, .GLB Badniks, Item Monitors, Star Springs, Spikes
+      // Entities: Ring_608.glb, Spinner_618.glb, enm_eggpawn_HD_638.glb, enm_beeton_HD.001_624.glb, Monitors, Springs, Spikes
       const ringGeo = new THREE.TorusGeometry(0.72, 0.17, 16, 32);
       const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.5 });
       const spikeGeo = new THREE.ConeGeometry(0.68, 1.45, 24);
@@ -2509,33 +3046,35 @@
 
       zone.entities.forEach((e) => {
         let mesh;
-        if (e.type === 'bot') {
-          if (e.isFlyer) {
-            mesh = new THREE.Group();
-            const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.85, 12, 18), new THREE.MeshStandardMaterial({ color: 0x1680ff }));
-            body.rotation.x = Math.PI / 2;
-            const tail = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffd600 }));
-            tail.position.z = 0.68;
-            const wingL = new THREE.Mesh(new THREE.CircleGeometry(0.62, 18), new THREE.MeshBasicMaterial({ color: 0xb0f4ff, transparent: true, opacity: 0.72, side: THREE.DoubleSide }));
-            wingL.scale.set(1.3, 0.45, 1);
-            wingL.rotation.x = Math.PI / 2;
-            wingL.position.set(-0.65, 0.45, 0);
-            const wingR = wingL.clone();
-            wingR.position.x = 0.65;
-            mesh.add(body, tail, wingL, wingR);
+        if (e.type === 'ring') {
+          mesh = ringGlbTemplate ? ringGlbTemplate.clone(true) : new THREE.Mesh(ringGeo, ringMat);
+        } else if (e.type === 'spinner') {
+          if (spinnerGlbTemplate) {
+            mesh = spinnerGlbTemplate.clone(true);
+          } else {
+            mesh = new THREE.Mesh(new THREE.SphereGeometry(0.9, 18, 14), new THREE.MeshStandardMaterial({ color: 0xff2e54, emissive: 0x550818, roughness: 0.25 }));
+          }
+          animatedProps.push({ kind: 'spinner', obj: mesh, entity: e });
+        } else if (e.type === 'eggpawn') {
+          if (eggpawnGlbTemplate) {
+            mesh = eggpawnGlbTemplate.clone(true);
+            mesh.position.y -= 0.9;
           } else if (motobotGlbTemplate) {
             mesh = motobotGlbTemplate.clone(true);
           } else {
-            mesh = new THREE.Group();
-            const shell = new THREE.Mesh(new THREE.SphereGeometry(0.9, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6), new THREE.MeshStandardMaterial({ color: 0xff2438 }));
-            const chassis = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.45, 22), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-            chassis.position.y = -0.15;
-            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff08a }));
-            eyeL.position.set(-0.32, 0.16, 0.78);
-            const eyeR = eyeL.clone();
-            eyeR.position.x = 0.32;
-            mesh.add(shell, chassis, eyeL, eyeR);
+            mesh = new THREE.Mesh(new THREE.SphereGeometry(0.9, 18, 14), new THREE.MeshStandardMaterial({ color: 0xff4624 }));
           }
+          const sm = sampleTrack(e.s);
+          mesh.lookAt(e.pos.clone().sub(sm.forward));
+        } else if (e.type === 'beeton') {
+          if (beetonGlbTemplate) {
+            mesh = beetonGlbTemplate.clone(true);
+          } else {
+            mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.85, 10, 14), new THREE.MeshStandardMaterial({ color: 0x1680ff }));
+          }
+          const sm = sampleTrack(e.s);
+          mesh.lookAt(e.pos.clone().sub(sm.forward));
+          animatedProps.push({ kind: 'beeton', obj: mesh, entity: e, baseY: e.pos.y });
         } else if (e.type === 'monitor') {
           mesh = new THREE.Group();
           const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 1.35, 24), new THREE.MeshStandardMaterial({ color: 0x7c879c, metalness: 0.5, roughness: 0.25 }));
@@ -2558,12 +3097,10 @@
           coil.position.y = -0.05;
           mesh.add(pad, star, coil);
         } else {
-          mesh = new THREE.Mesh(
-            e.type === 'ring' ? ringGeo : spikeGeo,
-            e.type === 'ring' ? ringMat : spikeMat
-          );
+          mesh = new THREE.Mesh(spikeGeo, spikeMat);
         }
         mesh.position.copy(e.pos);
+        if (e.type === 'eggpawn' && eggpawnGlbTemplate) mesh.position.y -= 0.9;
         worldGroup.add(mesh);
         entityMeshes.set(e.id, mesh);
       });
@@ -2591,6 +3128,9 @@
       wasCrossed: false,
       forceRollT: 0,
       airDashUsed: false,
+      isGrinding: false,
+      activeRail: null,
+      grindSfxT: 0,
       isLightDashing: false,
       lightDashTarget: null,
       lightDashPos: new THREE.Vector3(),
@@ -2630,7 +3170,8 @@
       state.grounded = true; state.coyote = 0; state.boostEnergy = 0.85;
       state.isBoosting = false; state.isRolling = false; state.isStomping = false; state.isHoming = false;
       state.homingTarget = null; state.spinCharge = 0; state.wasCrossed = false;
-      state.forceRollT = 0; state.airDashUsed = false; state.isLightDashing = false; state.lightDashTarget = null;
+      state.forceRollT = 0; state.airDashUsed = false; state.isGrinding = false; state.activeRail = null; state.grindSfxT = 0;
+      state.isLightDashing = false; state.lightDashTarget = null;
       state.stridePhase = 0; state.lastStepHalf = 0; state.spinChargeSfxT = 0; state.rollHapticT = 0;
       state.rings = 0; state.score = 0; state.elapsed = 0; state.completed = false;
       state.lastSafeS = 16; state.invuln = 0; state.boostPadT = 0; state.vignette = 0;
@@ -2749,6 +3290,8 @@
       for (const prop of animatedProps) {
         if (prop.kind === 'flower') prop.obj.rotation.z += dt * 1.4;
         else if (prop.kind === 'goal') prop.obj.rotation.y += dt * 1.5;
+        else if (prop.kind === 'spinner' && !prop.entity?.dead) prop.obj.rotation.y += dt * 4.2;
+        else if (prop.kind === 'beeton' && !prop.entity?.dead) prop.obj.position.y = prop.baseY + Math.sin(tSec * 4.5 + prop.entity.id) * 0.25;
       }
       zone.entities.forEach((e) => {
         if (!e.dead && e.type === 'ring') {
@@ -2800,6 +3343,11 @@
         leftArm.visible = false;
         rightArm.visible = false;
         spinShellGroup.visible = false;
+        cheeseHolder.visible = Boolean(cheeseTemplate);
+        if (cheeseHolder.visible) {
+          cheeseHolder.position.copy(startS.pos).addScaledVector(startS.right, 0.85).addScaledVector(startS.up, 1.25 + Math.sin(tSec * 3.2) * 0.10);
+          cheeseHolder.rotation.set(0, tSec * 0.9, 0);
+        }
         sonicAvatarHolder.visible = Boolean(sonicGlbTemplate);
         sonicAvatarSpin.visible = true;
         fpLegRig.visible = false;
@@ -3034,7 +3582,7 @@
           }
           continue;
         }
-        if (e.type !== 'bot' && e.type !== 'spring' && e.type !== 'monitor') continue;
+        if (e.type !== 'bot' && e.type !== 'eggpawn' && e.type !== 'beeton' && e.type !== 'spinner' && e.type !== 'spring' && e.type !== 'monitor') continue;
         if (e.s < state.s - 1 || e.s > state.s + 34) continue;
         const delta = new THREE.Vector3().subVectors(e.pos, pWorld);
         const dist = delta.length();
@@ -3096,12 +3644,13 @@
         state.speed += state.pumpDrive * 29 * dt;
         const slopeBoost = (-smpCur.forward.y) * (state.isRolling ? 22 : 10);
         state.speed += slopeBoost * dt;
-        const drag = state.isRolling ? 0.16 : state.pumpDrive > 0.18 ? 0.36 : 1.15;
+        const drag = state.isGrinding ? 0.04 : state.isRolling ? 0.16 : state.pumpDrive > 0.18 ? 0.36 : 1.15;
         state.speed -= state.speed * drag * dt;
         boostEnergyUpdate();
       }
       function boostEnergyUpdate() { state.boostEnergy = Math.min(1, state.boostEnergy + 0.06 * dt); }
       if (state.boostPadT > 0) state.speed = Math.max(state.speed, 44);
+      if (state.isGrinding) state.speed = Math.max(state.speed, 32);
       if (smpCur.isLoop && state.speed > 18) state.speed = Math.max(state.speed, 28);
       state.speed = THREE.MathUtils.clamp(state.speed, 0, maxSpd);
 
@@ -3109,11 +3658,13 @@
       const maxUpVel = Math.max(leftVel.y, rightVel.y);
       const maxDownPush = Math.max(-leftVel.y, -rightVel.y);
       const pushJump = (leftTriggerHeld || rightTriggerHeld) && maxDownPush > 1.75;
-      if ((state.grounded || state.coyote > 0) && state.jumpCooldown <= 0 && !wristsCrossed && (maxUpVel > 1.75 || pushJump || btnJump)) {
-        state.vVel = 12.8;
+      if ((state.grounded || state.coyote > 0 || state.isGrinding) && state.jumpCooldown <= 0 && !wristsCrossed && (maxUpVel > 1.75 || pushJump || btnJump)) {
+        state.vVel = 13.2;
         state.grounded = false;
+        state.isGrinding = false;
+        state.activeRail = null;
         state.coyote = 0;
-        state.heightAbove = Math.max(state.heightAbove, 0.15);
+        state.heightAbove = Math.max(state.heightAbove, 0.2);
         state.jumpCooldown = 0.28;
         sfx.jump();
         pulseGamepad(leftSrc, 0.4, 40);
@@ -3174,15 +3725,21 @@
         const stepH = 58 * dt;
         if (d <= stepH + 1.4) {
           state.s = tgt.s; state.lat = tgt.lat; state.heightAbove = tgt.lift + 0.6;
-          state.vVel = tgt.type === 'spring' ? 19.5 : 11.5;
-          state.speed = Math.max(state.speed, 28);
+          state.vVel = tgt.type === 'spring' ? 19.5 : tgt.type === 'spinner' ? 16.5 : 11.5;
+          state.speed = Math.max(state.speed, 30);
           state.isHoming = false;
-          if (tgt.type !== 'spring') {
+          if (tgt.type !== 'spring' && tgt.type !== 'spinner') {
             tgt.dead = true;
             const m = entityMeshes.get(tgt.id); if (m) m.visible = false;
           }
-          if (tgt.type === 'spring') sfx.spring();
-          else if (tgt.type === 'monitor') {
+          if (tgt.type === 'spring' || tgt.type === 'spinner') {
+            sfx.spring();
+            if (tgt.type === 'spinner') {
+              state.score += 150;
+              state.boostEnergy = Math.min(1, state.boostEnergy + 0.14);
+              spawnBurst(tgt.pos, 0xff2e54, 10);
+            }
+          } else if (tgt.type === 'monitor') {
             sfx.monitor();
             if (tgt.kind === 'boost') state.boostEnergy = 1;
             else state.rings += 10;
@@ -3201,32 +3758,95 @@
         }
       } else {
         const yawNorm = THREE.MathUtils.clamp(headYawDeg / 35, -1, 1);
-        state.lat += yawNorm * (7.5 + state.speed * 0.24) * dt;
+        if (!state.isGrinding) {
+          state.lat += yawNorm * (7.5 + state.speed * 0.24) * dt;
+        }
+        const prevS = state.s;
         state.s += state.speed * dt;
         const smpNew = sampleTrack(state.s);
         if (smpNew.isBoost) { state.boostPadT = 0.7; state.boostEnergy = Math.min(1, state.boostEnergy + 0.12); }
 
-        if (!state.grounded) {
-          state.vVel -= 27 * dt;
-          state.heightAbove += state.vVel * dt;
-          if (state.heightAbove <= 0 && !smpNew.isGap && Math.abs(state.lat) <= smpNew.halfWidth + 0.55) {
-            state.heightAbove = 0; state.vVel = 0; state.grounded = true; state.airDashUsed = false;
-            if (state.isStomping) {
-              state.isStomping = false;
-              spawnBurst(smpNew.pos.clone().addScaledVector(smpNew.right, state.lat), 0x00e5ff, 10);
-              pulseGamepad(leftSrc, 1.0, 90); pulseGamepad(rightSrc, 1.0, 90);
+        // Check Rail_Path_Col_622.glb grind rail attachment
+        let matchedRail = null;
+        for (const r of zone.rails) {
+          if (state.s >= r.sStart && state.s <= r.sEnd) {
+            const snapLatTol = state.isGrinding && state.activeRail === r ? 2.5 : (railColHalfWidth + 1.25);
+            const hDiff = state.heightAbove - r.lift;
+            if (Math.abs(state.lat - r.lat) <= snapLatTol && hDiff >= -1.1 && hDiff <= (railColHeight + 1.45) && state.vVel <= 4.5) {
+              matchedRail = r;
+              break;
             }
-          } else if (state.heightAbove < -18) {
-            state.s = state.lastSafeS; state.lat = 0; state.heightAbove = 1.2; state.vVel = 0; state.speed = 14; state.airDashUsed = false;
-            sfx.hazard();
+          }
+        }
+        if (matchedRail) {
+          state.isGrinding = true;
+          state.activeRail = matchedRail;
+          state.grounded = true;
+          state.airDashUsed = false;
+          state.isStomping = false;
+          state.vVel = 0;
+          state.lat = THREE.MathUtils.lerp(state.lat, matchedRail.lat, Math.min(1, dt * 16));
+          state.heightAbove = matchedRail.lift;
+          state.score += Math.round(dt * 45);
+          state.grindSfxT -= dt;
+          if (state.grindSfxT <= 0) {
+            state.grindSfxT = 0.09;
+            sfx.grindTick();
+            spawnBurst(smpNew.pos.clone().addScaledVector(smpNew.right, state.lat).addScaledVector(smpNew.up, matchedRail.lift), 0x26ebff, 2);
+            pulseGamepad(leftSrc, 0.18, 18); pulseGamepad(rightSrc, 0.18, 18);
           }
         } else {
-          state.airDashUsed = false;
-          if (smpNew.isGap || Math.abs(state.lat) > smpNew.halfWidth + 0.5) {
-            state.grounded = false; state.coyote = 0.18;
-          } else {
-            state.lastSafeS = Math.max(4, state.s - 12);
-            state.lat = THREE.MathUtils.clamp(state.lat, -smpNew.halfWidth, smpNew.halfWidth);
+          if (state.isGrinding) {
+            state.isGrinding = false;
+            state.activeRail = null;
+            state.grounded = false;
+            state.vVel = 5.5;
+          }
+          // Check curved Launch Ramps (_degree_ramp_pCylinder1_634.glb)
+          let onRamp = false;
+          for (const ramp of zone.ramps) {
+            if (prevS <= ramp.sEnd && state.s >= ramp.sEnd && Math.abs(state.lat - ramp.lat) <= ramp.halfWidth + 0.8 && state.heightAbove <= ramp.height + 1.2) {
+              state.grounded = false;
+              state.heightAbove = Math.max(state.heightAbove, ramp.height);
+              state.vVel = Math.max(state.vVel, ramp.launchVy);
+              state.speed = Math.max(state.speed, 32);
+              sfx.spring();
+              onRamp = true;
+              break;
+            }
+            if (state.s >= ramp.sStart && state.s <= ramp.sEnd && Math.abs(state.lat - ramp.lat) <= ramp.halfWidth && (state.grounded || state.heightAbove <= ramp.height + 0.8)) {
+              const frac = THREE.MathUtils.clamp((state.s - ramp.sStart) / Math.max(1, ramp.sEnd - ramp.sStart), 0, 1);
+              state.heightAbove = Math.pow(frac, 1.35) * ramp.height;
+              state.grounded = true;
+              onRamp = true;
+              break;
+            }
+          }
+
+          if (!onRamp) {
+            if (!state.grounded) {
+              state.vVel -= 27 * dt;
+              state.heightAbove += state.vVel * dt;
+              if (state.heightAbove <= 0 && !smpNew.isGap && Math.abs(state.lat) <= smpNew.halfWidth + 0.55) {
+                state.heightAbove = 0; state.vVel = 0; state.grounded = true; state.airDashUsed = false;
+                if (state.isStomping) {
+                  state.isStomping = false;
+                  spawnBurst(smpNew.pos.clone().addScaledVector(smpNew.right, state.lat), 0x00e5ff, 10);
+                  pulseGamepad(leftSrc, 1.0, 90); pulseGamepad(rightSrc, 1.0, 90);
+                }
+              } else if (state.heightAbove < -18) {
+                state.s = state.lastSafeS; state.lat = 0; state.heightAbove = 1.2; state.vVel = 0; state.speed = 14; state.airDashUsed = false;
+                sfx.hazard();
+              }
+            } else {
+              state.airDashUsed = false;
+              if (smpNew.isGap || Math.abs(state.lat) > smpNew.halfWidth + 0.5) {
+                state.grounded = false; state.coyote = 0.18;
+              } else {
+                state.lastSafeS = Math.max(4, state.s - 12);
+                state.lat = THREE.MathUtils.clamp(state.lat, -smpNew.halfWidth, smpNew.halfWidth);
+              }
+            }
           }
         }
         if (state.coyote > 0) state.coyote -= dt;
@@ -3234,7 +3854,7 @@
 
       const smpFinal = sampleTrack(state.s);
       const posFinal = smpFinal.pos.clone().addScaledVector(smpFinal.right, state.lat).addScaledVector(smpFinal.up, state.heightAbove + 0.9);
-      const magRange = (state.isBoosting || state.isRolling) ? 3.5 : 2.35;
+      const magRange = (state.isBoosting || state.isRolling || state.isGrinding) ? 3.5 : 2.35;
       for (const e of zone.entities) {
         if (e.dead) continue;
         const d = e.pos.distanceTo(posFinal);
@@ -3254,13 +3874,19 @@
           sfx.monitor();
           spawnBurst(e.pos, 0xffd600, 12);
         } else if (e.type === 'spring' && d < 2.3) {
-          state.grounded = false; state.heightAbove = Math.max(state.heightAbove, 0.5); state.vVel = 19.5; state.speed = Math.max(state.speed, 28); state.airDashUsed = false;
+          state.grounded = false; state.isGrinding = false; state.heightAbove = Math.max(state.heightAbove, 0.5); state.vVel = 19.5; state.speed = Math.max(state.speed, 28); state.airDashUsed = false;
           sfx.spring();
-        } else if (e.type === 'bot' && d < 2.2) {
-          if (state.isRolling || state.isBoosting || !state.grounded || state.isStomping) {
+        } else if (e.type === 'spinner' && d < 2.35) {
+          state.grounded = false; state.isGrinding = false; state.heightAbove = Math.max(state.heightAbove, 0.7); state.vVel = 16.5; state.speed = Math.max(state.speed, 32); state.airDashUsed = false;
+          state.score += 150;
+          state.boostEnergy = Math.min(1, state.boostEnergy + 0.14);
+          sfx.spring();
+          spawnBurst(e.pos, 0xff2e54, 10);
+        } else if ((e.type === 'bot' || e.type === 'eggpawn' || e.type === 'beeton') && d < 2.35) {
+          if (state.isRolling || state.isBoosting || state.isGrinding || !state.grounded || state.isStomping) {
             e.dead = true;
             const m = entityMeshes.get(e.id); if (m) m.visible = false;
-            if (!state.grounded && !state.isStomping) state.vVel = 10;
+            if (!state.grounded && !state.isStomping) state.vVel = 10.5;
             state.score += 250;
             sfx.smash();
             spawnBurst(e.pos, 0x00e5ff, 12);
@@ -3284,6 +3910,7 @@
       }
 
       state.gestureLabel = state.isLightDashing ? 'LIGHT SPEED DASH!' :
+        state.isGrinding ? 'RAIL GRINDING!' :
         state.isHoming ? 'HOMING ATTACK!' :
         state.isStomping ? 'METEOR STOMP!' :
         wantBrake ? 'VR BRAKE' :
@@ -3418,6 +4045,18 @@
           const fpLegBob = (state.speed > 1.5 && state.grounded && !ballActive) ? Math.abs(Math.sin(state.stridePhase)) * 0.05 : 0;
           fpLegRig.position.set(0, fpLegBob, 0);
         }
+      }
+
+      // Float Cheese Chao companion smoothly beside player's right shoulder
+      cheeseHolder.visible = Boolean(cheeseTemplate);
+      if (cheeseHolder.visible) {
+        const chTarget = groundRigPos.clone()
+          .addScaledVector(smpFinal.right, 0.72)
+          .addScaledVector(trackUp, 1.38 + Math.sin(tSec * 3.6) * 0.12)
+          .addScaledVector(smpFinal.forward, 0.68);
+        cheeseHolder.position.lerp(chTarget, Math.min(1, dt * 11));
+        cheeseHolder.lookAt(chTarget.clone().add(smpFinal.forward));
+        cheeseHolder.rotateX(THREE.MathUtils.clamp(state.speed / 50, 0, 1) * 0.28);
       }
 
       if (!session) {

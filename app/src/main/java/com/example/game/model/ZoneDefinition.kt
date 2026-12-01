@@ -7,6 +7,9 @@ import kotlin.math.sin
 enum class EntityType {
     RING,
     MOTO_BOT,
+    EGGPAWN,
+    BEETON,
+    SPINNER,
     SPRING,
     SPIKE_GATE,
     STOMP_PAD
@@ -49,6 +52,15 @@ data class ZoneInfo(
 object ZoneCatalog {
     val zones = listOf(
         ZoneInfo(
+            id = "sakura_forest",
+            title = "CHERRY BLOSSOM VALLEY",
+            subtitle = "1550m • Rolling Meadow, Canyon Cliffs, Sakura Pines & Loop",
+            difficulty = "VALLEY",
+            lengthMeters = 1550,
+            accentHex = 0xFFFF7EC9,
+            highlightMechanics = "Rolling Meadow • Canyon Cliffs • 360° Loop"
+        ),
+        ZoneInfo(
             id = "emerald_loopway",
             title = "EMERALD LOOPWAY",
             subtitle = "1450m • Expansive Coastal Valleys & 360° Corkscrew Loop",
@@ -56,15 +68,6 @@ object ZoneCatalog {
             lengthMeters = 1450,
             accentHex = 0xFF14D873,
             highlightMechanics = "Arm Pump • Look Steer • 360° Horizon-Locked Loop"
-        ),
-        ZoneInfo(
-            id = "sakura_forest",
-            title = "SAKURA FOREST SANCTUARY",
-            subtitle = "1550m • Lush Cherry Blossom Canopies & Wooden Gorges",
-            difficulty = "FOREST",
-            lengthMeters = 1550,
-            accentHex = 0xFFFF7EC9,
-            highlightMechanics = "Woodland Curves • Canopy Bridges • 360° Forest Loop"
         ),
         ZoneInfo(
             id = "sky_citadel",
@@ -87,12 +90,38 @@ object ZoneCatalog {
     )
 }
 
+data class RailSegment(
+    val sStart: Float,
+    val sEnd: Float,
+    val lateralOffset: Float,
+    val lift: Float
+)
+
+data class RampSegment(
+    val sStart: Float,
+    val sEnd: Float,
+    val lateralOffset: Float,
+    val halfWidth: Float,
+    val height: Float,
+    val launchVy: Float
+)
+
+data class LoopRange(
+    val sStart: Float,
+    val sEnd: Float,
+    val radius: Float,
+    val corkscrew: Float
+)
+
 data class BuiltZone(
     val info: ZoneInfo,
     val samples: List<TrackSample>,
     val stepMeters: Float,
     val totalLength: Float,
-    val entities: List<WorldEntity>
+    val entities: List<WorldEntity>,
+    val rails: List<RailSegment> = emptyList(),
+    val ramps: List<RampSegment> = emptyList(),
+    val loopRange: LoopRange? = null
 )
 
 object ZoneBuilder {
@@ -415,26 +444,51 @@ object ZoneBuilder {
             rs += 42f
         }
 
-        // Moto-Bots (Homing Attack chain targets!)
+        // Eggpawns (ground) & Beetons (aerial) - Homing Attack chain targets!
         val botPositions = when (info.id) {
-            "emerald_loopway" -> listOf(128f, 140f, 215f, 445f, 522f, 530f, 672f, 725f)
-            "sakura_forest" -> listOf(105f, 190f, 332f, 340f, 410f, 650f, 742f, 750f, 885f)
-            "sky_citadel" -> listOf(115f, 174f, 182f, 248f, 318f, 326f, 428f, 518f, 528f, 825f)
-            else -> listOf(110f, 122f, 238f, 248f, 340f, 610f, 718f, 728f, 908f, 918f, 995f)
+            "emerald_loopway" -> listOf(128f, 140f, 215f, 445f, 522f, 530f, 672f, 725f, 840f, 990f, 1140f)
+            "sakura_forest" -> listOf(105f, 190f, 332f, 340f, 410f, 650f, 742f, 750f, 885f, 1040f, 1190f)
+            "sky_citadel" -> listOf(115f, 174f, 182f, 248f, 318f, 326f, 428f, 518f, 528f, 825f, 1010f, 1180f)
+            else -> listOf(110f, 122f, 238f, 248f, 340f, 610f, 718f, 728f, 908f, 918f, 995f, 1160f)
         }
         botPositions.forEachIndexed { idx, bs ->
             val sm = sampleAt(bs)
-            val lat = if (idx % 2 == 0) -0.8f else 0.8f
-            val h = if (sm.isGap) 3.6f else 1.7f
+            val isFlyer = sm.isGap || (idx % 3 == 1)
+            val lat = if (isFlyer) (if (idx % 2 == 0) -0.6f else 0.6f) else (if (idx % 2 == 0) -1.1f else 1.1f)
+            val h = if (sm.isGap) 3.4f else if (isFlyer) 2.5f else 0.9f
             entities.add(
                 WorldEntity(
                     id = nextId++,
-                    type = EntityType.MOTO_BOT,
+                    type = if (isFlyer) EntityType.BEETON else EntityType.EGGPAWN,
                     trackS = bs,
                     lateralOffset = lat,
                     heightOffset = h,
                     pos = sm.pos + sm.right * lat + sm.up * h,
                     bobPhase = idx * 0.9f
+                )
+            )
+        }
+
+        // Spinners (aerial/ground bouncing bumpers + Homing Attack targetable)
+        val spinnerPositions = when (info.id) {
+            "emerald_loopway" -> listOf(92f, 224f, 462f, 682f, 910f)
+            "sakura_forest" -> listOf(98f, 285f, 622f, 792f, 1010f)
+            "sky_citadel" -> listOf(95f, 290f, 488f, 765f, 980f)
+            else -> listOf(96f, 212f, 592f, 760f, 1080f)
+        }
+        spinnerPositions.forEachIndexed { idx, ss ->
+            val sm = sampleAt(ss)
+            val lat = if (idx % 2 == 0) -1.4f else 1.4f
+            val lift = 1.15f
+            entities.add(
+                WorldEntity(
+                    id = nextId++,
+                    type = EntityType.SPINNER,
+                    trackS = ss,
+                    lateralOffset = lat,
+                    heightOffset = lift,
+                    pos = sm.pos + sm.right * lat + sm.up * lift,
+                    bobPhase = idx * 1.1f
                 )
             )
         }
@@ -500,12 +554,88 @@ object ZoneBuilder {
             )
         }
 
+        // Grind Rails (Rail_Path_Visual_643.glb + Rail_Path_Col_622.glb)
+        val rails = when (info.id) {
+            "emerald_loopway" -> listOf(
+                RailSegment(145f, 205f, -2.2f, 1.5f),
+                RailSegment(525f, 590f, 2.0f, 1.7f),
+                RailSegment(780f, 880f, 0.0f, 1.8f)
+            )
+            "sakura_forest" -> listOf(
+                RailSegment(170f, 235f, 2.2f, 1.6f),
+                RailSegment(360f, 430f, -2.0f, 1.6f),
+                RailSegment(870f, 960f, 0.0f, 1.8f)
+            )
+            "sky_citadel" -> listOf(
+                RailSegment(120f, 200f, 0.0f, 2.0f),
+                RailSegment(270f, 350f, -2.2f, 2.1f),
+                RailSegment(460f, 555f, 2.0f, 2.2f),
+                RailSegment(840f, 940f, 0.0f, 2.0f)
+            )
+            else -> listOf(
+                RailSegment(150f, 225f, -2.1f, 1.8f),
+                RailSegment(620f, 705f, 2.1f, 1.9f),
+                RailSegment(840f, 945f, 0.0f, 2.0f)
+            )
+        }
+
+        // Extra Rings perched above Grind Rails
+        for (rail in rails) {
+            var s = rail.sStart + 6f
+            while (s < rail.sEnd - 4f) {
+                val sm = sampleAt(s)
+                val pos = sm.pos + sm.right * rail.lateralOffset + sm.up * (rail.lift + 1.0f)
+                entities.add(
+                    WorldEntity(
+                        id = nextId++,
+                        type = EntityType.RING,
+                        trackS = s,
+                        lateralOffset = rail.lateralOffset,
+                        heightOffset = rail.lift + 1.0f,
+                        pos = pos,
+                        bobPhase = s * 0.1f
+                    )
+                )
+                s += 8f
+            }
+        }
+
+        // Curved Launch Ramps (_degree_ramp_pCylinder1_634.glb)
+        val ramps = when (info.id) {
+            "emerald_loopway" -> listOf(
+                RampSegment(474f, 488f, 0.0f, 3.4f, 3.0f, 15.5f),
+                RampSegment(629f, 643f, 0.0f, 3.4f, 3.0f, 15.5f)
+            )
+            "sakura_forest" -> listOf(
+                RampSegment(309f, 323f, 0.0f, 3.4f, 3.0f, 15.5f),
+                RampSegment(719f, 733f, 0.0f, 3.4f, 3.0f, 15.5f)
+            )
+            "sky_citadel" -> listOf(
+                RampSegment(149f, 163f, 0.0f, 3.4f, 3.2f, 16.5f),
+                RampSegment(494f, 508f, 0.0f, 3.4f, 3.2f, 16.5f)
+            )
+            else -> listOf(
+                RampSegment(214f, 228f, 0.0f, 3.4f, 3.2f, 16.5f),
+                RampSegment(884f, 898f, 0.0f, 3.4f, 3.2f, 16.5f)
+            )
+        }
+
+        val loopRange = when (info.id) {
+            "emerald_loopway" -> LoopRange(280f, 405f, 21.0f, 11.0f)
+            "sakura_forest" -> LoopRange(460f, 590f, 22.0f, 12.0f)
+            "sky_citadel" -> LoopRange(620f, 740f, 19.5f, 10.0f)
+            else -> LoopRange(420f, 555f, 23.0f, 12.0f)
+        }
+
         return BuiltZone(
             info = info,
             samples = samples,
             stepMeters = step,
             totalLength = totalLength,
-            entities = entities
+            entities = entities,
+            rails = rails,
+            ramps = ramps,
+            loopRange = loopRange
         )
     }
 }

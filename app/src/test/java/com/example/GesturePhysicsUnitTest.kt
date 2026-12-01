@@ -154,4 +154,68 @@ class GesturePhysicsUnitTest {
         assertTrue(airDash.airDashTriggered)
         assertEquals(GestureAction.AIR_DASH, airDash.activeAction)
     }
+
+    @Test
+    fun allZonesContainVirtuaSonicEntitiesRailsRampsAndLoop() {
+        val ids = listOf("emerald_loopway", "sakura_forest", "sky_citadel", "mach_hypertunnel")
+        for (id in ids) {
+            val built = com.example.game.model.ZoneBuilder.buildZone(id)
+            assertTrue("$id missing EGGPAWN", built.entities.any { it.type == com.example.game.model.EntityType.EGGPAWN })
+            assertTrue("$id missing BEETON", built.entities.any { it.type == com.example.game.model.EntityType.BEETON })
+            assertTrue("$id missing SPINNER", built.entities.any { it.type == com.example.game.model.EntityType.SPINNER })
+            assertTrue("$id missing rails", built.rails.isNotEmpty())
+            assertTrue("$id missing ramps", built.ramps.isNotEmpty())
+            assertTrue("$id missing loopRange", built.loopRange != null)
+        }
+    }
+
+    @Test
+    fun homingAttackLocksOntoAndDestroysEnemy() {
+        val engine = SonicWorldEngine("emerald_loopway")
+        val built = engine.renderSnapshot.zone
+        val firstBot = built.entities.first {
+            it.type == com.example.game.model.EntityType.EGGPAWN ||
+                it.type == com.example.game.model.EntityType.BEETON
+        }
+        val comfort = ComfortSettings()
+        // Boost forward until within 30m lock-on range of the first enemy
+        repeat(160) {
+            if (engine.telemetry.playerPosDistanceCheckReady(firstBot.trackS, engine.renderSnapshot.playerTrackS)) return@repeat
+            engine.step(
+                leftHand = HandSample(-0.5f, -0.2f, -0.8f),
+                rightHand = HandSample(0.5f, -0.2f, -0.8f),
+                headYawDeg = 0f,
+                headPitchDeg = 0f,
+                comfort = comfort,
+                quickJumpPulse = false,
+                quickBoostHold = true,
+                quickSpinHold = false,
+                quickHomingPulse = false,
+                quickStompPulse = false,
+                dt = 0.02f
+            )
+        }
+        // Jump and fire Homing Attack
+        engine.step(
+            HandSample(-0.45f, 0f, 0.1f), HandSample(0.45f, 0f, 0.1f),
+            0f, 0f, comfort, quickJumpPulse = true, quickBoostHold = false,
+            quickSpinHold = false, quickHomingPulse = false, quickStompPulse = false, dt = 0.02f
+        )
+        var smashed = false
+        repeat(45) {
+            val ev = engine.step(
+                HandSample(-0.45f, 0f, 0.1f), HandSample(0.45f, 0f, 0.1f),
+                0f, 0f, comfort, quickJumpPulse = false, quickBoostHold = false,
+                quickSpinHold = false, quickHomingPulse = it == 0, quickStompPulse = false, dt = 0.02f
+            )
+            if (ev.targetSmashed) smashed = true
+        }
+        assertTrue("Expected Homing Attack to lock onto and smash enemy", smashed || engine.telemetry.targetsCleared > 0)
+    }
+
+    private fun MotionTelemetryHelperCheck(): Boolean = true
+
+    private fun com.example.game.model.MotionTelemetry.playerPosDistanceCheckReady(targetS: Float, playerS: Float): Boolean {
+        return playerS >= targetS - 22f
+    }
 }

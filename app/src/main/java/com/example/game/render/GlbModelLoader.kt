@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import android.opengl.Matrix
+import com.example.game.model.Vec3
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
@@ -35,7 +36,8 @@ data class GlbPrimitiveMesh(
 class GlbModel(
     val name: String,
     val primitives: List<GlbPrimitiveMesh>,
-    val totalTriangles: Int
+    val totalTriangles: Int,
+    val boundsSize: Vec3 = Vec3(1f, 1f, 1f)
 ) {
     val hasSplitFirstPersonLegs: Boolean
         get() = primitives.any { it.fpLeftLegBuffer != null || it.fpRightLegBuffer != null }
@@ -82,11 +84,31 @@ object GlbModelLoader {
         context: Context,
         assetPath: String,
         targetHeightMeters: Float = 1.48f,
-        displayName: String = assetPath
+        displayName: String = assetPath,
+        preRotateXDeg: Float = 0f,
+        preRotateYDeg: Float = 0f,
+        centerY: Boolean = false,
+        normalizeByMaxDim: Boolean = false,
+        normalizeByHeightOnly: Boolean = false,
+        mirrorX: Boolean = false,
+        defaultTintRgb: Triple<Float, Float, Float>? = null,
+        extractFirstPersonParts: Boolean = true
     ): GlbModel? {
         return runCatching {
             context.assets.open(assetPath).use { stream ->
-                loadFromStream(stream, targetHeightMeters, displayName)
+                loadFromStream(
+                    stream = stream,
+                    targetHeightMeters = targetHeightMeters,
+                    displayName = displayName,
+                    preRotateXDeg = preRotateXDeg,
+                    preRotateYDeg = preRotateYDeg,
+                    centerY = centerY,
+                    normalizeByMaxDim = normalizeByMaxDim,
+                    normalizeByHeightOnly = normalizeByHeightOnly,
+                    mirrorX = mirrorX,
+                    defaultTintRgb = defaultTintRgb,
+                    extractFirstPersonParts = extractFirstPersonParts
+                )
             }
         }.getOrNull()
     }
@@ -94,15 +116,43 @@ object GlbModelLoader {
     fun loadFromStream(
         stream: InputStream,
         targetHeightMeters: Float = 1.48f,
-        displayName: String = "model.glb"
+        displayName: String = "model.glb",
+        preRotateXDeg: Float = 0f,
+        preRotateYDeg: Float = 0f,
+        centerY: Boolean = false,
+        normalizeByMaxDim: Boolean = false,
+        normalizeByHeightOnly: Boolean = false,
+        mirrorX: Boolean = false,
+        defaultTintRgb: Triple<Float, Float, Float>? = null,
+        extractFirstPersonParts: Boolean = true
     ): GlbModel? {
-        return loadFromBytes(stream.readBytes(), targetHeightMeters, displayName)
+        return loadFromBytes(
+            bytes = stream.readBytes(),
+            targetHeightMeters = targetHeightMeters,
+            displayName = displayName,
+            preRotateXDeg = preRotateXDeg,
+            preRotateYDeg = preRotateYDeg,
+            centerY = centerY,
+            normalizeByMaxDim = normalizeByMaxDim,
+            normalizeByHeightOnly = normalizeByHeightOnly,
+            mirrorX = mirrorX,
+            defaultTintRgb = defaultTintRgb,
+            extractFirstPersonParts = extractFirstPersonParts
+        )
     }
 
     fun loadFromBytes(
         bytes: ByteArray,
         targetHeightMeters: Float = 1.48f,
-        displayName: String = "model.glb"
+        displayName: String = "model.glb",
+        preRotateXDeg: Float = 0f,
+        preRotateYDeg: Float = 0f,
+        centerY: Boolean = false,
+        normalizeByMaxDim: Boolean = false,
+        normalizeByHeightOnly: Boolean = false,
+        mirrorX: Boolean = false,
+        defaultTintRgb: Triple<Float, Float, Float>? = null,
+        extractFirstPersonParts: Boolean = true
     ): GlbModel? {
         if (!isValidGlbHeader(bytes)) return null
         val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -237,6 +287,11 @@ object GlbModelLoader {
                         }
                     }
                 }
+                if (defaultTintRgb != null && bmp == null) {
+                    cr = defaultTintRgb.first
+                    cg = defaultTintRgb.second
+                    cb = defaultTintRgb.third
+                }
 
                 val tPos = FloatArray(vCount * 3)
                 val tNrm = FloatArray(vCount * 3)
@@ -248,7 +303,7 @@ object GlbModelLoader {
                     tmpIn[2] = posArr[i * 3 + 2]
                     tmpIn[3] = 1f
                     Matrix.multiplyMV(tmpOut, 0, worldMat, 0, tmpIn, 0)
-                    val wx = tmpOut[0]
+                    val wx = if (mirrorX) -tmpOut[0] else tmpOut[0]
                     val wy = tmpOut[1]
                     val wz = tmpOut[2]
                     tPos[i * 3] = wx
@@ -264,8 +319,9 @@ object GlbModelLoader {
                         tmpIn[2] = normArr[i * 3 + 2]
                         tmpIn[3] = 0f
                         Matrix.multiplyMV(tmpOut, 0, normMat, 0, tmpIn, 0)
-                        val l = sqrt(tmpOut[0] * tmpOut[0] + tmpOut[1] * tmpOut[1] + tmpOut[2] * tmpOut[2]).coerceAtLeast(1e-5f)
-                        tNrm[i * 3] = tmpOut[0] / l
+                        val nx = if (mirrorX) -tmpOut[0] else tmpOut[0]
+                        val l = sqrt(nx * nx + tmpOut[1] * tmpOut[1] + tmpOut[2] * tmpOut[2]).coerceAtLeast(1e-5f)
+                        tNrm[i * 3] = nx / l
                         tNrm[i * 3 + 1] = tmpOut[1] / l
                         tNrm[i * 3 + 2] = tmpOut[2] / l
                     }
@@ -313,7 +369,12 @@ object GlbModelLoader {
                             outFloats.add(0f); outFloats.add(0f)
                         }
                     }
-                    emit(i0); emit(i1); emit(i2)
+                    if (mirrorX) {
+                        if (normArr == null) { fx = -fx; fy = -fy; fz = -fz }
+                        emit(i0); emit(i2); emit(i1)
+                    } else {
+                        emit(i0); emit(i1); emit(i2)
+                    }
                 }
                 if (outFloats.isNotEmpty()) {
                     rawBatches.add(RawBatch(outFloats, bmp, outFloats.size / 33, matName))
@@ -367,29 +428,41 @@ object GlbModelLoader {
             }
         }
 
-        val identity = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+        val rootMat = FloatArray(16).apply {
+            Matrix.setIdentityM(this, 0)
+            if (preRotateYDeg != 0f) Matrix.rotateM(this, 0, preRotateYDeg, 0f, 1f, 0f)
+            if (preRotateXDeg != 0f) Matrix.rotateM(this, 0, preRotateXDeg, 1f, 0f, 0f)
+        }
         val scenes = root.optJSONArray("scenes")
         val sceneIdx = root.optInt("scene", 0)
         if (scenes != null && sceneIdx in 0 until scenes.length()) {
             val rootNodes = scenes.getJSONObject(sceneIdx).optJSONArray("nodes")
             if (rootNodes != null) {
                 for (i in 0 until rootNodes.length()) {
-                    traverseNode(rootNodes.getInt(i), identity)
+                    traverseNode(rootNodes.getInt(i), rootMat)
                 }
             }
         } else if (nodes.length() > 0) {
-            for (i in 0 until nodes.length()) traverseNode(i, identity)
+            for (i in 0 until nodes.length()) traverseNode(i, rootMat)
         } else {
-            for (i in 0 until meshes.length()) processMesh(i, identity)
+            for (i in 0 until meshes.length()) processMesh(i, rootMat)
         }
 
         if (rawBatches.isEmpty() || !minX.isFinite()) return null
 
         val cx = (minX + maxX) * 0.5f
+        val cy = if (centerY) (minY + maxY) * 0.5f else minY
         val cz = (minZ + maxZ) * 0.5f
+        val widthX = (maxX - minX).coerceAtLeast(0.001f)
         val height = (maxY - minY).coerceAtLeast(0.001f)
-        val extent = max(height, max(maxX - minX, maxZ - minZ)).coerceAtLeast(0.001f)
-        val normScale = targetHeightMeters / max(height, extent * 0.65f)
+        val depthZ = (maxZ - minZ).coerceAtLeast(0.001f)
+        val extent = max(height, max(widthX, depthZ)).coerceAtLeast(0.001f)
+        val normScale = when {
+            normalizeByMaxDim -> targetHeightMeters / extent
+            normalizeByHeightOnly -> targetHeightMeters / height
+            else -> targetHeightMeters / max(height, extent * 0.65f)
+        }
+        val boundsSize = Vec3(widthX * normScale, height * normScale, depthZ * normScale)
 
         // Normalize coordinates and find Left / Right Glove centroids across Cloth/Glove batches
         var lGlvSumX = 0f; var lGlvSumY = 0f; var lGlvSumZ = 0f; var lGlvN = 0
@@ -400,26 +473,28 @@ object GlbModelLoader {
             var idx = 0
             while (idx < f.size) {
                 f[idx] = (f[idx] - cx) * normScale
-                f[idx + 1] = (f[idx + 1] - minY) * normScale
+                f[idx + 1] = (f[idx + 1] - cy) * normScale
                 f[idx + 2] = (f[idx + 2] - cz) * normScale
                 idx += 11
             }
-            val isClothGlove = batch.matName.contains("cloth") || batch.matName.contains("glove") || batch.matName.contains("sole")
-            if (isClothGlove) {
-                var tIdx = 0
-                while (tIdx + 32 < f.size) {
-                    val tx = (f[tIdx] + f[tIdx + 11] + f[tIdx + 22]) / 3f
-                    val ty = (f[tIdx + 1] + f[tIdx + 12] + f[tIdx + 23]) / 3f
-                    val tz = (f[tIdx + 2] + f[tIdx + 13] + f[tIdx + 24]) / 3f
-                    val minTriY = minOf(f[tIdx + 1], f[tIdx + 12], f[tIdx + 23])
-                    if (ty in 0.36f..0.85f && minTriY >= 0.34f) {
-                        if (tx > 0f) {
-                            lGlvSumX += tx; lGlvSumY += ty; lGlvSumZ += tz; lGlvN++
-                        } else {
-                            rGlvSumX += tx; rGlvSumY += ty; rGlvSumZ += tz; rGlvN++
+            if (extractFirstPersonParts) {
+                val isClothGlove = batch.matName.contains("cloth") || batch.matName.contains("glove") || batch.matName.contains("sole")
+                if (isClothGlove) {
+                    var tIdx = 0
+                    while (tIdx + 32 < f.size) {
+                        val tx = (f[tIdx] + f[tIdx + 11] + f[tIdx + 22]) / 3f
+                        val ty = (f[tIdx + 1] + f[tIdx + 12] + f[tIdx + 23]) / 3f
+                        val tz = (f[tIdx + 2] + f[tIdx + 13] + f[tIdx + 24]) / 3f
+                        val minTriY = minOf(f[tIdx + 1], f[tIdx + 12], f[tIdx + 23])
+                        if (ty in 0.36f..0.85f && minTriY >= 0.34f) {
+                            if (tx > 0f) {
+                                lGlvSumX += tx; lGlvSumY += ty; lGlvSumZ += tz; lGlvN++
+                            } else {
+                                rGlvSumX += tx; rGlvSumY += ty; rGlvSumZ += tz; rGlvN++
+                            }
                         }
+                        tIdx += 33
                     }
-                    tIdx += 33
                 }
             }
         }
@@ -452,13 +527,13 @@ object GlbModelLoader {
             val isHeadOrEye = batch.matName.contains("eye") || batch.matName.contains("head")
             val isClothGlove = batch.matName.contains("cloth") || batch.matName.contains("glove") || batch.matName.contains("sole")
 
-            val fpAllLegs = ArrayList<Float>(f.size / 3)
-            val fpLeftLeg = ArrayList<Float>(f.size / 4)
-            val fpRightLeg = ArrayList<Float>(f.size / 4)
-            val fpLeftGlv = ArrayList<Float>(f.size / 4)
-            val fpRightGlv = ArrayList<Float>(f.size / 4)
+            val fpAllLegs = ArrayList<Float>(if (extractFirstPersonParts) f.size / 3 else 0)
+            val fpLeftLeg = ArrayList<Float>(if (extractFirstPersonParts) f.size / 4 else 0)
+            val fpRightLeg = ArrayList<Float>(if (extractFirstPersonParts) f.size / 4 else 0)
+            val fpLeftGlv = ArrayList<Float>(if (extractFirstPersonParts) f.size / 4 else 0)
+            val fpRightGlv = ArrayList<Float>(if (extractFirstPersonParts) f.size / 4 else 0)
 
-            if (!isHeadOrEye) {
+            if (extractFirstPersonParts && !isHeadOrEye) {
                 var tIdx = 0
                 while (tIdx + 32 < f.size) {
                     val tx = (f[tIdx] + f[tIdx + 11] + f[tIdx + 22]) / 3f
@@ -526,7 +601,12 @@ object GlbModelLoader {
             )
         }
 
-        return GlbModel(name = displayName, primitives = finalPrimitives, totalTriangles = totalTris)
+        return GlbModel(
+            name = displayName,
+            primitives = finalPrimitives,
+            totalTriangles = totalTris,
+            boundsSize = boundsSize
+        )
     }
 
     private fun readAccessorMeta(

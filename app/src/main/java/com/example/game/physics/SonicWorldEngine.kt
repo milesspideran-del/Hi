@@ -7,15 +7,16 @@ import com.example.game.model.GestureAction
 import com.example.game.model.GestureEvents
 import com.example.game.model.HandSample
 import com.example.game.model.MotionTelemetry
+import com.example.game.model.RailSegment
 import com.example.game.model.TrackSample
 import com.example.game.model.Vec3
 import com.example.game.model.WorldEntity
 import com.example.game.model.ZoneBuilder
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -38,6 +39,7 @@ data class RenderSnapshot(
     val isRolling: Boolean,
     val isStomping: Boolean,
     val isHoming: Boolean,
+    val isGrinding: Boolean = false,
     val leftHand: HandSample,
     val rightHand: HandSample,
     val lockedTarget: WorldEntity?,
@@ -76,6 +78,19 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
     private var lastStepHalf = 0
     private var invulnTimer = 0f
     private var boostPadTimer = 0f
+    private var isGrinding = false
+    private var activeRail: RailSegment? = null
+    private var grindTickTimer = 0f
+
+    @Volatile
+    private var railColHalfWidth = 0.72f
+    @Volatile
+    private var railColHeight = 0.55f
+
+    fun setRailCollisionBounds(halfWidth: Float, height: Float) {
+        railColHalfWidth = halfWidth.coerceAtLeast(0.55f)
+        railColHeight = height.coerceAtLeast(0.45f)
+    }
 
     // Scoring & session metrics
     private var rings = 0
@@ -146,6 +161,9 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         lastStepHalf = 0
         invulnTimer = 0f
         boostPadTimer = 0f
+        isGrinding = false
+        activeRail = null
+        grindTickTimer = 0f
         rings = 0
         score = 0
         combo = 0
@@ -227,6 +245,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         var goalReached = false
         var footstepSurface: String? = null
         var lightDashActivated = false
+        var railGrindTick = false
 
         // --- 1. SPIN ROLL / SPIN DASH ---
         val spinActive = gesture.isCrossedArms || quickSpinHold
@@ -295,6 +314,9 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         if (currentSample.isLoop && forwardSpeed > 18f) {
             forwardSpeed = max(forwardSpeed, 28f)
         }
+        if (isGrinding && forwardSpeed > 4f) {
+            forwardSpeed = max(forwardSpeed, 26f)
+        }
 
         forwardSpeed = forwardSpeed.coerceIn(0f, targetMax)
 
@@ -304,6 +326,8 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             val strength = if (gesture.jumpImpulseStrength > 0f) gesture.jumpImpulseStrength else 1.0f
             verticalVel = 12.8f * strength
             isGrounded = false
+            isGrinding = false
+            activeRail = null
             coyoteTime = 0f
             heightAboveTrack = max(heightAboveTrack, 0.15f)
             isStomping = false
@@ -378,12 +402,19 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
                 forwardSpeed = max(forwardSpeed, 28f)
                 isHoming = false
                 homingTarget = null
-                target.collectedOrDestroyed = true
                 if (target.type == EntityType.SPRING) {
                     verticalVel = 19.5f
                     airDashUsed = false
                     springBounced = true
+                } else if (target.type == EntityType.SPINNER) {
+                    verticalVel = 16.5f
+                    forwardSpeed = max(forwardSpeed, 32f)
+                    score += 150
+                    boostEnergy = (boostEnergy + 0.14f).coerceAtMost(1f)
+                    airDashUsed = false
+                    springBounced = true
                 } else {
+                    target.collectedOrDestroyed = true
                     targetsCleared++
                     combo++
                     comboTimer = 4.0f
@@ -400,6 +431,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             val steerRate = yawNorm * comfort.headSteeringSensitivity * (7.5f + forwardSpeed * 0.24f)
             lateralOffset += steerRate * safeDt
 
+            val prevS = trackS
             trackS += forwardSpeed * safeDt
 
             val newSample = sampleTrack(trackS)
@@ -408,44 +440,117 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
                 boostEnergy = (boostEnergy + 0.12f).coerceAtMost(1f)
             }
 
-            if (!isGrounded) {
-                verticalVel -= 27f * safeDt
-                heightAboveTrack += verticalVel * safeDt
-                if (heightAboveTrack <= 0f && !newSample.isGap && abs(lateralOffset) <= newSample.halfWidth + 0.55f) {
-                    heightAboveTrack = 0f
-                    airDashUsed = false
-                    if (isStomping) {
-                        isStomping = false
-                        val smashCount = smashNearbyEntities(newSample.pos + newSample.right * lateralOffset, 6.5f)
-                        if (smashCount > 0) {
-                            targetsCleared += smashCount
-                            combo += smashCount
-                            comboTimer = 4.0f
-                            score += smashCount * 300
-                            targetSmashed = true
+            // Check Rail_Path_Col_622.glb grind rail attachment
+            var matchedRail: RailSegment? = null
+            if (!triggerJump) {
+                for (r in zone.rails) {
+                    if (trackS in r.sStart..r.sEnd) {
+                        val snapLatTol = if (isGrinding && activeRail == r) 2.5f else (railColHalfWidth + 1.25f)
+                        val hDiff = heightAboveTrack - r.lift
+                        if (abs(lateralOffset - r.lateralOffset) <= snapLatTol &&
+                            hDiff >= -1.1f &&
+                            hDiff <= railColHeight + 1.45f &&
+                            verticalVel <= 4.5f
+                        ) {
+                            matchedRail = r
+                            break
                         }
                     }
-                    verticalVel = 0f
-                    isGrounded = true
-                } else if (heightAboveTrack < -18f) {
-                    trackS = lastCheckpointS
-                    lateralOffset = 0f
-                    heightAboveTrack = 1.2f
-                    verticalVel = 0f
-                    forwardSpeed = 14f
-                    isGrounded = false
-                    isStomping = false
-                    airDashUsed = false
-                    hazardHit = true
+                }
+            }
+
+            if (matchedRail != null) {
+                isGrinding = true
+                activeRail = matchedRail
+                isGrounded = true
+                airDashUsed = false
+                isStomping = false
+                verticalVel = 0f
+                val snapLerp = (safeDt * 16f).coerceIn(0f, 1f)
+                lateralOffset = lateralOffset * (1f - snapLerp) + matchedRail.lateralOffset * snapLerp
+                heightAboveTrack = matchedRail.lift
+                score += (safeDt * 45f).toInt().coerceAtLeast(1)
+                grindTickTimer -= safeDt
+                if (grindTickTimer <= 0f) {
+                    grindTickTimer = 0.095f
+                    railGrindTick = true
                 }
             } else {
-                airDashUsed = false
-                if (newSample.isGap || abs(lateralOffset) > newSample.halfWidth + 0.5f) {
+                if (isGrinding) {
+                    isGrinding = false
+                    activeRail = null
                     isGrounded = false
-                    coyoteTime = 0.18f
-                } else {
-                    lastCheckpointS = (trackS - 12f).coerceAtLeast(4f)
-                    lateralOffset = lateralOffset.coerceIn(-newSample.halfWidth, newSample.halfWidth)
+                    verticalVel = 5.5f
+                }
+
+                // Check curved Launch Ramps (_degree_ramp_pCylinder1_634.glb)
+                var onRamp = false
+                for (ramp in zone.ramps) {
+                    if (prevS <= ramp.sEnd && trackS >= ramp.sEnd &&
+                        abs(lateralOffset - ramp.lateralOffset) <= ramp.halfWidth + 0.8f &&
+                        heightAboveTrack <= ramp.height + 1.2f
+                    ) {
+                        isGrounded = false
+                        heightAboveTrack = max(heightAboveTrack, ramp.height)
+                        verticalVel = max(verticalVel, ramp.launchVy)
+                        forwardSpeed = max(forwardSpeed, 32f)
+                        springBounced = true
+                        onRamp = true
+                        break
+                    }
+                    if (trackS in ramp.sStart..ramp.sEnd &&
+                        abs(lateralOffset - ramp.lateralOffset) <= ramp.halfWidth &&
+                        (isGrounded || heightAboveTrack <= ramp.height + 0.8f)
+                    ) {
+                        val frac = ((trackS - ramp.sStart) / max(1f, ramp.sEnd - ramp.sStart)).coerceIn(0f, 1f)
+                        heightAboveTrack = frac.pow(1.35f) * ramp.height
+                        isGrounded = true
+                        onRamp = true
+                        break
+                    }
+                }
+
+                if (!onRamp) {
+                    if (!isGrounded) {
+                        verticalVel -= 27f * safeDt
+                        heightAboveTrack += verticalVel * safeDt
+                        if (heightAboveTrack <= 0f && !newSample.isGap && abs(lateralOffset) <= newSample.halfWidth + 0.55f) {
+                            heightAboveTrack = 0f
+                            airDashUsed = false
+                            if (isStomping) {
+                                isStomping = false
+                                val smashCount = smashNearbyEntities(newSample.pos + newSample.right * lateralOffset, 6.5f)
+                                if (smashCount > 0) {
+                                    targetsCleared += smashCount
+                                    combo += smashCount
+                                    comboTimer = 4.0f
+                                    score += smashCount * 300
+                                    targetSmashed = true
+                                }
+                            }
+                            verticalVel = 0f
+                            isGrounded = true
+                        } else if (heightAboveTrack < -18f) {
+                            trackS = lastCheckpointS
+                            lateralOffset = 0f
+                            heightAboveTrack = 1.2f
+                            verticalVel = 0f
+                            forwardSpeed = 14f
+                            isGrounded = false
+                            isStomping = false
+                            airDashUsed = false
+                            hazardHit = true
+                        }
+                    } else {
+                        airDashUsed = false
+                        if (newSample.isGap || abs(lateralOffset) > newSample.halfWidth + 0.5f) {
+                            isGrounded = false
+                            coyoteTime = 0.18f
+                        } else {
+                            lastCheckpointS = (trackS - 12f).coerceAtLeast(4f)
+                            lateralOffset = lateralOffset.coerceIn(-newSample.halfWidth, newSample.halfWidth)
+                        }
+                    }
                 }
             }
 
@@ -494,7 +599,21 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
                         targetSmashed = true
                     }
                 }
-                EntityType.MOTO_BOT -> {
+                EntityType.SPINNER -> {
+                    if (d < 2.25f && verticalVel <= 8f) {
+                        isGrounded = false
+                        isGrinding = false
+                        activeRail = null
+                        heightAboveTrack = max(heightAboveTrack, entity.heightOffset + 0.35f)
+                        verticalVel = 16.5f
+                        forwardSpeed = max(forwardSpeed, 32f)
+                        airDashUsed = false
+                        score += 150
+                        boostEnergy = (boostEnergy + 0.14f).coerceAtMost(1f)
+                        springBounced = true
+                    }
+                }
+                EntityType.MOTO_BOT, EntityType.EGGPAWN, EntityType.BEETON -> {
                     if (d < 2.2f) {
                         if (isRolling || isBoosting || !isGrounded || isStomping) {
                             entity.collectedOrDestroyed = true
@@ -527,7 +646,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         }
 
         // Running stride footsteps
-        if (forwardSpeed > 1.5f && isGrounded && !isRolling && !isLightDashing) {
+        if (forwardSpeed > 1.5f && isGrounded && !isRolling && !isLightDashing && !isGrinding) {
             stridePhase += safeDt * (4.5f + forwardSpeed * 0.65f)
             val half = (stridePhase / PI.toFloat()).toInt()
             if (half != lastStepHalf) {
@@ -612,6 +731,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             isLightDashing -> GestureAction.LIGHT_DASH
             isHoming -> GestureAction.HOMING_ATTACK
             isStomping -> GestureAction.OVERHEAD_STOMP
+            isGrinding -> GestureAction.GRIND_RAIL
             brakingNow -> GestureAction.BRAKE
             isBoosting -> GestureAction.AERO_BOOST
             isRolling && gesture.spinDashCharge > 0.05f -> GestureAction.SPIN_DASH_CHARGE
@@ -641,6 +761,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             isBoosting = isBoosting,
             isStomping = isStomping,
             isHoming = isHoming,
+            isGrinding = isGrinding,
             inLoop = updatedSample.isLoop,
             rings = rings,
             score = score,
@@ -680,7 +801,8 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             hazardHit = hazardHit,
             goalReached = goalReached,
             footstepSurface = footstepSurface,
-            lightDashActivated = lightDashActivated
+            lightDashActivated = lightDashActivated,
+            railGrindTick = railGrindTick
         )
     }
 
@@ -719,6 +841,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             isRolling = isRolling,
             isStomping = isStomping,
             isHoming = isHoming,
+            isGrinding = isGrinding,
             leftHand = leftHand,
             rightHand = rightHand,
             lockedTarget = lockTarget,
@@ -755,7 +878,12 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         var bestDist = 34f
         for (e in zone.entities) {
             if (e.collectedOrDestroyed) continue
-            if (e.type != EntityType.MOTO_BOT && e.type != EntityType.SPRING) continue
+            if (e.type != EntityType.MOTO_BOT &&
+                e.type != EntityType.EGGPAWN &&
+                e.type != EntityType.BEETON &&
+                e.type != EntityType.SPINNER &&
+                e.type != EntityType.SPRING
+            ) continue
             if (e.trackS < trackS - 1f || e.trackS > trackS + 34f) continue
             val delta = e.pos - playerPos
             val dist = delta.length()
@@ -786,7 +914,8 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         var hits = 0
         for (e in zone.entities) {
             if (e.collectedOrDestroyed) continue
-            if (e.type == EntityType.MOTO_BOT && (e.pos - center).length() <= radius) {
+            val isEnemy = e.type == EntityType.MOTO_BOT || e.type == EntityType.EGGPAWN || e.type == EntityType.BEETON
+            if (isEnemy && (e.pos - center).length() <= radius) {
                 e.collectedOrDestroyed = true
                 hits++
             }

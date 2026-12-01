@@ -54,7 +54,8 @@ enum class GestureAction(val label: String, val badgeCode: String) {
     AIR_DASH("MID-AIR SONIC DASH", "AIRDASH"),
     LIGHT_DASH("LIGHT SPEED DASH", "LIGHT"),
     BRAKE("VR TRACK BRAKE", "BRAKE"),
-    OVERHEAD_STOMP("OVERHEAD METEOR STOMP", "STOMP")
+    OVERHEAD_STOMP("OVERHEAD METEOR STOMP", "STOMP"),
+    GRIND_RAIL("RAIL GRINDING!", "GRIND")
 }
 
 data class ComfortSettings(
@@ -80,7 +81,8 @@ data class GestureEvents(
     val hazardHit: Boolean = false,
     val goalReached: Boolean = false,
     val footstepSurface: String? = null,
-    val lightDashActivated: Boolean = false
+    val lightDashActivated: Boolean = false,
+    val railGrindTick: Boolean = false
 )
 
 data class MotionTelemetry(
@@ -96,6 +98,7 @@ data class MotionTelemetry(
     val isBoosting: Boolean = false,
     val isStomping: Boolean = false,
     val isHoming: Boolean = false,
+    val isGrinding: Boolean = false,
     val inLoop: Boolean = false,
     val rings: Int = 0,
     val score: Int = 0,

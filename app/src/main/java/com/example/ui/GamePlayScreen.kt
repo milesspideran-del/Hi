@@ -1,11 +1,13 @@
 package com.example.ui
 
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +31,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Analytics
@@ -109,6 +114,7 @@ fun GamePlayScreen(
     snapshotProvider: () -> RenderSnapshot,
     stereoProvider: () -> Boolean,
     customGlbProvider: () -> Pair<Int, ByteArray?> = { 0 to null },
+    onRailCollisionMeasured: (Float, Float) -> Unit = { _, _ -> },
     onFrameTick: (Float) -> Unit,
     onTogglePause: () -> Unit,
     onToggleComfortDrawer: () -> Unit,
@@ -139,7 +145,8 @@ fun GamePlayScreen(
                     snapshotProvider = snapshotProvider,
                     stereoEnabledProvider = stereoProvider,
                     customGlbProvider = customGlbProvider,
-                    onFrameTick = onFrameTick
+                    onFrameTick = onFrameTick,
+                    onRailCollisionMeasured = onRailCollisionMeasured
                 )
                 SonicGlSurfaceView(ctx, renderer)
             },
@@ -278,7 +285,7 @@ private fun TopTelemetryHud(
 ) {
     val speedKmh = (telemetry.speedMps * 3.6f).roundToInt()
     val gestureColor = when (telemetry.activeGesture) {
-        GestureAction.AERO_BOOST, GestureAction.AIR_DASH -> CyanBoost
+        GestureAction.AERO_BOOST, GestureAction.AIR_DASH, GestureAction.GRIND_RAIL -> CyanBoost
         GestureAction.LIGHT_DASH -> RingGold
         GestureAction.HOMING_ATTACK -> EmeraldHill
         GestureAction.OVERHEAD_STOMP, GestureAction.BRAKE -> CrimsonHazard
@@ -878,6 +885,13 @@ private fun ZoneClearOverlay(
     onNextZone: () -> Unit,
     onExit: () -> Unit
 ) {
+    val context = LocalContext.current
+    val stageClearBmp = remember {
+        runCatching {
+            context.assets.open("textures/StageClear_228.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+        }.getOrNull()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -897,7 +911,16 @@ private fun ZoneClearOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(stringResource(R.string.zone_clear_title), style = MaterialTheme.typography.headlineMedium, color = RingGold)
+                if (stageClearBmp != null) {
+                    Image(
+                        bitmap = stageClearBmp,
+                        contentDescription = "Stage Clear",
+                        modifier = Modifier.fillMaxWidth().height(88.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Text(stringResource(R.string.zone_clear_title), style = MaterialTheme.typography.headlineMedium, color = RingGold)
+                }
                 Text(telemetry.zoneName, style = MaterialTheme.typography.labelMedium, color = CyanBoost)
 
                 Surface(

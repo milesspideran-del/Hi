@@ -30,6 +30,7 @@ class SonicSynthAudio {
     private val stepGrassClip = synthSweep(140f, 75f, 0.045f, 0.22f)
     private val stepWoodClip = synthSweep(210f, 110f, 0.045f, 0.24f)
     private val stepMarbleClip = synthSweep(320f, 165f, 0.045f, 0.24f)
+    private val grindClip = synthTwoTone(1850f, 2400f, 0.045f, 0.22f)
     private val goalClip = synthArpeggio(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.50f), 0.42f, 0.42f)
 
     @Volatile
@@ -52,6 +53,7 @@ class SonicSynthAudio {
             else -> stepGrassClip
         }
     )
+    fun playGrindTick() = playAsync(grindClip)
     fun playGoal() = playAsync(goalClip)
 
     fun release() {

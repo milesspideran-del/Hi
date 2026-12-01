@@ -39,7 +39,7 @@ class SonicVrViewModel(application: Application) : AndroidViewModel(application)
     private val settingsRepo = ComfortSettingsRepository(application)
     val inputTracker = QuestInputTracker(application)
     private val audio = SonicSynthAudio()
-    private val engine = SonicWorldEngine("emerald_loopway")
+    private val engine = SonicWorldEngine("sakura_forest")
 
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         (application.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
@@ -97,7 +97,7 @@ class SonicVrViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun startNextZone() {
-        val currentId = (_screen.value as? AppScreen.Playing)?.zoneId ?: "emerald_loopway"
+        val currentId = (_screen.value as? AppScreen.Playing)?.zoneId ?: "sakura_forest"
         val idx = ZoneCatalog.zones.indexOfFirst { it.id == currentId }
         val next = ZoneCatalog.zones[(idx + 1) % ZoneCatalog.zones.size]
         startZone(next.id)
@@ -128,6 +128,10 @@ class SonicVrViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun currentRenderSnapshot(): RenderSnapshot = engine.renderSnapshot
+
+    fun setRailCollisionBounds(halfWidth: Float, height: Float) {
+        engine.setRailCollisionBounds(halfWidth, height)
+    }
 
     fun isStereoVrMode(): Boolean = comfortSettings.value.stereoVrMode
 
@@ -193,6 +197,10 @@ class SonicVrViewModel(application: Application) : AndroidViewModel(application)
         )
 
         if (events.ringCollected) audio.playRing()
+        if (events.railGrindTick) {
+            audio.playGrindTick()
+            pulseHaptic(12L, 85)
+        }
         events.footstepSurface?.let { audio.playFootstep(it) }
         if (events.lightDashActivated) {
             audio.playLightDash()
