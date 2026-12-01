@@ -278,9 +278,10 @@ private fun TopTelemetryHud(
 ) {
     val speedKmh = (telemetry.speedMps * 3.6f).roundToInt()
     val gestureColor = when (telemetry.activeGesture) {
-        GestureAction.AERO_BOOST -> CyanBoost
+        GestureAction.AERO_BOOST, GestureAction.AIR_DASH -> CyanBoost
+        GestureAction.LIGHT_DASH -> RingGold
         GestureAction.HOMING_ATTACK -> EmeraldHill
-        GestureAction.OVERHEAD_STOMP -> CrimsonHazard
+        GestureAction.OVERHEAD_STOMP, GestureAction.BRAKE -> CrimsonHazard
         GestureAction.SPIN_DASH_CHARGE, GestureAction.SPIN_ROLL, GestureAction.SPIN_DASH_LAUNCH -> AmberSpin
         GestureAction.JUMP_SWING -> SonicBlue
         GestureAction.ARM_PUMP -> EmeraldHill

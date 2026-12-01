@@ -53,6 +53,9 @@ class QuestInputTracker(context: Context) : SensorEventListener {
     // Hardware Quest / Gamepad states (no thumbstick locomotion!)
     private var controllerBoostHeld = false
     private var controllerSpinHeld = false
+    private var controllerGripHeld = false
+    private var controllerBrakeHeld = false
+    private var controllerTriggersHeld = false
     private var pendingJumpPulse = false
     private var pendingHomingPulse = false
     private var pendingStompPulse = false
@@ -92,11 +95,10 @@ class QuestInputTracker(context: Context) : SensorEventListener {
             leftTargetY = -0.1f
             leftTargetZ = 0.1f
         } else {
-            // Map pad drag: horizontal inward crosses chest, vertical up raises/jumps, vertical down pulls back to boost
             leftTargetX = (-0.45f + normX * 0.72f).coerceIn(-0.9f, 0.45f)
             leftTargetY = normY.coerceIn(-0.85f, 0.95f)
             leftTargetZ = when {
-                normY < -0.35f -> -0.78f // pull back behind torso!
+                normY < -0.35f -> -0.78f
                 normY > 0.35f -> 0.55f
                 else -> 0.15f
             }
@@ -112,7 +114,7 @@ class QuestInputTracker(context: Context) : SensorEventListener {
             rightTargetX = (0.45f + normX * 0.72f).coerceIn(-0.45f, 0.9f)
             rightTargetY = normY.coerceIn(-0.85f, 0.95f)
             rightTargetZ = when {
-                normY < -0.35f -> -0.78f // pull back behind torso!
+                normY < -0.35f -> -0.78f
                 normY > 0.35f -> 0.55f
                 else -> 0.15f
             }
@@ -164,11 +166,24 @@ class QuestInputTracker(context: Context) : SensorEventListener {
                 true
             }
             KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
+                controllerGripHeld = isDown
+                true
+            }
+            KeyEvent.KEYCODE_C -> {
                 controllerSpinHeld = isDown
+                true
+            }
+            KeyEvent.KEYCODE_F -> {
+                controllerGripHeld = isDown
+                true
+            }
+            KeyEvent.KEYCODE_B -> {
+                controllerBrakeHeld = isDown
                 true
             }
             KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2 -> {
                 controllerBoostHeld = isDown
+                controllerTriggersHeld = isDown
                 true
             }
             else -> false
@@ -176,9 +191,12 @@ class QuestInputTracker(context: Context) : SensorEventListener {
     }
 
     fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        // Quest Touch Plus triggers (analog pull-back Aero-Boost, NO thumbstick locomotion)
         val lTrig = event.getAxisValue(MotionEvent.AXIS_LTRIGGER)
         val rTrig = event.getAxisValue(MotionEvent.AXIS_RTRIGGER)
+        val lGrip = event.getAxisValue(MotionEvent.AXIS_BRAKE)
+        val rGrip = event.getAxisValue(MotionEvent.AXIS_GAS)
+        controllerGripHeld = lGrip > 0.55f && rGrip > 0.55f
+        controllerTriggersHeld = lTrig > 0.45f || rTrig > 0.45f
         if (lTrig > 0.45f && rTrig > 0.45f) {
             controllerBoostHeld = true
             return true
@@ -197,13 +215,15 @@ class QuestInputTracker(context: Context) : SensorEventListener {
         val boostHeld: Boolean,
         val spinHeld: Boolean,
         val homingPulse: Boolean,
-        val stompPulse: Boolean
+        val stompPulse: Boolean,
+        val gripHeld: Boolean = false,
+        val brakeHeld: Boolean = false,
+        val triggersHeld: Boolean = false
     )
 
     fun sample(dt: Float, useGyro: Boolean): SampledInputs {
         val safeDt = dt.coerceIn(0.001f, 0.05f)
 
-        // Blend physical IMU pump energy or interactive Pump rhythm
         var targetLX = leftTargetX
         var targetLY = leftTargetY
         var targetLZ = leftTargetZ
@@ -273,7 +293,10 @@ class QuestInputTracker(context: Context) : SensorEventListener {
             boostHeld = controllerBoostHeld,
             spinHeld = controllerSpinHeld,
             homingPulse = hp,
-            stompPulse = sp
+            stompPulse = sp,
+            gripHeld = controllerGripHeld,
+            brakeHeld = controllerBrakeHeld,
+            triggersHeld = controllerTriggersHeld
         )
     }
 

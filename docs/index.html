@@ -215,19 +215,19 @@
       <div class="zones" id="zone-list">
         <button class="zone-btn active" data-zone="emerald">
           <strong>VIOLET VISTA</strong>
-          <span>780m • Sunlit Cliffs, Palms, Waterfalls &amp; 360° Loop</span>
+          <span>1450m • Sunlit Cliffs, Palms, Sunflowers &amp; 360° Loop</span>
         </button>
         <button class="zone-btn" data-zone="forest">
           <strong>SAKURA FOREST SANCTUARY</strong>
-          <span>960m • Torii Gates, Cherry Blossoms, Lanterns &amp; Loop</span>
+          <span>1550m • Torii Gates, Cherry Blossoms, Lanterns &amp; Loop</span>
         </button>
         <button class="zone-btn" data-zone="citadel">
           <strong>SKY WATERFALL CITADEL</strong>
-          <span>920m • Aerial Chasms &amp; Buzz Bomber Chains</span>
+          <span>1500m • Marble Skyways, Glass Bridges &amp; Crystal Spires</span>
         </button>
         <button class="zone-btn" data-zone="hyper">
           <strong>SUNSET HYPER-HILL</strong>
-          <span>1080m • Supersonic Boost &amp; Spin Dash Slalom</span>
+          <span>1700m • Twilight Canyon, Neon Speedway &amp; Boost Hoops</span>
         </button>
       </div>
 
@@ -236,23 +236,23 @@
         <button class="btn-flat" id="btn-play-flat">2D PREVIEW MODE</button>
       </div>
       <div style="font-size:13px;color:#ffd600;font-weight:700;margin-bottom:14px;background:rgba(255,214,0,0.12);border:1px solid rgba(255,214,0,0.35);border-radius:10px;padding:8px 12px;">
-        Click <b>2D PREVIEW MODE</b> (or <b>ENTER QUEST 3S VR</b>) to enter the track and see Sonic &amp; the palm trees!
+        Click <b>2D PREVIEW MODE</b> (or <b>ENTER QUEST 3S VR</b>) to run with animated GLB legs &amp; controller-tracked gloves!
       </div>
 
       <div class="grid">
-        <div class="g-item"><b>Pump Arms:</b> Swing L/R controllers up &amp; down to sprint</div>
-        <div class="g-item"><b>Look to Steer:</b> Turn head left/right to carve curves</div>
-        <div class="g-item"><b>Arms Stretched Back:</b> Hold hands behind hips (or Trigger) for Aero-Boost</div>
-        <div class="g-item"><b>Swing Arm Up:</b> Quick upward arm swing (or A/X) to Jump</div>
-        <div class="g-item"><b>Cross Arms:</b> Cross wrists in front of chest (or Grip) for Spin Ball / Spin Dash</div>
-        <div class="g-item"><b>Air Thrust / Hands Up:</b> Thrust back for Homing Attack • Both hands up to Stomp</div>
+        <div class="g-item"><b>Pump Arms:</b> Swing L/R controllers (or W/Up) to sprint</div>
+        <div class="g-item"><b>Look to Steer:</b> Turn head (or A/D) to carve wide tracks</div>
+        <div class="g-item"><b>Aero-Boost:</b> Stretch hands back behind hips (or Shift / Trigger)</div>
+        <div class="g-item"><b>Jump:</b> Swing arm up, push down w/ Trigger (or Space / A)</div>
+        <div class="g-item"><b>Spin Dash / Roll:</b> Hold Trigger+Cross wrists (or C) • Cross fast to Roll</div>
+        <div class="g-item"><b>Light Dash / Air Dash / Brake:</b> Grip near Rings (F) • Air Thrust (E) • Brake (B)</div>
       </div>
 
       <div class="toggles">
         <label><input type="checkbox" id="opt-third-person" /> 3rd-Person Chase View</label>
         <label><input type="checkbox" id="opt-vignette" checked /> Comfort Vignette</label>
         <label><input type="checkbox" id="opt-horizon" checked /> Horizon-Lock Loop Stabilization</label>
-        <label><input type="checkbox" id="opt-nose" checked /> 1st-Person Nose &amp; Shoes</label>
+        <label><input type="checkbox" id="opt-nose" /> 1st-Person Nose Cue</label>
         <label><input type="checkbox" id="opt-sound" checked /> Arcade Synth Audio</label>
       </div>
       <div style="margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(5,17,40,0.82);border:1px solid rgba(255,214,0,0.35);">
@@ -281,6 +281,8 @@
       constructor() {
         this.ctx = null;
         this.enabled = true;
+        this.windGain = null;
+        this.windFilter = null;
       }
       unlock() {
         if (!this.ctx) {
@@ -288,6 +290,34 @@
           if (AC) this.ctx = new AC();
         }
         if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        if (this.ctx && !this.windGain) {
+          // Continuous Virtua Sonic wind-rush bed (from SonicSoundsControl.cs)
+          const bufLen = this.ctx.sampleRate;
+          const noiseBuf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+          const src = this.ctx.createBufferSource();
+          src.buffer = noiseBuf;
+          src.loop = true;
+          this.windFilter = this.ctx.createBiquadFilter();
+          this.windFilter.type = 'bandpass';
+          this.windFilter.frequency.value = 340;
+          this.windFilter.Q.value = 1.4;
+          this.windGain = this.ctx.createGain();
+          this.windGain.gain.value = 0.0;
+          src.connect(this.windFilter);
+          this.windFilter.connect(this.windGain);
+          this.windGain.connect(this.ctx.destination);
+          src.start();
+        }
+      }
+      updateWind(speed, active) {
+        if (!this.ctx || !this.windGain || !this.windFilter) return;
+        const frac = THREE.MathUtils.clamp((speed - 8) / 48, 0, 1);
+        const targetG = (this.enabled && active) ? (frac * frac * 0.085) : 0;
+        const now = this.ctx.currentTime;
+        this.windGain.gain.setTargetAtTime(targetG, now, 0.08);
+        this.windFilter.frequency.setTargetAtTime(280 + frac * 1150, now, 0.08);
       }
       tone(f1, f2, dur, type = 'sine', gainVal = 0.14) {
         if (!this.enabled || !this.ctx) return;
@@ -308,9 +338,15 @@
         this.tone(1319, 1760, 0.08, 'triangle', 0.14);
         setTimeout(() => this.tone(1976, 2093, 0.12, 'triangle', 0.12), 55);
       }
+      step(surface) {
+        const f = surface === 'wood' ? 190 : surface === 'marble' ? 320 : 125;
+        this.tone(f, f * 0.55, 0.045, 'triangle', 0.055);
+      }
       jump() { this.tone(280, 920, 0.16, 'sine', 0.16); }
       boost() { this.tone(180, 1280, 0.24, 'sawtooth', 0.11); }
+      spinCharge(pct) { this.tone(180 + pct * 440, 260 + pct * 520, 0.06, 'sawtooth', 0.06); }
       spinDash() { this.tone(260, 1080, 0.22, 'square', 0.11); }
+      lightDash() { this.tone(1100, 2200, 0.18, 'sine', 0.13); }
       homing() { this.tone(1560, 2120, 0.11, 'triangle', 0.16); }
       smash() { this.tone(460, 88, 0.19, 'sawtooth', 0.17); }
       stomp() { this.tone(210, 48, 0.22, 'triangle', 0.22); }
@@ -783,12 +819,120 @@
       return tex;
     }
 
+    function makeCitadelMarblePBR() {
+      const size = 512;
+      const c = document.createElement('canvas');
+      const b = document.createElement('canvas');
+      c.width = b.width = size; c.height = b.height = size;
+      const ctx = c.getContext('2d');
+      const bctx = b.getContext('2d');
+      const rng = seededRand(2044);
+      ctx.fillStyle = '#e8f4ff';
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#a0a0a0';
+      bctx.fillRect(0, 0, size, size);
+      // Marble veins
+      for (let i = 0; i < 40; i++) {
+        ctx.strokeStyle = rng() > 0.4 ? 'rgba(130, 185, 235, 0.25)' : 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 1.5 + rng() * 3.5;
+        ctx.beginPath();
+        const sy = rng() * size;
+        ctx.moveTo(0, sy);
+        ctx.bezierCurveTo(170, sy + (rng() - 0.5) * 90, 340, sy + (rng() - 0.5) * 90, size, sy + (rng() - 0.5) * 70);
+        ctx.stroke();
+      }
+      // Tile seams & gold inlaid citadel border strips
+      ctx.strokeStyle = 'rgba(100, 150, 210, 0.35)';
+      ctx.lineWidth = 3;
+      for (let y = 0; y < size; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(size, y); ctx.stroke();
+        bctx.fillStyle = '#404040'; bctx.fillRect(0, y - 2, size, 4);
+      }
+      ctx.fillStyle = '#ffd23f';
+      ctx.fillRect(36, 0, 14, size);
+      ctx.fillRect(size - 50, 0, 14, size);
+      ctx.fillStyle = 'rgba(0, 229, 255, 0.48)';
+      ctx.fillRect(246, 0, 20, size);
+      const map = new THREE.CanvasTexture(c);
+      const bump = new THREE.CanvasTexture(b);
+      [map, bump].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; });
+      map.colorSpace = THREE.SRGBColorSpace;
+      return { map, bump };
+    }
+
+    function makeHyperSpeedwayPBR() {
+      const size = 512;
+      const c = document.createElement('canvas');
+      const b = document.createElement('canvas');
+      c.width = b.width = size; c.height = b.height = size;
+      const ctx = c.getContext('2d');
+      const bctx = b.getContext('2d');
+      ctx.fillStyle = '#1b2036';
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#707070';
+      bctx.fillRect(0, 0, size, size);
+      // Warm sandstone shoulders blending into high-speed obsidian turbo tarmac
+      ctx.fillStyle = '#b85028';
+      ctx.fillRect(0, 0, 82, size);
+      ctx.fillRect(size - 82, 0, 82, size);
+      ctx.fillStyle = '#ff2e93';
+      ctx.fillRect(82, 0, 12, size);
+      ctx.fillRect(size - 94, 0, 12, size);
+      ctx.fillStyle = '#00e5ff';
+      ctx.fillRect(102, 0, 8, size);
+      ctx.fillRect(size - 110, 0, 8, size);
+      // Center dashed speed chevrons
+      ctx.fillStyle = 'rgba(255, 214, 0, 0.72)';
+      for (let y = 16; y < size; y += 64) {
+        ctx.fillRect(248, y, 16, 36);
+      }
+      const map = new THREE.CanvasTexture(c);
+      const bump = new THREE.CanvasTexture(b);
+      [map, bump].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; });
+      map.colorSpace = THREE.SRGBColorSpace;
+      return { map, bump };
+    }
+
+    function makeMesaSandstonePBR() {
+      const size = 512;
+      const c = document.createElement('canvas');
+      const b = document.createElement('canvas');
+      c.width = b.width = size; c.height = b.height = size;
+      const ctx = c.getContext('2d');
+      const bctx = b.getContext('2d');
+      const rng = seededRand(8421);
+      const g = ctx.createLinearGradient(0, 0, 0, size);
+      g.addColorStop(0, '#e07a38');
+      g.addColorStop(0.35, '#bd4f24');
+      g.addColorStop(0.75, '#8c3119');
+      g.addColorStop(1, '#541a12');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#808080';
+      bctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 320; i++) {
+        const y = rng() * size;
+        ctx.fillStyle = rng() > 0.5 ? 'rgba(255, 195, 120, 0.18)' : 'rgba(42, 12, 8, 0.24)';
+        ctx.fillRect(0, y, size, 3 + rng() * 10);
+        bctx.fillStyle = rng() > 0.5 ? 'rgba(220,220,220,0.3)' : 'rgba(40,40,40,0.3)';
+        bctx.fillRect(0, y, size, 4 + rng() * 8);
+      }
+      const map = new THREE.CanvasTexture(c);
+      const bump = new THREE.CanvasTexture(b);
+      [map, bump].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; });
+      map.colorSpace = THREE.SRGBColorSpace;
+      return { map, bump };
+    }
+
     const valleyGreenPBR = makeGrassPBR(false);
     valleyGreenPBR.map.repeat.set(64, 64);
     valleyGreenPBR.bump.repeat.set(64, 64);
     const valleyForestPBR = makeGrassPBR(true);
     valleyForestPBR.map.repeat.set(64, 64);
     valleyForestPBR.bump.repeat.set(64, 64);
+    const valleyMesaPBR = makeMesaSandstonePBR();
+    valleyMesaPBR.map.repeat.set(40, 40);
+    valleyMesaPBR.bump.repeat.set(40, 40);
 
     const hillGreenPBR = makeGrassPBR(false);
     hillGreenPBR.map.repeat.set(6, 4);
@@ -799,6 +943,9 @@
 
     const grassGreenPBR = makeTrackTrailPBR(false);
     const grassForestPBR = makeTrackTrailPBR(true);
+    const citadelMarblePBR = makeCitadelMarblePBR();
+    const hyperSpeedwayPBR = makeHyperSpeedwayPBR();
+    const mesaSandstonePBR = makeMesaSandstonePBR();
     const slopeGreenPBR = makeCliffRockPBR(false);
     const slopeForestPBR = makeCliffRockPBR(true);
     const barkPBR = makeBarkPBR();
@@ -1429,8 +1576,21 @@
     const glbStatusEl = document.getElementById('glb-status');
     const sonicAvatarHolder = new THREE.Group();
     const sonicAvatarSpin = new THREE.Group();
-    sonicAvatarHolder.add(sonicAvatarSpin);
+    const fpLegRig = new THREE.Group();
+    const fpLeftLegGroup = new THREE.Group();
+    const fpRightLegGroup = new THREE.Group();
+    fpLeftLegGroup.position.set(-0.105, 0.58, 0);
+    fpRightLegGroup.position.set(0.105, 0.58, 0);
+    fpLegRig.add(fpLeftLegGroup, fpRightLegGroup);
+    fpLegRig.visible = false;
+    sonicAvatarHolder.add(sonicAvatarSpin, fpLegRig);
     scene.add(sonicAvatarHolder);
+
+    const fpLeftGloveHolder = new THREE.Group();
+    const fpRightGloveHolder = new THREE.Group();
+    leftGlove.add(fpLeftGloveHolder);
+    rightGlove.add(fpRightGloveHolder);
+    let hasGlbGloves = false;
 
     const podiumAvatarHolder = new THREE.Group();
     let sonicGlbMixer = null;
@@ -1464,6 +1624,165 @@
       return root;
     }
 
+    function buildSplitGlbFirstPersonParts(root) {
+      while (fpLeftLegGroup.children.length) fpLeftLegGroup.remove(fpLeftLegGroup.children[0]);
+      while (fpRightLegGroup.children.length) fpRightLegGroup.remove(fpRightLegGroup.children[0]);
+      while (fpLeftGloveHolder.children.length) fpLeftGloveHolder.remove(fpLeftGloveHolder.children[0]);
+      while (fpRightGloveHolder.children.length) fpRightGloveHolder.remove(fpRightGloveHolder.children[0]);
+      hasGlbGloves = false;
+
+      root.updateMatrixWorld(true);
+      const gloveLVerts = [];
+      const gloveRVerts = [];
+      const gloveBuckets = [];
+
+      root.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        const mat = obj.material;
+        const matName = (mat?.name || obj.name || '').toLowerCase();
+        // Exclude eyes/head completely
+        if (matName.includes('eye') || matName.includes('head')) return;
+
+        const g = obj.geometry;
+        const posAttr = g.attributes.position;
+        if (!posAttr) return;
+        const normAttr = g.attributes.normal;
+        const uvAttr = g.attributes.uv;
+        const indexAttr = g.index;
+        const triCount = indexAttr ? (indexAttr.count / 3) : (posAttr.count / 3);
+        const worldMat = obj.matrixWorld;
+        const normMat = new THREE.Matrix3().getNormalMatrix(worldMat);
+
+        const isClothGloveMat = matName.includes('cloth') || matName.includes('glove') || matName.includes('sole');
+
+        const lLegP = [], lLegN = [], lLegU = [];
+        const rLegP = [], rLegN = [], rLegU = [];
+        const lGlvP = [], lGlvN = [], lGlvU = [];
+        const rGlvP = [], rGlvN = [], rGlvU = [];
+
+        const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+        const nA = new THREE.Vector3(), nB = new THREE.Vector3(), nC = new THREE.Vector3();
+
+        const getV = (idx, out) => out.fromBufferAttribute(posAttr, idx).applyMatrix4(worldMat);
+        const getN = (idx, out) => normAttr ? out.fromBufferAttribute(normAttr, idx).applyMatrix3(normMat).normalize() : out.set(0, 1, 0);
+        const pushTri = (pArr, nArr, uArr, i0, i1, i2, ox, oy, oz) => {
+          pArr.push(vA.x - ox, vA.y - oy, vA.z - oz, vB.x - ox, vB.y - oy, vB.z - oz, vC.x - ox, vC.y - oy, vC.z - oz);
+          nArr.push(nA.x, nA.y, nA.z, nB.x, nB.y, nB.z, nC.x, nC.y, nC.z);
+          if (uvAttr) {
+            uArr.push(uvAttr.getX(i0), uvAttr.getY(i0), uvAttr.getX(i1), uvAttr.getY(i1), uvAttr.getX(i2), uvAttr.getY(i2));
+          } else {
+            uArr.push(0, 0, 1, 0, 0, 1);
+          }
+        };
+
+        for (let t = 0; t < triCount; t++) {
+          const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
+          const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
+          const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
+          getV(i0, vA); getV(i1, vB); getV(i2, vC);
+          getN(i0, nA); getN(i1, nB); getN(i2, nC);
+
+          const cx = (vA.x + vB.x + vC.x) / 3;
+          const cy = (vA.y + vB.y + vC.y) / 3;
+          const cz = (vA.z + vB.z + vC.z) / 3;
+
+          if (isClothGloveMat && cy > 0.26 && cy < 0.85) {
+            // Wait: in +Z-facing Sonic model rotated by PI around Y in 1st person,
+            // cx > 0 is Sonic's LEFT hip (player LEFT), cx < 0 is Sonic's RIGHT hip (player RIGHT)!
+            if (cx > 0) {
+              gloveLVerts.push(cx, cy, cz);
+              pushTri(lGlvP, lGlvN, lGlvU, i0, i1, i2, 0, 0, 0);
+            } else {
+              gloveRVerts.push(cx, cy, cz);
+              pushTri(rGlvP, rGlvN, rGlvU, i0, i1, i2, 0, 0, 0);
+            }
+          } else {
+            // Keep ONLY legs & shoes (y <= 0.58; skip chest/torso/arms/head; skip hip gloves in cloth)
+            const legMaxY = isClothGloveMat ? 0.245 : 0.58;
+            if (cy <= legMaxY && Math.max(vA.y, vB.y, vC.y) <= legMaxY + 0.04) {
+              // Flip X,Z by Math.PI around Y? No, fpLegRig lives inside sonicAvatarHolder which already rotates Y=PI in 1st person!
+              // Inside sonicAvatarHolder, model +X sits at (-0.105) under Y=PI -> Wait: fpLeftLegGroup is placed at (-0.105) in fpLegRig,
+              // OR keep exact model coords so fpLegRig matches sonicAvatarSpin! Let's check:
+              // Under sonicAvatarHolder (rotated PI in 1st person), model X > 0 ends up at -X (screen LEFT)!
+              // Pivot at (+0.105, 0.58, 0) for model X >= 0 (Sonic's Left Leg -> screen LEFT) and (-0.105, 0.58, 0) for model X < 0 (Sonic's Right Leg -> screen RIGHT)!
+              if (cx >= 0) {
+                pushTri(lLegP, lLegN, lLegU, i0, i1, i2, 0.105, 0.58, 0);
+              } else {
+                pushTri(rLegP, rLegN, rLegU, i0, i1, i2, -0.105, 0.58, 0);
+              }
+            }
+          }
+        }
+
+        const makePartMesh = (pArr, nArr, uArr) => {
+          if (!pArr.length) return null;
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(pArr, 3));
+          geo.setAttribute('normal', new THREE.Float32BufferAttribute(nArr, 3));
+          geo.setAttribute('uv', new THREE.Float32BufferAttribute(uArr, 2));
+          const clonedMat = mat.clone();
+          clonedMat.side = THREE.DoubleSide;
+          const m = new THREE.Mesh(geo, clonedMat);
+          m.castShadow = true;
+          m.receiveShadow = true;
+          return m;
+        };
+
+        const ml = makePartMesh(lLegP, lLegN, lLegU);
+        if (ml) fpLeftLegGroup.add(ml);
+        const mr = makePartMesh(rLegP, rLegN, rLegU);
+        if (mr) fpRightLegGroup.add(mr);
+
+        if (lGlvP.length || rGlvP.length) {
+          gloveBuckets.push({ mat, lGlvP, lGlvN, lGlvU, rGlvP, rGlvN, rGlvU });
+        }
+      });
+
+      // Align Left & Right leg pivots in avatar space (where model cx >= 0 is Sonic's Left leg)
+      fpLeftLegGroup.position.set(0.105, 0.58, 0);
+      fpRightLegGroup.position.set(-0.105, 0.58, 0);
+
+      // Center & orient extracted GLB white gloves onto leftGlove / rightGlove VR controllers
+      if (gloveLVerts.length > 0 && gloveRVerts.length > 0) {
+        const computeCenter = (arr) => {
+          let sx = 0, sy = 0, sz = 0, n = arr.length / 3;
+          for (let i = 0; i < arr.length; i += 3) { sx += arr[i]; sy += arr[i + 1]; sz += arr[i + 2]; }
+          return [sx / n, sy / n, sz / n];
+        };
+        const [lx, ly, lz] = computeCenter(gloveLVerts);
+        const [rx, ry, rz] = computeCenter(gloveRVerts);
+
+        for (const b of gloveBuckets) {
+          const buildGlove = (pArr, nArr, uArr, cx, cy, cz, targetHolder) => {
+            if (!pArr.length) return;
+            const outP = new Float32Array(pArr.length);
+            const outN = new Float32Array(nArr.length);
+            // Center & apply pure rotation (x' = -dx, y' = dz, z' = dy) -> cuff toward +Z wrist, fingers -Z forward, thumb +Y up!
+            for (let i = 0; i < pArr.length; i += 3) {
+              const dx = pArr[i] - cx, dy = pArr[i + 1] - cy, dz = pArr[i + 2] - cz;
+              outP[i] = -dx * 0.85; outP[i + 1] = dz * 0.85; outP[i + 2] = dy * 0.85;
+              outN[i] = -nArr[i]; outN[i + 1] = nArr[i + 2]; outN[i + 2] = nArr[i + 1];
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(outP, 3));
+            geo.setAttribute('normal', new THREE.BufferAttribute(outN, 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uArr, 2));
+            const gm = b.mat.clone();
+            gm.side = THREE.DoubleSide;
+            const mesh = new THREE.Mesh(geo, gm);
+            targetHolder.add(mesh);
+          };
+          buildGlove(b.lGlvP, b.lGlvN, b.lGlvU, lx, ly, lz, fpLeftGloveHolder);
+          buildGlove(b.rGlvP, b.rGlvN, b.rGlvU, rx, ry, rz, fpRightGloveHolder);
+        }
+        hasGlbGloves = fpLeftGloveHolder.children.length > 0 && fpRightGloveHolder.children.length > 0;
+      }
+
+      // Hide procedural glove primitives whenever real GLB white gloves are available
+      leftGlove.children.forEach((c) => { if (c !== fpLeftGloveHolder) c.visible = !hasGlbGloves; });
+      rightGlove.children.forEach((c) => { if (c !== fpRightGloveHolder) c.visible = !hasGlbGloves; });
+    }
+
     function applySonicGlb(gltf, label) {
       while (sonicAvatarSpin.children.length) sonicAvatarSpin.remove(sonicAvatarSpin.children[0]);
       while (podiumAvatarHolder.children.length) podiumAvatarHolder.remove(podiumAvatarHolder.children[0]);
@@ -1474,6 +1793,8 @@
       const avatarClone = root.clone(true);
       sonicAvatarSpin.add(avatarClone);
 
+      buildSplitGlbFirstPersonParts(root);
+
       const podiumClone = root.clone(true);
       podiumAvatarHolder.add(podiumClone);
 
@@ -1481,7 +1802,7 @@
         sonicGlbMixer = new THREE.AnimationMixer(avatarClone);
         sonicGlbMixer.clipAction(gltf.animations[0]).play();
       }
-      glbStatusEl.textContent = label;
+      glbStatusEl.textContent = label + ' (FP: Legs + Gloves)';
       glbStatusEl.style.color = '#1ae066';
     }
 
@@ -1797,6 +2118,80 @@
       return mesh;
     }
 
+    function createCrystalSpire(pos, scale = 1.0) {
+      const g = new THREE.Group();
+      const cMat = new THREE.MeshStandardMaterial({ color: 0x24e6ff, emissive: 0x066494, emissiveIntensity: 0.45, roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.9 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1 * scale, 1.5 * scale, 0.8, 6), stoneMasonryMat);
+      base.position.y = 0.4;
+      const main = new THREE.Mesh(new THREE.ConeGeometry(0.95 * scale, 5.4 * scale, 6), cMat);
+      main.position.y = 3.1 * scale;
+      const side1 = new THREE.Mesh(new THREE.ConeGeometry(0.55 * scale, 3.3 * scale, 5), cMat);
+      side1.position.set(0.75 * scale, 1.8 * scale, 0.2);
+      side1.rotation.z = -0.32;
+      const side2 = new THREE.Mesh(new THREE.ConeGeometry(0.48 * scale, 2.8 * scale, 5), cMat);
+      side2.position.set(-0.7 * scale, 1.5 * scale, -0.2);
+      side2.rotation.z = 0.36;
+      g.add(base, main, side1, side2);
+      g.position.copy(pos);
+      return g;
+    }
+
+    function createCitadelArch(pos, forward, up, halfWidth) {
+      const g = new THREE.Group();
+      const span = halfWidth + 1.5;
+      const h = 8.4;
+      const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf0f7ff, roughness: 0.28, metalness: 0.15 });
+      const goldTrim = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.22, metalness: 0.78 });
+      const pL = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, h, 8), marbleMat);
+      pL.position.set(-span, h * 0.5, 0);
+      const pR = pL.clone(); pR.position.x = span;
+      const capL = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.5, 0.7, 8), goldTrim);
+      capL.position.set(-span, h + 0.2, 0);
+      const capR = capL.clone(); capR.position.x = span;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2.3, 0.85, 1.2), marbleMat);
+      beam.position.set(0, h + 0.6, 0);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.7, 0), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+      gem.position.set(0, h + 1.7, 0);
+      g.add(pL, pR, capL, capR, beam, gem);
+      g.position.copy(pos);
+      const mRot = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), forward, up);
+      g.quaternion.setFromRotationMatrix(mRot);
+      return g;
+    }
+
+    function createNeonBoostHoop(pos, forward, up, halfWidth) {
+      const g = new THREE.Group();
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(halfWidth + 0.9, 0.35, 12, 32, Math.PI),
+        new THREE.MeshStandardMaterial({ color: 0x16223a, metalness: 0.8, roughness: 0.25 })
+      );
+      const glow = new THREE.Mesh(
+        new THREE.TorusGeometry(halfWidth + 0.55, 0.14, 10, 32, Math.PI),
+        new THREE.MeshBasicMaterial({ color: 0x00f0ff })
+      );
+      g.add(arch, glow);
+      g.position.copy(pos);
+      const mRot = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), forward, up);
+      g.quaternion.setFromRotationMatrix(mRot);
+      return g;
+    }
+
+    function createDesertCactus(pos, scale = 1.0) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: 0x2f8a3c, roughness: 0.78 });
+      const trunk = new THREE.Mesh(new THREE.CapsuleGeometry(0.36 * scale, 3.8 * scale, 6, 10), mat);
+      trunk.position.y = 2.1 * scale;
+      const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.24 * scale, 1.4 * scale, 6, 8), mat);
+      armL.position.set(-0.68 * scale, 2.4 * scale, 0);
+      armL.rotation.z = 0.55;
+      const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.24 * scale, 1.6 * scale, 6, 8), mat);
+      armR.position.set(0.68 * scale, 2.8 * scale, 0);
+      armR.rotation.z = -0.55;
+      g.add(trunk, armL, armR);
+      g.position.copy(pos);
+      return g;
+    }
+
     function populateWorld(zoneId) {
       while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
       entityMeshes.clear();
@@ -1804,8 +2199,10 @@
       zone = buildZone(zoneId);
 
       const isForest = zoneId === 'forest';
-      const activeGrassPBR = isForest ? grassForestPBR : grassGreenPBR;
-      const activeSlopePBR = isForest ? slopeForestPBR : slopeGreenPBR;
+      const isCitadel = zoneId === 'citadel';
+      const isHyper = zoneId === 'hyper';
+      const activeTrackPBR = isForest ? grassForestPBR : isCitadel ? citadelMarblePBR : isHyper ? hyperSpeedwayPBR : grassGreenPBR;
+      const activeSlopePBR = isForest ? slopeForestPBR : isHyper ? mesaSandstonePBR : slopeGreenPBR;
       petalGroup.visible = isForest;
 
       if (isForest) {
@@ -1818,24 +2215,24 @@
         hillMat.bumpMap = hillForestPBR.bump;
         valleyMat.map = valleyForestPBR.map;
         valleyMat.bumpMap = valleyForestPBR.bump;
-      } else if (zoneId === 'hyper') {
-        skyUniforms.topColor.value.setHex(0x521d6b);
-        skyUniforms.midColor.value.setHex(0xf2713d);
-        skyUniforms.botColor.value.setHex(0xffd082);
-        scene.fog.color.setHex(0xffb47d);
-        waterMat.color.setHex(0x145ea8);
-        hillMat.map = hillGreenPBR.map;
-        hillMat.bumpMap = hillGreenPBR.bump;
-        valleyMat.map = valleyGreenPBR.map;
-        valleyMat.bumpMap = valleyGreenPBR.bump;
-      } else if (zoneId === 'citadel') {
+      } else if (isHyper) {
+        skyUniforms.topColor.value.setHex(0x3a105c);
+        skyUniforms.midColor.value.setHex(0xe85a34);
+        skyUniforms.botColor.value.setHex(0xffcb78);
+        scene.fog.color.setHex(0xffa670);
+        waterMat.color.setHex(0x223b7a);
+        hillMat.map = mesaSandstonePBR.map;
+        hillMat.bumpMap = mesaSandstonePBR.bump;
+        valleyMat.map = valleyMesaPBR.map;
+        valleyMat.bumpMap = valleyMesaPBR.bump;
+      } else if (isCitadel) {
         skyUniforms.topColor.value.setHex(0x0b43ad);
         skyUniforms.midColor.value.setHex(0x3ca0f0);
-        skyUniforms.botColor.value.setHex(0xc4eeff);
-        scene.fog.color.setHex(0x8fd6fa);
-        waterMat.color.setHex(0x0c73cf);
-        hillMat.map = hillGreenPBR.map;
-        hillMat.bumpMap = hillGreenPBR.bump;
+        skyUniforms.botColor.value.setHex(0xdaf6ff);
+        scene.fog.color.setHex(0xa8e4ff);
+        waterMat.color.setHex(0x0a86eb);
+        hillMat.map = citadelMarblePBR.map;
+        hillMat.bumpMap = citadelMarblePBR.bump;
         valleyMat.map = valleyGreenPBR.map;
         valleyMat.bumpMap = valleyGreenPBR.bump;
       } else {
@@ -1855,26 +2252,29 @@
       refreshSkyEnv();
 
       const grassMat = new THREE.MeshStandardMaterial({
-        map: activeGrassPBR.map,
-        bumpMap: activeGrassPBR.bump,
-        bumpScale: 0.25,
-        roughness: 0.86,
+        map: activeTrackPBR.map,
+        bumpMap: activeTrackPBR.bump,
+        bumpScale: isCitadel ? 0.14 : 0.25,
+        roughness: isCitadel ? 0.35 : isHyper ? 0.45 : 0.86,
+        metalness: isHyper ? 0.25 : isCitadel ? 0.12 : 0.0,
         side: THREE.DoubleSide
       });
       const slopeMat = new THREE.MeshStandardMaterial({
         map: activeSlopePBR.map,
         bumpMap: activeSlopePBR.bump,
         bumpScale: 0.42,
-        roughness: 0.90,
+        roughness: 0.88,
         side: THREE.DoubleSide
       });
-      const bridgeMat = new THREE.MeshStandardMaterial({
-        map: woodPBR.map,
-        bumpMap: woodPBR.bump,
-        bumpScale: 0.28,
-        roughness: 0.82,
-        side: THREE.DoubleSide
-      });
+      const bridgeMat = isCitadel
+        ? new THREE.MeshStandardMaterial({ color: 0x5ae8ff, transparent: true, opacity: 0.68, roughness: 0.12, metalness: 0.2, side: THREE.DoubleSide })
+        : new THREE.MeshStandardMaterial({
+            map: woodPBR.map,
+            bumpMap: woodPBR.bump,
+            bumpScale: 0.28,
+            roughness: 0.82,
+            side: THREE.DoubleSide
+          });
 
       let grassRows = [];
       let slopeRows = [];
@@ -1909,7 +2309,8 @@
           const p2 = a.pos.clone().addScaledVector(a.right, hw);
           bridgeRows.push({ pts: [p0, p1, p2], u: [0, 0.5, 1], v: i * 0.25 });
           if (i % 6 === 0) {
-            const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.35, 12), barkMat);
+            const postMat = isCitadel ? new THREE.MeshStandardMaterial({ color: 0xffd23f, metalness: 0.7, roughness: 0.25 }) : barkMat;
+            const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.35, 12), postMat);
             postL.position.copy(p0).addScaledVector(a.up, 0.65);
             postL.castShadow = true;
             const postR = postL.clone();
@@ -1925,7 +2326,7 @@
           const g4 = a.pos.clone().addScaledVector(a.right, hw * 1.08).addScaledVector(a.up, -0.35);
           grassRows.push({ pts: [g0, g1, g2, g3, g4], u: [0, 0.12, 0.5, 0.88, 1], v: i * 0.22 });
 
-          if (!a.isLoop) {
+          if (!a.isLoop && !isCitadel) {
             const lShoulder = g0;
             const lMid = g0.clone().addScaledVector(a.right, -4.5).add(new THREE.Vector3(0, -5.0, 0));
             const lFoot = g0.clone().addScaledVector(a.right, -12.0).add(new THREE.Vector3(0, -14.0, 0));
@@ -1942,12 +2343,16 @@
           }
         }
 
-        // Stone Masonry Viaduct Arches / Crimson Japanese Torii Gates
+        // Distinct Per-Map Tunnels & Arches
         if (a.isTunnel && i % 8 === 0) {
           if (isForest) {
             worldGroup.add(createToriiGate(a.pos, a.forward, a.up, hw));
-            worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, -(hw + 1.0))));
-            worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, hw + 1.0)));
+            worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, -(hw + 1.4))));
+            worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, hw + 1.4)));
+          } else if (isCitadel) {
+            worldGroup.add(createCitadelArch(a.pos, a.forward, a.up, hw));
+          } else if (isHyper) {
+            worldGroup.add(createNeonBoostHoop(a.pos, a.forward, a.up, hw));
           } else {
             const arch = new THREE.Mesh(
               new THREE.TorusGeometry(hw + 0.6, 0.78, 14, 28, Math.PI),
@@ -1965,7 +2370,7 @@
         if (a.isBoost && i % 4 === 0 && i < zone.samples.length - 1) {
           const b = zone.samples[i + 1];
           const pad = new THREE.Mesh(
-            new THREE.PlaneGeometry(3.2, 3.6),
+            new THREE.PlaneGeometry(3.4, 3.8),
             new THREE.MeshBasicMaterial({ map: dashTex, side: THREE.DoubleSide })
           );
           pad.position.copy(a.pos).addScaledVector(a.up, 0.08);
@@ -1974,17 +2379,17 @@
           worldGroup.add(pad);
         }
 
-        // Lush Flora & Sanctuary Landmarks
+        // Distinct Per-Map Flora, Crystals & Landmarks (clear of wider track edges!)
         if (!a.isLoop && !a.isBridge && !a.isTunnel && !a.isGap) {
-          if (!isForest && i === 2) {
-            worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, -(hw + 2.4)).add(new THREE.Vector3(0, -0.4, 0))));
-            worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, hw + 2.4).add(new THREE.Vector3(0, -0.4, 0))));
+          if (zoneId === 'emerald' && i === 2) {
+            worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, -(hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0))));
+            worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, hw + 3.0).add(new THREE.Vector3(0, -0.4, 0))));
           }
           if (isForest) {
             if (i % 12 === 2) {
               const side = (Math.floor(i / 12) % 2 === 0) ? 1 : -1;
               const isSakura = (i % 24 === 2);
-              const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 2.8 + (i % 3) * 1.4)).add(new THREE.Vector3(0, -1.3, 0));
+              const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.2 + (i % 3) * 1.4)).add(new THREE.Vector3(0, -1.3, 0));
               worldGroup.add(createForestTree(tPos, isSakura, 1.0 + (i % 4) * 0.14, i));
             }
             if (i % 20 === 8) {
@@ -1992,30 +2397,48 @@
               const farPos = a.pos.clone().addScaledVector(a.right, side * (hw + 12 + (i % 5) * 2)).add(new THREE.Vector3(0, -4.5, 0));
               worldGroup.add(createForestTree(farPos, (i % 3 === 0), 1.45, i));
             }
+          } else if (isCitadel) {
+            if (i % 14 === 2) {
+              const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
+              const cPos = a.pos.clone().addScaledVector(a.right, side * (hw + 2.8)).add(new THREE.Vector3(0, -0.3, 0));
+              worldGroup.add(createCrystalSpire(cPos, 0.9 + (i % 3) * 0.25));
+            }
+          } else if (isHyper) {
+            if (i % 14 === 2) {
+              const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
+              const cPos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0));
+              worldGroup.add(createDesertCactus(cPos, 0.95 + (i % 3) * 0.2));
+            }
           } else {
+            // Violet Vista Palms
             if (i % 12 === 2) {
               const side = (Math.floor(i / 12) % 2 === 0) ? 1 : -1;
-              const treePos = a.pos.clone().addScaledVector(a.right, side * (hw + 2.5)).add(new THREE.Vector3(0, -0.4, 0));
+              const treePos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0));
               worldGroup.add(createPalmTree(treePos));
             }
             if (i % 18 === 8) {
               const side = (Math.floor(i / 18) % 2 === 0) ? -1 : 1;
-              const grovePos = a.pos.clone().addScaledVector(a.right, side * (hw + 6.5)).add(new THREE.Vector3(0, -1.4, 0));
+              const grovePos = a.pos.clone().addScaledVector(a.right, side * (hw + 7.2)).add(new THREE.Vector3(0, -1.4, 0));
               worldGroup.add(createPalmTree(grovePos));
             }
           }
-          if (i % 22 === 4 && !isForest) {
+
+          if (i % 22 === 4 && zoneId === 'emerald') {
             const side = (Math.floor(i / 22) % 2 === 0) ? -1 : 1;
-            const flPos = a.pos.clone().addScaledVector(a.right, side * (hw + 1.1));
+            const flPos = a.pos.clone().addScaledVector(a.right, side * (hw + 1.5));
             const fl = createSunflower(flPos);
             fl.lookAt(a.pos.x, flPos.y, a.pos.z);
             worldGroup.add(fl);
           }
           if (i % 56 === 28) {
             const side = (Math.floor(i / 56) % 2 === 0) ? 1 : -1;
-            const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 2.6)).add(new THREE.Vector3(0, -0.8, 0));
+            const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 2.8)).add(new THREE.Vector3(0, -0.8, 0));
             if (isForest) {
               worldGroup.add(createStoneLantern(tPos));
+            } else if (isCitadel) {
+              worldGroup.add(createCrystalSpire(tPos, 1.4));
+            } else if (isHyper) {
+              worldGroup.add(createNeonBoostHoop(a.pos, a.forward, a.up, hw));
             } else {
               const totem = createTotemPole(tPos, false);
               totem.lookAt(a.pos.x, tPos.y, a.pos.z);
@@ -2024,28 +2447,31 @@
           }
         }
 
-        // Natural Sculpted Cliff Mounds + Waterfalls
+        // Natural Sculpted Cliff Mounds / Mesas + Waterfalls
         if (i % 48 === 16) {
           const side = (Math.floor(i / 48) % 2 === 0) ? -1 : 1;
           const cliffPos = a.pos.clone().addScaledVector(a.right, side * (hw + 24)).add(new THREE.Vector3(0, -16, 0));
           const mound = new THREE.Mesh(smoothHillGeo, hillMat);
-          mound.scale.set(17, 26, 17);
+          mound.scale.set(17, isHyper ? 32 : 26, 17);
           mound.position.copy(cliffPos);
           mound.receiveShadow = true;
           worldGroup.add(mound);
 
-          const wf = new THREE.Mesh(
-            new THREE.CylinderGeometry(2.4, 3.6, 21, 14, 1, true, -0.55, 1.1),
-            horizonWfMat
-          );
-          wf.position.copy(cliffPos).add(new THREE.Vector3(0, 11.5, 0)).addScaledVector(a.right, -side * 10.5);
-          wf.lookAt(a.pos.x, wf.position.y, a.pos.z);
-          worldGroup.add(wf);
+          if (!isHyper) {
+            const wf = new THREE.Mesh(
+              new THREE.CylinderGeometry(2.4, 3.6, 21, 14, 1, true, -0.55, 1.1),
+              horizonWfMat
+            );
+            wf.position.copy(cliffPos).add(new THREE.Vector3(0, 11.5, 0)).addScaledVector(a.right, -side * 10.5);
+            wf.lookAt(a.pos.x, wf.position.y, a.pos.z);
+            worldGroup.add(wf);
+          }
         }
 
         if (i % 52 === 6) {
           const cloud = new THREE.Group();
-          const cMat = new THREE.MeshStandardMaterial({ color: isForest ? 0xfff0f8 : 0xffffff, roughness: 0.95 });
+          const cCol = isForest ? 0xfff0f8 : isHyper ? 0xffb38a : 0xffffff;
+          const cMat = new THREE.MeshStandardMaterial({ color: cCol, roughness: 0.95 });
           const c1 = new THREE.Mesh(new THREE.SphereGeometry(4.5, 16, 12), cMat);
           const c2 = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 10), cMat);
           c2.position.set(3.6, -0.5, 0.5);
@@ -2164,6 +2590,15 @@
       homingPos: new THREE.Vector3(),
       spinCharge: 0,
       wasCrossed: false,
+      forceRollT: 0,
+      airDashUsed: false,
+      isLightDashing: false,
+      lightDashTarget: null,
+      lightDashPos: new THREE.Vector3(),
+      stridePhase: 0,
+      lastStepHalf: 0,
+      spinChargeSfxT: 0,
+      rollHapticT: 0,
       rings: 0,
       score: 0,
       elapsed: 0,
@@ -2195,11 +2630,14 @@
       state.grounded = true; state.coyote = 0; state.boostEnergy = 0.85;
       state.isBoosting = false; state.isRolling = false; state.isStomping = false; state.isHoming = false;
       state.homingTarget = null; state.spinCharge = 0; state.wasCrossed = false;
+      state.forceRollT = 0; state.airDashUsed = false; state.isLightDashing = false; state.lightDashTarget = null;
+      state.stridePhase = 0; state.lastStepHalf = 0; state.spinChargeSfxT = 0; state.rollHapticT = 0;
       state.rings = 0; state.score = 0; state.elapsed = 0; state.completed = false;
       state.lastSafeS = 4; state.invuln = 0; state.boostPadT = 0; state.vignette = 0;
       state.baseYaw = null; state.flatYawDeg = 0;
       state.prevL = null; state.prevR = null;
       state.gestureLabel = 'PUMP ARMS TO RUN';
+      sfx.updateWind(0, false);
     }
 
     function sampleTrack(sVal) {
@@ -2217,6 +2655,7 @@
         halfWidth: THREE.MathUtils.lerp(a.halfWidth, b.halfWidth, t),
         isGap: a.isGap,
         isLoop: a.isLoop || b.isLoop,
+        isBridge: a.isBridge || b.isBridge,
         isBoost: a.isBoost || b.isBoost
       };
     }
@@ -2345,7 +2784,6 @@
       promptMesh.visible = Boolean(session);
 
       if (!state.playing) {
-        // Preview the .GLB character gently rotating on the Emerald starting track with palm trees behind the menu
         const startS = sampleTrack(8);
         const camPos = startS.pos.clone().addScaledVector(startS.forward, -4.5).addScaledVector(startS.up, 1.5);
         playerRig.position.copy(camPos);
@@ -2363,34 +2801,34 @@
         rightArm.visible = false;
         spinShellGroup.visible = false;
         sonicAvatarHolder.visible = Boolean(sonicGlbTemplate);
+        sonicAvatarSpin.visible = true;
+        fpLegRig.visible = false;
         sonicAvatarHolder.position.copy(startS.pos);
         sonicAvatarHolder.rotation.set(0, tSec * 0.75, 0);
         sonicAvatarSpin.position.set(0, 0, 0);
         sonicAvatarSpin.rotation.set(0, 0, 0);
+        sfx.updateWind(0, false);
         renderer.render(scene, camera);
         return;
       }
 
       const useVignette = document.getElementById('opt-vignette').checked;
       const useHorizon = document.getElementById('opt-horizon').checked;
-      const showNoseAndShoes = document.getElementById('opt-nose').checked;
+      const showNoseCue = document.getElementById('opt-nose').checked;
       const hasGlb = Boolean(sonicGlbTemplate);
-      // When high-detail 3D Sonic GLB is loaded, use it in both 1st and 3rd person and hide procedural primitives
-      const showProcedural = !hasGlb && !thirdPersonGlb;
+      // In 1st person: ONLY show animated GLB running legs + controller-tracked GLB white gloves (NO chest, arms, or head!)
       leftGlove.visible = !thirdPersonGlb;
       rightGlove.visible = !thirdPersonGlb;
       leftArm.visible = false;
       rightArm.visible = false;
+      noseGroup.visible = !thirdPersonGlb && showNoseCue;
+      leftShoe.visible = !thirdPersonGlb && !hasGlb;
+      rightShoe.visible = !thirdPersonGlb && !hasGlb;
       spinShellGroup.visible = false;
       sonicAvatarHolder.visible = hasGlb;
       if (hasGlb) {
-        sonicAvatarHolder.traverse((obj) => {
-          if (obj.isMesh) {
-            obj.updateMatrixWorld(true);
-            const b = new THREE.Box3().setFromObject(obj);
-            obj.visible = thirdPersonGlb ? true : (b.min.y <= 0.38);
-          }
-        });
+        sonicAvatarSpin.visible = thirdPersonGlb;
+        fpLegRig.visible = !thirdPersonGlb;
       }
 
       let headYawDeg = state.flatYawDeg;
@@ -2401,7 +2839,9 @@
       let leftVel = new THREE.Vector3();
       let rightVel = new THREE.Vector3();
       let leftSrc = null, rightSrc = null;
-      let btnJump = false, btnBoost = false, btnSpin = false, btnAirAction = false;
+      let leftTriggerHeld = false, rightTriggerHeld = false;
+      let leftGripHeld = false, rightGripHeld = false;
+      let btnJump = false, btnAirAction = false;
 
       const refSpace = renderer.xr.getReferenceSpace();
 
@@ -2429,9 +2869,14 @@
             if (!pose) continue;
             const cp = pose.transform.position;
             const localPos = new THREE.Vector3(cp.x, cp.y, cp.z).sub(headPosRef).applyQuaternion(invHeadYaw);
+            const gp = src.gamepad;
+            const trig = (gp?.buttons?.[0]?.value ?? 0) > 0.6;
+            const grip = Boolean(gp?.buttons?.[1]?.pressed || (gp?.buttons?.[1]?.value ?? 0) > 0.6);
 
             if (src.handedness === 'left') {
               leftSrc = src;
+              leftTriggerHeld = trig;
+              leftGripHeld = grip;
               leftGlove.position.set(cp.x, cp.y, cp.z);
               leftGlove.quaternion.set(pose.transform.orientation.x, pose.transform.orientation.y, pose.transform.orientation.z, pose.transform.orientation.w);
               if (state.prevL) leftVel.subVectors(localPos, state.prevL).divideScalar(dt);
@@ -2439,6 +2884,8 @@
               leftLocal.copy(localPos);
             } else if (src.handedness === 'right') {
               rightSrc = src;
+              rightTriggerHeld = trig;
+              rightGripHeld = grip;
               rightGlove.position.set(cp.x, cp.y, cp.z);
               rightGlove.quaternion.set(pose.transform.orientation.x, pose.transform.orientation.y, pose.transform.orientation.z, pose.transform.orientation.w);
               if (state.prevR) rightVel.subVectors(localPos, state.prevR).divideScalar(dt);
@@ -2446,15 +2893,12 @@
               rightLocal.copy(localPos);
             }
 
-            const gp = src.gamepad;
             if (gp && gp.buttons) {
               if (gp.buttons[4]?.pressed) btnJump = true;
               if (gp.buttons[5]?.pressed) {
                 btnAirAction = true;
                 if (src.handedness === 'left') state.baseYaw = euler.y;
               }
-              if (gp.buttons[1]?.pressed) btnSpin = true;
-              if (gp.buttons[0]?.value > 0.6) btnBoost = true;
             }
           }
         }
@@ -2467,31 +2911,32 @@
         }
         if (moving) {
           const amp = (state.keys['KeyW'] || state.keys['ArrowUp']) ? 0.14 : Math.min(0.12, state.speed * 0.004);
-          leftLocal.y = -0.26 + wave * amp;
-          rightLocal.y = -0.26 - wave * amp;
-          leftLocal.z = -0.40 - wave * amp * 0.7;
-          rightLocal.z = -0.40 + wave * amp * 0.7;
+          leftLocal.y = -0.24 + wave * amp;
+          rightLocal.y = -0.24 - wave * amp;
+          leftLocal.z = -0.44 - wave * amp * 0.7;
+          rightLocal.z = -0.44 + wave * amp * 0.7;
         } else {
-          leftLocal.set(-0.24, -0.28, -0.40);
-          rightLocal.set(0.24, -0.28, -0.40);
+          leftLocal.set(-0.24, -0.26, -0.44);
+          rightLocal.set(0.24, -0.26, -0.44);
         }
         if (state.keys['KeyA'] || state.keys['ArrowLeft']) state.flatYawDeg = THREE.MathUtils.clamp(state.flatYawDeg - 60 * dt, -38, 38);
         else if (state.keys['KeyD'] || state.keys['ArrowRight']) state.flatYawDeg = THREE.MathUtils.clamp(state.flatYawDeg + 60 * dt, -38, 38);
         else state.flatYawDeg *= (1 - dt * 4);
         headYawDeg = state.flatYawDeg;
 
-        if (state.keys['ShiftLeft'] || state.keys['ShiftRight']) { leftLocal.z = 0.25; rightLocal.z = 0.25; btnBoost = true; }
+        if (state.keys['ShiftLeft'] || state.keys['ShiftRight']) { leftLocal.z = 0.25; rightLocal.z = 0.25; leftTriggerHeld = true; }
         if (state.keys['Space']) btnJump = true;
         if (state.keys['KeyC']) {
-          btnSpin = true;
-          leftLocal.set(0.05, -0.25, -0.34);
-          rightLocal.set(-0.05, -0.22, -0.34);
+          leftTriggerHeld = true; rightTriggerHeld = true;
+          leftLocal.set(0.08, -0.25, -0.34);
+          rightLocal.set(-0.08, -0.22, -0.34);
         }
         if (state.keys['KeyE']) btnAirAction = true;
+        if (state.keys['KeyF'] || state.keys['KeyB']) { leftGripHeld = true; rightGripHeld = true; }
 
         const flatLookY = THREE.MathUtils.degToRad(-headYawDeg * 0.6);
         bodyYawQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), flatLookY);
-        headPosRef.set(0, 1.62, 0);
+        headPosRef.set(0, 1.56, 0);
 
         const lWorld = leftLocal.clone().applyQuaternion(bodyYawQuat).add(headPosRef);
         const rWorld = rightLocal.clone().applyQuaternion(bodyYawQuat).add(headPosRef);
@@ -2501,22 +2946,8 @@
         rightGlove.quaternion.copy(bodyYawQuat);
       }
 
-      const leftShoulder = new THREE.Vector3(-0.21, -0.25, 0.04).applyQuaternion(bodyYawQuat).add(headPosRef);
-      const rightShoulder = new THREE.Vector3(0.21, -0.25, 0.04).applyQuaternion(bodyYawQuat).add(headPosRef);
-      orientLimb(leftArm, leftShoulder, leftGlove.position);
-      orientLimb(rightArm, rightShoulder, rightGlove.position);
-
-      const stride = (state.speed > 2 && state.grounded) ? Math.sin(time * (0.012 + state.speed * 0.0007)) * 0.18 : 0;
-      const shoeAnchor = new THREE.Vector3(headPosRef.x, 0, headPosRef.z);
-      const shoeZBase = session ? -0.10 : -0.26;
-      const lShoePos = new THREE.Vector3(-0.14, 0.065 + Math.max(0, stride * 0.35), shoeZBase + stride).applyQuaternion(bodyYawQuat).add(shoeAnchor);
-      const rShoePos = new THREE.Vector3(0.14, 0.065 + Math.max(0, -stride * 0.35), shoeZBase - stride).applyQuaternion(bodyYawQuat).add(shoeAnchor);
-      leftShoe.position.copy(lShoePos);
-      rightShoe.position.copy(rShoePos);
-      leftShoe.quaternion.copy(bodyYawQuat);
-      rightShoe.quaternion.copy(bodyYawQuat);
-
       if (state.completed) {
+        sfx.updateWind(0, false);
         if (btnJump) resetRun(state.zoneId);
         drawVrHud();
         renderer.render(scene, camera);
@@ -2526,25 +2957,50 @@
       state.elapsed += dt;
       state.invuln = Math.max(0, state.invuln - dt);
       state.boostPadT = Math.max(0, state.boostPadT - dt);
+      state.forceRollT = Math.max(0, state.forceRollT - dt);
       state.jumpCooldown = Math.max(0, state.jumpCooldown - dt);
       state.homingCooldown = Math.max(0, state.homingCooldown - dt);
       state.stompCooldown = Math.max(0, state.stompCooldown - dt);
+      state.spinChargeSfxT = Math.max(0, state.spinChargeSfxT - dt);
+      state.rollHapticT = Math.max(0, state.rollHapticT - dt);
       state.timeSinceSwap += dt;
 
+      const bothTriggers = leftTriggerHeld && rightTriggerHeld;
+      const bothGrips = leftGripHeld && rightGripHeld;
+      const spinTriggerHeld = bothTriggers || Boolean(state.keys['KeyC']);
       const wristDist = Math.hypot(leftLocal.x - rightLocal.x, leftLocal.y - rightLocal.y);
-      // Require explicit button or deliberate tight arm cross to prevent accidental auto-triggering
-      const crossed = btnSpin || (wristDist < 0.08 && leftLocal.x > rightLocal.x + 0.12 && Math.abs(leftLocal.y - rightLocal.y) < 0.10);
+
+      // Anti-accidental-trigger Spin Dash & Spin Roll:
+      // Requires genuine X-crossed wrists across chest. Spin Dash charging from rest ALSO requires Triggers (or C) held!
+      const wristsCrossed = (leftLocal.x > rightLocal.x + 0.12) &&
+        wristDist < 0.24 &&
+        Math.abs(leftLocal.y - rightLocal.y) < 0.18 &&
+        leftLocal.z < 0.05 && rightLocal.z < 0.05;
+      const spinDashPose = wristsCrossed && spinTriggerHeld;
+
       let spinRelease = 0;
-      if (crossed) {
-        if (state.grounded && state.speed < 14) state.spinCharge = Math.min(1, state.spinCharge + dt * 0.9);
+      if (spinDashPose) {
+        if (state.grounded && state.speed < 18) {
+          state.spinCharge = Math.min(1, state.spinCharge + dt * 0.95);
+          if (state.spinChargeSfxT <= 0) {
+            sfx.spinCharge(state.spinCharge);
+            state.spinChargeSfxT = 0.09;
+            pulseGamepad(leftSrc, 0.25 + state.spinCharge * 0.45, 30);
+            pulseGamepad(rightSrc, 0.25 + state.spinCharge * 0.45, 30);
+          }
+        }
         state.wasCrossed = true;
       } else {
-        if (state.wasCrossed && state.spinCharge > 0.2) spinRelease = state.spinCharge;
+        if (state.wasCrossed && state.spinCharge > 0.18) spinRelease = state.spinCharge;
         state.spinCharge = 0;
         state.wasCrossed = false;
       }
 
-      const aeroPose = !crossed && (btnBoost || (leftLocal.z > 0.12 && rightLocal.z > 0.12 && leftLocal.y < 0.05 && rightLocal.y < 0.05));
+      const aeroPose = !wristsCrossed && !spinTriggerHeld && (
+        Boolean(state.keys['ShiftLeft'] || state.keys['ShiftRight']) ||
+        ((leftLocal.z > 0.14 && rightLocal.z > 0.14 && leftLocal.y < 0.05 && rightLocal.y < 0.05)) ||
+        (leftTriggerHeld && !rightTriggerHeld) || (rightTriggerHeld && !leftTriggerHeld)
+      );
 
       const phaseDiff = (leftVel.y - rightVel.y) - (leftVel.z - rightVel.z) * 0.6;
       const pSign = phaseDiff > 0.6 ? 1 : phaseDiff < -0.6 ? -1 : 0;
@@ -2558,14 +3014,23 @@
         state.cadenceHz = Math.max(0, state.cadenceHz * (1 - dt * 2.5));
       }
       const antiPhase = Math.abs(leftVel.y - rightVel.y) * 0.6 + Math.abs(leftVel.z - rightVel.z) * 0.4;
-      const targetPump = (!crossed && !aeroPose) ? THREE.MathUtils.clamp((antiPhase - 0.35) * 0.45 + state.cadenceHz * 0.28, 0, 1.4) : 0;
+      const targetPump = (!wristsCrossed && !aeroPose) ? THREE.MathUtils.clamp((antiPhase - 0.35) * 0.45 + state.cadenceHz * 0.28, 0, 1.4) : 0;
       state.pumpDrive = THREE.MathUtils.lerp(state.pumpDrive, targetPump, Math.min(1, dt * 7));
 
       const smpCur = sampleTrack(state.s);
       const pWorld = smpCur.pos.clone().addScaledVector(smpCur.right, state.lat).addScaledVector(smpCur.up, state.heightAbove + 0.9);
       let lockTarget = null, bestD = 34;
+      let nearestRing = null, bestRingD = 14;
       for (const e of zone.entities) {
-        if (e.dead || (e.type !== 'bot' && e.type !== 'spring' && e.type !== 'monitor')) continue;
+        if (e.dead) continue;
+        if (e.type === 'ring') {
+          if (e.s >= state.s - 0.5 && e.s <= state.s + 15) {
+            const rd = e.pos.distanceTo(pWorld);
+            if (rd < bestRingD) { bestRingD = rd; nearestRing = e; }
+          }
+          continue;
+        }
+        if (e.type !== 'bot' && e.type !== 'spring' && e.type !== 'monitor') continue;
         if (e.s < state.s - 1 || e.s > state.s + 34) continue;
         const delta = new THREE.Vector3().subVectors(e.pos, pWorld);
         const dist = delta.length();
@@ -2582,9 +3047,28 @@
         reticleMesh.visible = false;
       }
 
-      state.isRolling = crossed && state.grounded && state.speed > 12;
+      // Light Dash (Grip near rings or KeyF) & VR Brake (Grip away from rings or KeyB)
+      const wantLightDash = (state.keys['KeyF'] || (bothGrips && !state.keys['KeyB'])) && Boolean(nearestRing) && !wristsCrossed;
+      if (wantLightDash && !state.isLightDashing) {
+        state.isLightDashing = true;
+        state.lightDashTarget = nearestRing;
+        state.lightDashPos.copy(pWorld);
+        sfx.lightDash();
+        pulseGamepad(leftSrc, 0.7, 50); pulseGamepad(rightSrc, 0.7, 50);
+      } else if (state.isLightDashing && !wantLightDash && !nearestRing) {
+        state.isLightDashing = false;
+        state.lightDashTarget = null;
+      }
+      const wantBrake = !state.isLightDashing && state.grounded && !wristsCrossed && (Boolean(state.keys['KeyB']) || (bothGrips && !nearestRing));
+
+      state.isRolling = (wristsCrossed && state.grounded && state.speed > 12) || (state.forceRollT > 0 && state.grounded);
+      if (state.isRolling && state.rollHapticT <= 0) {
+        state.rollHapticT = 0.12;
+        pulseGamepad(leftSrc, 0.22, 22); pulseGamepad(rightSrc, 0.22, 22);
+      }
       if (spinRelease > 0 && state.grounded) {
-        state.speed = Math.max(state.speed, 26 + spinRelease * 22);
+        state.speed = Math.max(state.speed, 28 + spinRelease * 22);
+        state.forceRollT = 0.85;
         state.isRolling = true;
         sfx.spinDash();
         spawnBurst(pWorld, 0x00e5ff, 10);
@@ -2599,23 +3083,29 @@
       state.isBoosting = wantBoost;
 
       const maxSpd = (state.isBoosting || state.boostPadT > 0) ? 54 : 34;
-      if (state.isBoosting) {
+      if (wantBrake) {
+        state.speed = Math.max(0, state.speed - 44 * dt);
+      } else if (state.isBoosting) {
         state.speed += 38 * dt;
         state.boostEnergy = Math.max(0, state.boostEnergy - 0.22 * dt);
       } else {
         state.speed += state.pumpDrive * 29 * dt;
         const slopeBoost = (-smpCur.forward.y) * (state.isRolling ? 22 : 10);
         state.speed += slopeBoost * dt;
-        const drag = state.isRolling ? 0.18 : state.pumpDrive > 0.18 ? 0.38 : 1.15;
+        const drag = state.isRolling ? 0.16 : state.pumpDrive > 0.18 ? 0.36 : 1.15;
         state.speed -= state.speed * drag * dt;
-        state.boostEnergy = Math.min(1, state.boostEnergy + 0.06 * dt);
+        boostEnergyUpdate();
       }
+      function boostEnergyUpdate() { state.boostEnergy = Math.min(1, state.boostEnergy + 0.06 * dt); }
       if (state.boostPadT > 0) state.speed = Math.max(state.speed, 44);
       if (smpCur.isLoop && state.speed > 18) state.speed = Math.max(state.speed, 28);
       state.speed = THREE.MathUtils.clamp(state.speed, 0, maxSpd);
 
+      // Jump: Swing up OR Downward push-off with Trigger OR A/Space button
       const maxUpVel = Math.max(leftVel.y, rightVel.y);
-      if ((state.grounded || state.coyote > 0) && state.jumpCooldown <= 0 && !crossed && (maxUpVel > 1.75 || btnJump)) {
+      const maxDownPush = Math.max(-leftVel.y, -rightVel.y);
+      const pushJump = (leftTriggerHeld || rightTriggerHeld) && maxDownPush > 1.75;
+      if ((state.grounded || state.coyote > 0) && state.jumpCooldown <= 0 && !wristsCrossed && (maxUpVel > 1.75 || pushJump || btnJump)) {
         state.vVel = 12.8;
         state.grounded = false;
         state.coyote = 0;
@@ -2633,10 +3123,19 @@
         state.homingPos.copy(pWorld);
         state.homingCooldown = 0.35;
         sfx.homing();
+      } else if (!state.grounded && !lockTarget && !state.isHoming && !state.airDashUsed && state.homingCooldown <= 0 && (airThrustBack || Boolean(state.keys['KeyE']))) {
+        // Air Dash (1 per jump when no homing target)
+        state.airDashUsed = true;
+        state.homingCooldown = 0.35;
+        state.speed = Math.max(state.speed, 38);
+        state.vVel = Math.max(state.vVel, 3.8);
+        sfx.homing();
+        spawnBurst(pWorld, 0x00e5ff, 8);
+        pulseGamepad(leftSrc, 0.65, 50); pulseGamepad(rightSrc, 0.65, 50);
       }
 
       const overheadPose = leftLocal.y > 0.16 && rightLocal.y > 0.16;
-      if (!state.grounded && !state.isStomping && state.stompCooldown <= 0 && (overheadPose || (btnAirAction && !lockTarget))) {
+      if (!state.grounded && !state.isStomping && state.stompCooldown <= 0 && (overheadPose || (btnAirAction && !lockTarget && !state.keys['KeyE']))) {
         state.isStomping = true;
         state.isHoming = false;
         state.vVel = -34;
@@ -2644,7 +3143,27 @@
         sfx.stomp();
       }
 
-      if (state.isHoming && state.homingTarget) {
+      if (state.isLightDashing && state.lightDashTarget) {
+        const tgt = state.lightDashTarget;
+        const delta = new THREE.Vector3().subVectors(tgt.pos, state.lightDashPos);
+        const d = delta.length();
+        const stepL = 56 * dt;
+        if (d <= stepL + 1.5) {
+          tgt.dead = true;
+          const m = entityMeshes.get(tgt.id); if (m) m.visible = false;
+          state.s = tgt.s; state.lat = tgt.lat; state.heightAbove = Math.max(0, tgt.lift - 0.8);
+          state.speed = Math.max(state.speed, 38);
+          state.rings++; state.score += 100;
+          state.boostEnergy = Math.min(1, state.boostEnergy + 0.045);
+          sfx.ring();
+          spawnBurst(tgt.pos, 0xffd600, 6);
+          state.lightDashTarget = nearestRing && !nearestRing.dead ? nearestRing : null;
+          if (!state.lightDashTarget) state.isLightDashing = false;
+        } else {
+          state.lightDashPos.addScaledVector(delta.normalize(), stepL);
+          state.s = Math.min(tgt.s, state.s + 42 * dt);
+        }
+      } else if (state.isHoming && state.homingTarget) {
         const tgt = state.homingTarget;
         const delta = new THREE.Vector3().subVectors(tgt.pos, state.homingPos);
         const d = delta.length();
@@ -2687,17 +3206,18 @@
           state.vVel -= 27 * dt;
           state.heightAbove += state.vVel * dt;
           if (state.heightAbove <= 0 && !smpNew.isGap && Math.abs(state.lat) <= smpNew.halfWidth + 0.55) {
-            state.heightAbove = 0; state.vVel = 0; state.grounded = true;
+            state.heightAbove = 0; state.vVel = 0; state.grounded = true; state.airDashUsed = false;
             if (state.isStomping) {
               state.isStomping = false;
               spawnBurst(smpNew.pos.clone().addScaledVector(smpNew.right, state.lat), 0x00e5ff, 10);
               pulseGamepad(leftSrc, 1.0, 90); pulseGamepad(rightSrc, 1.0, 90);
             }
           } else if (state.heightAbove < -18) {
-            state.s = state.lastSafeS; state.lat = 0; state.heightAbove = 1.2; state.vVel = 0; state.speed = 14;
+            state.s = state.lastSafeS; state.lat = 0; state.heightAbove = 1.2; state.vVel = 0; state.speed = 14; state.airDashUsed = false;
             sfx.hazard();
           }
         } else {
+          state.airDashUsed = false;
           if (smpNew.isGap || Math.abs(state.lat) > smpNew.halfWidth + 0.5) {
             state.grounded = false; state.coyote = 0.18;
           } else {
@@ -2730,7 +3250,7 @@
           sfx.monitor();
           spawnBurst(e.pos, 0xffd600, 12);
         } else if (e.type === 'spring' && d < 2.3) {
-          state.grounded = false; state.heightAbove = Math.max(state.heightAbove, 0.5); state.vVel = 19.5; state.speed = Math.max(state.speed, 28);
+          state.grounded = false; state.heightAbove = Math.max(state.heightAbove, 0.5); state.vVel = 19.5; state.speed = Math.max(state.speed, 28); state.airDashUsed = false;
           sfx.spring();
         } else if (e.type === 'bot' && d < 2.2) {
           if (state.isRolling || state.isBoosting || !state.grounded || state.isStomping) {
@@ -2754,10 +3274,15 @@
         state.completed = true;
         state.score += state.rings * 100;
         sfx.goal();
+        sfx.updateWind(0, false);
+      } else {
+        sfx.updateWind(state.speed, true);
       }
 
-      state.gestureLabel = state.isHoming ? 'HOMING ATTACK!' :
+      state.gestureLabel = state.isLightDashing ? 'LIGHT SPEED DASH!' :
+        state.isHoming ? 'HOMING ATTACK!' :
         state.isStomping ? 'METEOR STOMP!' :
+        wantBrake ? 'VR BRAKE' :
         state.isBoosting ? 'ARMS-BACK AERO BOOST!' :
         state.spinCharge > 0.05 ? `SPIN DASH CHARGE ${Math.round(state.spinCharge * 100)}%` :
         state.isRolling ? 'SPIN BALL ROLL' :
@@ -2778,7 +3303,7 @@
         });
       }
 
-      const boostingNow = state.isBoosting || state.boostPadT > 0;
+      const boostingNow = state.isBoosting || state.boostPadT > 0 || state.isLightDashing;
       boostUniforms.uAlpha.value = THREE.MathUtils.lerp(boostUniforms.uAlpha.value, boostingNow ? 0.58 : 0, Math.min(1, dt * 10));
 
       const ballActive = state.isRolling || state.spinCharge > 0.05 || state.isHoming;
@@ -2789,7 +3314,9 @@
         spinRingMesh.rotation.x += dt * 9;
       }
 
-      const rigPos = state.isHoming
+      const rigPos = state.isLightDashing
+        ? state.lightDashPos
+        : state.isHoming
         ? state.homingPos
         : smpFinal.pos.clone().addScaledVector(smpFinal.right, state.lat).addScaledVector(smpFinal.up, state.heightAbove);
 
@@ -2807,10 +3334,34 @@
       const targetQuat = new THREE.Quaternion().setFromRotationMatrix(mRot);
       playerRig.quaternion.slerp(targetQuat, Math.min(1, dt * 14));
 
-      if (sonicGlbTemplate) {
+      // Running stride cycle + footstep audio
+      if (state.speed > 1.2 && state.grounded && !state.isRolling) {
+        state.stridePhase += dt * (4.5 + state.speed * 0.65);
+        const curHalf = Math.floor(state.stridePhase / Math.PI);
+        if (curHalf !== state.lastStepHalf) {
+          state.lastStepHalf = curHalf;
+          const surf = smpFinal.isBridge ? 'wood' : zone.zoneId === 'citadel' ? 'marble' : 'grass';
+          sfx.step(surf);
+        }
+      }
+      const strideSwing = (state.speed > 1.2 && state.grounded && !state.isRolling)
+        ? Math.sin(state.stridePhase) * THREE.MathUtils.clamp(state.speed / 24, 0.25, 0.95)
+        : 0;
+
+      // Fallback procedural shoes (used only if no custom/bundled GLB loaded)
+      const shoeAnchor = new THREE.Vector3(headPosRef.x, 0, headPosRef.z);
+      const shoeZBase = session ? -0.10 : -0.22;
+      const shoeStepZ = strideSwing * 0.18;
+      const lShoePos = new THREE.Vector3(-0.14, 0.065 + Math.max(0, shoeStepZ * 0.35), shoeZBase + shoeStepZ).applyQuaternion(bodyYawQuat).add(shoeAnchor);
+      const rShoePos = new THREE.Vector3(0.14, 0.065 + Math.max(0, -shoeStepZ * 0.35), shoeZBase - shoeStepZ).applyQuaternion(bodyYawQuat).add(shoeAnchor);
+      leftShoe.position.copy(lShoePos);
+      rightShoe.position.copy(rShoePos);
+      leftShoe.quaternion.copy(bodyYawQuat);
+      rightShoe.quaternion.copy(bodyYawQuat);
+
+      if (hasGlb) {
         if (thirdPersonGlb) {
           if (session) {
-            // In Quest VR: place Sonic .GLB 2.5m ahead on the track so players comfortably chase Sonic
             const ahead = sampleTrack(state.s + 2.5);
             sonicAvatarHolder.position.copy(ahead.pos).addScaledVector(ahead.right, state.lat).addScaledVector(ahead.up, state.heightAbove);
             const mAhead = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), ahead.forward.clone().negate(), ahead.up);
@@ -2820,26 +3371,34 @@
             sonicAvatarHolder.quaternion.copy(playerRig.quaternion);
             sonicAvatarHolder.rotateY(Math.PI);
           }
-        } else {
-          // 1st PERSON MODE: Player IS Sonic! Anchor 3D model slightly ahead of camera view
-          if (session) {
-            const localAvatarPos = new THREE.Vector3(headPosRef.x, 0, headPosRef.z + 0.42);
-            sonicAvatarHolder.position.copy(playerRig.localToWorld(localAvatarPos));
-            sonicAvatarHolder.quaternion.copy(playerRig.quaternion)
-              .multiply(bodyYawQuat)
-              .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+          const runBob = (state.speed > 2 && state.grounded) ? Math.abs(Math.sin(tSec * 14)) * 0.08 : 0;
+          sonicAvatarSpin.position.set(0, runBob, 0);
+          if (state.isRolling || state.isHoming) {
+            sonicAvatarSpin.rotation.x += dt * 16;
           } else {
-            sonicAvatarHolder.position.copy(playerRig.position);
-            sonicAvatarHolder.quaternion.copy(playerRig.quaternion);
-            sonicAvatarHolder.rotateY(Math.PI);
+            sonicAvatarSpin.rotation.x = THREE.MathUtils.lerp(sonicAvatarSpin.rotation.x, THREE.MathUtils.clamp(state.speed / 46, 0, 1) * 0.45, Math.min(1, dt * 10));
           }
-        }
-        const runBob = (state.speed > 2 && state.grounded) ? Math.abs(Math.sin(tSec * 14)) * 0.08 : 0;
-        sonicAvatarSpin.position.set(0, runBob, 0);
-        if (state.isRolling || state.isHoming) {
-          sonicAvatarSpin.rotation.x += dt * 16;
         } else {
-          sonicAvatarSpin.rotation.x = THREE.MathUtils.lerp(sonicAvatarSpin.rotation.x, THREE.MathUtils.clamp(state.speed / 46, 0, 1) * 0.45, Math.min(1, dt * 10));
+          // 1ST PERSON: Only animated GLB running legs under viewer + controller-tracked GLB white gloves
+          const legZOffset = session ? headPosRef.z + 0.12 : 0.14;
+          const localLegPos = new THREE.Vector3(session ? headPosRef.x : 0, 0, legZOffset);
+          sonicAvatarHolder.position.copy(playerRig.localToWorld(localLegPos));
+          sonicAvatarHolder.quaternion.copy(playerRig.quaternion)
+            .multiply(bodyYawQuat)
+            .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+
+          if (ballActive) {
+            fpLeftLegGroup.rotation.x = -0.85;
+            fpRightLegGroup.rotation.x = -0.85;
+          } else if (!state.grounded) {
+            fpLeftLegGroup.rotation.x = THREE.MathUtils.lerp(fpLeftLegGroup.rotation.x, -0.35, Math.min(1, dt * 12));
+            fpRightLegGroup.rotation.x = THREE.MathUtils.lerp(fpRightLegGroup.rotation.x, 0.28, Math.min(1, dt * 12));
+          } else {
+            fpLeftLegGroup.rotation.x = strideSwing;
+            fpRightLegGroup.rotation.x = -strideSwing;
+          }
+          const fpLegBob = (state.speed > 1.5 && state.grounded && !ballActive) ? Math.abs(Math.sin(state.stridePhase)) * 0.05 : 0;
+          fpLegRig.position.set(0, fpLegBob, 0);
         }
       }
 
@@ -2851,8 +3410,8 @@
           const strideFreq = 16.0 + state.speed * 0.75;
           const fpBob = (state.speed > 2 && state.grounded && !state.isRolling) ? Math.sin(tSec * strideFreq) * (0.022 + state.speed * 0.0007) : 0;
           const fpRoll = (state.speed > 2 && state.grounded) ? Math.cos(tSec * strideFreq * 0.5) * 0.012 : 0;
-          camera.position.set(0, 1.35 + fpBob, 0.05);
-          camera.rotation.set(-0.04, THREE.MathUtils.degToRad(-headYawDeg * 0.6), fpRoll);
+          camera.position.set(0, 1.48 + fpBob, 0.04);
+          camera.rotation.set(-0.12, THREE.MathUtils.degToRad(-headYawDeg * 0.6), fpRoll);
         }
         camera.fov = THREE.MathUtils.lerp(camera.fov, boostingNow ? 102 : 78 + (state.speed / 45) * 20, Math.min(1, dt * 8));
         camera.updateProjectionMatrix();

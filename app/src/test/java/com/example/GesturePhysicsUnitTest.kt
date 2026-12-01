@@ -111,4 +111,47 @@ class GesturePhysicsUnitTest {
         assertTrue(stomp.overheadStompTriggered)
         assertEquals(GestureAction.OVERHEAD_STOMP, stomp.activeAction)
     }
+
+    @Test
+    fun restingAndNearbyHandsNeverAutoTriggerSpinDash() {
+        val recognizer = GestureRecognizer()
+        val nearbyHands = listOf(
+            HandSample(-0.12f, -0.05f, 0.12f) to HandSample(0.12f, -0.05f, 0.12f),
+            HandSample(-0.08f, -0.10f, 0.08f) to HandSample(0.08f, -0.10f, 0.08f),
+            HandSample(0.02f, -0.10f, 0.10f) to HandSample(-0.02f, -0.10f, 0.10f)
+        )
+        for ((left, right) in nearbyHands) {
+            repeat(15) {
+                val res = recognizer.evaluate(
+                    left = left,
+                    right = right,
+                    isGrounded = true,
+                    currentSpeedMps = 4f,
+                    hasLockTarget = false,
+                    dt = 0.02f,
+                    spinTriggerHeld = false
+                )
+                assertTrue(
+                    "Spin Dash should not auto-trigger from casual/resting hands (${res.activeAction})",
+                    res.activeAction != GestureAction.SPIN_DASH_CHARGE &&
+                        res.activeAction != GestureAction.SPIN_DASH_LAUNCH
+                )
+            }
+        }
+    }
+
+    @Test
+    fun midAirThrustWithoutTargetTriggersAirDash() {
+        val recognizer = GestureRecognizer()
+        val airDash = recognizer.evaluate(
+            HandSample(-0.45f, 0f, -0.55f, vz = -2.3f),
+            HandSample(0.45f, 0f, -0.1f, vz = 0f),
+            isGrounded = false,
+            currentSpeedMps = 18f,
+            hasLockTarget = false,
+            dt = 0.016f
+        )
+        assertTrue(airDash.airDashTriggered)
+        assertEquals(GestureAction.AIR_DASH, airDash.activeAction)
+    }
 }

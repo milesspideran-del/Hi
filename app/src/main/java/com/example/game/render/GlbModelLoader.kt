@@ -21,7 +21,15 @@ data class GlbPrimitiveMesh(
     val bitmap: Bitmap?,
     var textureId: Int = 0,
     val firstPersonBuffer: FloatBuffer? = null,
-    val firstPersonVertexCount: Int = 0
+    val firstPersonVertexCount: Int = 0,
+    val fpLeftLegBuffer: FloatBuffer? = null,
+    val fpLeftLegVertexCount: Int = 0,
+    val fpRightLegBuffer: FloatBuffer? = null,
+    val fpRightLegVertexCount: Int = 0,
+    val fpLeftGloveBuffer: FloatBuffer? = null,
+    val fpLeftGloveVertexCount: Int = 0,
+    val fpRightGloveBuffer: FloatBuffer? = null,
+    val fpRightGloveVertexCount: Int = 0
 )
 
 class GlbModel(
@@ -29,6 +37,12 @@ class GlbModel(
     val primitives: List<GlbPrimitiveMesh>,
     val totalTriangles: Int
 ) {
+    val hasSplitFirstPersonLegs: Boolean
+        get() = primitives.any { it.fpLeftLegBuffer != null || it.fpRightLegBuffer != null }
+
+    val hasSplitFirstPersonGloves: Boolean
+        get() = primitives.any { it.fpLeftGloveBuffer != null || it.fpRightGloveBuffer != null }
+
     fun uploadTextures(fallbackWhiteTexId: Int) {
         for (prim in primitives) {
             if (prim.textureId != 0) continue
@@ -123,7 +137,6 @@ object GlbModelLoader {
         val textures = root.optJSONArray("textures") ?: JSONArray()
         val images = root.optJSONArray("images") ?: JSONArray()
 
-        // Decode any embedded PNG/JPEG textures from BIN bufferViews
         val decodedImages = HashMap<Int, Bitmap?>()
         fun getImageBitmap(imageIdx: Int): Bitmap? {
             if (imageIdx < 0 || imageIdx >= images.length()) return null
@@ -142,11 +155,11 @@ object GlbModelLoader {
             return bmp
         }
 
-        // Collect all transformed raw triangle batches first so we can normalize the whole model cleanly
         data class RawBatch(
             val floats: MutableList<Float>,
             val bitmap: Bitmap?,
-            val triCount: Int
+            val triCount: Int,
+            val matName: String
         )
 
         val rawBatches = ArrayList<RawBatch>()
@@ -160,6 +173,7 @@ object GlbModelLoader {
         fun processMesh(meshIdx: Int, worldMat: FloatArray) {
             if (meshIdx < 0 || meshIdx >= meshes.length()) return
             val meshObj = meshes.getJSONObject(meshIdx)
+            val meshName = meshObj.optString("name", "").lowercase()
             val primitives = meshObj.optJSONArray("primitives") ?: return
 
             val normMat = FloatArray(16)
@@ -172,7 +186,7 @@ object GlbModelLoader {
 
             for (pIdx in 0 until primitives.length()) {
                 val prim = primitives.getJSONObject(pIdx)
-                val mode = prim.optInt("mode", 4) // 4 = TRIANGLES
+                val mode = prim.optInt("mode", 4)
                 if (mode != 4) continue
                 val attrs = prim.optJSONObject("attributes") ?: continue
                 val posAccIdx = attrs.optInt("POSITION", -1)
@@ -199,9 +213,12 @@ object GlbModelLoader {
                 var cg = 1f
                 var cb = 1f
                 var bmp: Bitmap? = null
+                var matName = meshName
                 val matIdx = prim.optInt("material", -1)
                 if (matIdx in 0 until materials.length()) {
                     val mat = materials.getJSONObject(matIdx)
+                    val mName = mat.optString("name", "").lowercase()
+                    if (mName.isNotEmpty()) matName = mName
                     val pbr = mat.optJSONObject("pbrMetallicRoughness")
                     if (pbr != null) {
                         val bcf = pbr.optJSONArray("baseColorFactor")
@@ -221,7 +238,6 @@ object GlbModelLoader {
                     }
                 }
 
-                // Transform vertices
                 val tPos = FloatArray(vCount * 3)
                 val tNrm = FloatArray(vCount * 3)
                 val tmpIn = FloatArray(4)
@@ -300,7 +316,7 @@ object GlbModelLoader {
                     emit(i0); emit(i1); emit(i2)
                 }
                 if (outFloats.isNotEmpty()) {
-                    rawBatches.add(RawBatch(outFloats, bmp, outFloats.size / 33))
+                    rawBatches.add(RawBatch(outFloats, bmp, outFloats.size / 33, matName))
                 }
             }
         }
@@ -369,15 +385,17 @@ object GlbModelLoader {
 
         if (rawBatches.isEmpty() || !minX.isFinite()) return null
 
-        // Normalize bounding box: bottom-center at (0, 0, 0) and height = targetHeightMeters
         val cx = (minX + maxX) * 0.5f
         val cz = (minZ + maxZ) * 0.5f
         val height = (maxY - minY).coerceAtLeast(0.001f)
         val extent = max(height, max(maxX - minX, maxZ - minZ)).coerceAtLeast(0.001f)
         val normScale = targetHeightMeters / max(height, extent * 0.65f)
 
-        var totalTris = 0
-        val finalPrimitives = rawBatches.map { batch ->
+        // Normalize coordinates and find Left / Right Glove centroids across Cloth/Glove batches
+        var lGlvSumX = 0f; var lGlvSumY = 0f; var lGlvSumZ = 0f; var lGlvN = 0
+        var rGlvSumX = 0f; var rGlvSumY = 0f; var rGlvSumZ = 0f; var rGlvN = 0
+
+        for (batch in rawBatches) {
             val f = batch.floats
             var idx = 0
             while (idx < f.size) {
@@ -386,33 +404,106 @@ object GlbModelLoader {
                 f[idx + 2] = (f[idx + 2] - cz) * normScale
                 idx += 11
             }
+            val isClothGlove = batch.matName.contains("cloth") || batch.matName.contains("glove") || batch.matName.contains("sole")
+            if (isClothGlove) {
+                var tIdx = 0
+                while (tIdx + 32 < f.size) {
+                    val tx = (f[tIdx] + f[tIdx + 11] + f[tIdx + 22]) / 3f
+                    val ty = (f[tIdx + 1] + f[tIdx + 12] + f[tIdx + 23]) / 3f
+                    val tz = (f[tIdx + 2] + f[tIdx + 13] + f[tIdx + 24]) / 3f
+                    if (ty in 0.26f..0.85f) {
+                        if (tx > 0f) {
+                            lGlvSumX += tx; lGlvSumY += ty; lGlvSumZ += tz; lGlvN++
+                        } else {
+                            rGlvSumX += tx; rGlvSumY += ty; rGlvSumZ += tz; rGlvN++
+                        }
+                    }
+                    tIdx += 33
+                }
+            }
+        }
+
+        val lCx = if (lGlvN > 0) lGlvSumX / lGlvN else 0.36f
+        val lCy = if (lGlvN > 0) lGlvSumY / lGlvN else 0.56f
+        val lCz = if (lGlvN > 0) lGlvSumZ / lGlvN else 0f
+        val rCx = if (rGlvN > 0) rGlvSumX / rGlvN else -0.36f
+        val rCy = if (rGlvN > 0) rGlvSumY / rGlvN else 0.56f
+        val rCz = if (rGlvN > 0) rGlvSumZ / rGlvN else 0f
+
+        fun toDirectFloatBuffer(list: List<Float>): FloatBuffer? {
+            if (list.isEmpty()) return null
+            val arr = list.toFloatArray()
+            return ByteBuffer.allocateDirect(arr.size * 4)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer()
+                .apply { put(arr); position(0) }
+        }
+
+        var totalTris = 0
+        val finalPrimitives = rawBatches.map { batch ->
+            val f = batch.floats
             val arr = f.toFloatArray()
             val buf = ByteBuffer.allocateDirect(arr.size * 4)
                 .order(ByteOrder.nativeOrder())
                 .asFloatBuffer()
                 .apply { put(arr); position(0) }
 
-            // Build neck-down first-person body buffer (hides head/eyes so camera is never blocked or too close)
-            val neckCutY = targetHeightMeters * 0.57f
-            val fpFloats = ArrayList<Float>(f.size / 2)
-            var tIdx = 0
-            while (tIdx + 32 < f.size) {
-                val y0 = f[tIdx + 1]
-                val y1 = f[tIdx + 12]
-                val y2 = f[tIdx + 23]
-                val avgY = (y0 + y1 + y2) / 3f
-                val maxTriY = max(y0, max(y1, y2))
-                if (avgY <= neckCutY && maxTriY <= neckCutY + 0.05f) {
-                    for (k in 0 until 33) fpFloats.add(f[tIdx + k])
+            val isHeadOrEye = batch.matName.contains("eye") || batch.matName.contains("head")
+            val isClothGlove = batch.matName.contains("cloth") || batch.matName.contains("glove") || batch.matName.contains("sole")
+
+            val fpAllLegs = ArrayList<Float>(f.size / 3)
+            val fpLeftLeg = ArrayList<Float>(f.size / 4)
+            val fpRightLeg = ArrayList<Float>(f.size / 4)
+            val fpLeftGlv = ArrayList<Float>(f.size / 4)
+            val fpRightGlv = ArrayList<Float>(f.size / 4)
+
+            if (!isHeadOrEye) {
+                var tIdx = 0
+                while (tIdx + 32 < f.size) {
+                    val tx = (f[tIdx] + f[tIdx + 11] + f[tIdx + 22]) / 3f
+                    val ty = (f[tIdx + 1] + f[tIdx + 12] + f[tIdx + 23]) / 3f
+                    val maxTriY = max(f[tIdx + 1], max(f[tIdx + 12], f[tIdx + 23]))
+
+                    if (isClothGlove && ty in 0.26f..0.85f) {
+                        val isLeft = tx > 0f
+                        val gcX = if (isLeft) lCx else rCx
+                        val gcY = if (isLeft) lCy else rCy
+                        val gcZ = if (isLeft) lCz else rCz
+                        val dst = if (isLeft) fpLeftGlv else fpRightGlv
+                        for (v in 0 until 3) {
+                            val base = tIdx + v * 11
+                            val dx = f[base] - gcX
+                            val dy = f[base + 1] - gcY
+                            val dz = f[base + 2] - gcZ
+                            // Pure rotation: cuff (+Y) -> +Z wrist, fingers (-Y) -> -Z forward, thumb (+Z) -> +Y up
+                            dst.add(-dx * 0.85f)
+                            dst.add(dz * 0.85f)
+                            dst.add(dy * 0.85f)
+                            dst.add(-f[base + 3])
+                            dst.add(f[base + 5])
+                            dst.add(f[base + 4])
+                            dst.add(f[base + 6]); dst.add(f[base + 7]); dst.add(f[base + 8])
+                            dst.add(f[base + 9]); dst.add(f[base + 10])
+                        }
+                    } else {
+                        val legMaxY = if (isClothGlove) 0.245f else 0.58f
+                        if (ty <= legMaxY && maxTriY <= legMaxY + 0.04f) {
+                            for (k in 0 until 33) fpAllLegs.add(f[tIdx + k])
+                            val isLeft = tx >= 0f
+                            val pivX = if (isLeft) 0.105f else -0.105f
+                            val pivY = 0.58f
+                            val dst = if (isLeft) fpLeftLeg else fpRightLeg
+                            for (v in 0 until 3) {
+                                val base = tIdx + v * 11
+                                dst.add(f[base] - pivX)
+                                dst.add(f[base + 1] - pivY)
+                                dst.add(f[base + 2])
+                                for (k in 3 until 11) dst.add(f[base + k])
+                            }
+                        }
+                    }
+                    tIdx += 33
                 }
-                tIdx += 33
-            }
-            val fpArr = if (fpFloats.isNotEmpty()) fpFloats.toFloatArray() else null
-            val fpBuf = fpArr?.let { fa ->
-                ByteBuffer.allocateDirect(fa.size * 4)
-                    .order(ByteOrder.nativeOrder())
-                    .asFloatBuffer()
-                    .apply { put(fa); position(0) }
             }
 
             totalTris += batch.triCount
@@ -420,8 +511,16 @@ object GlbModelLoader {
                 buffer = buf,
                 vertexCount = arr.size / 11,
                 bitmap = batch.bitmap,
-                firstPersonBuffer = fpBuf,
-                firstPersonVertexCount = fpArr?.size?.div(11) ?: 0
+                firstPersonBuffer = toDirectFloatBuffer(fpAllLegs),
+                firstPersonVertexCount = fpAllLegs.size / 11,
+                fpLeftLegBuffer = toDirectFloatBuffer(fpLeftLeg),
+                fpLeftLegVertexCount = fpLeftLeg.size / 11,
+                fpRightLegBuffer = toDirectFloatBuffer(fpRightLeg),
+                fpRightLegVertexCount = fpRightLeg.size / 11,
+                fpLeftGloveBuffer = toDirectFloatBuffer(fpLeftGlv),
+                fpLeftGloveVertexCount = fpLeftGlv.size / 11,
+                fpRightGloveBuffer = toDirectFloatBuffer(fpRightGlv),
+                fpRightGloveVertexCount = fpRightGlv.size / 11
             )
         }
 

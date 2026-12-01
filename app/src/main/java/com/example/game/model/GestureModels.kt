@@ -51,6 +51,9 @@ enum class GestureAction(val label: String, val badgeCode: String) {
     SPIN_DASH_CHARGE("CHARGING SPIN DASH", "CHARGE"),
     SPIN_DASH_LAUNCH("SPIN DASH RELEASE!", "DASH"),
     HOMING_ATTACK("MID-AIR HOMING ATTACK", "HOMING"),
+    AIR_DASH("MID-AIR SONIC DASH", "AIRDASH"),
+    LIGHT_DASH("LIGHT SPEED DASH", "LIGHT"),
+    BRAKE("VR TRACK BRAKE", "BRAKE"),
     OVERHEAD_STOMP("OVERHEAD METEOR STOMP", "STOMP")
 }
 
@@ -75,7 +78,9 @@ data class GestureEvents(
     val targetSmashed: Boolean = false,
     val springBounced: Boolean = false,
     val hazardHit: Boolean = false,
-    val goalReached: Boolean = false
+    val goalReached: Boolean = false,
+    val footstepSurface: String? = null,
+    val lightDashActivated: Boolean = false
 )
 
 data class MotionTelemetry(

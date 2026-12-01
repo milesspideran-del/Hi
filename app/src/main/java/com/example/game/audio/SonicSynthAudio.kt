@@ -26,6 +26,10 @@ class SonicSynthAudio {
     private val stompClip = synthSweep(220f, 55f, 0.24f, 0.5f)
     private val springClip = synthSweep(390f, 1240f, 0.22f, 0.4f)
     private val hazardClip = synthSweep(540f, 140f, 0.28f, 0.38f)
+    private val lightDashClip = synthSweep(1100f, 2200f, 0.18f, 0.36f)
+    private val stepGrassClip = synthSweep(140f, 75f, 0.045f, 0.22f)
+    private val stepWoodClip = synthSweep(210f, 110f, 0.045f, 0.24f)
+    private val stepMarbleClip = synthSweep(320f, 165f, 0.045f, 0.24f)
     private val goalClip = synthArpeggio(floatArrayOf(523.25f, 659.25f, 783.99f, 1046.50f), 0.42f, 0.42f)
 
     @Volatile
@@ -40,6 +44,14 @@ class SonicSynthAudio {
     fun playStomp() = playAsync(stompClip)
     fun playSpring() = playAsync(springClip)
     fun playHazard() = playAsync(hazardClip)
+    fun playLightDash() = playAsync(lightDashClip)
+    fun playFootstep(surface: String) = playAsync(
+        when (surface) {
+            "wood" -> stepWoodClip
+            "marble" -> stepMarbleClip
+            else -> stepGrassClip
+        }
+    )
     fun playGoal() = playAsync(goalClip)
 
     fun release() {

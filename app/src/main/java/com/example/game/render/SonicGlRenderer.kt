@@ -83,6 +83,9 @@ class SonicGlRenderer(
     private var texWater = 0
     private var texLeafGreen = 0
     private var texLeafSakura = 0
+    private var texMarble = 0
+    private var texHyperTrack = 0
+    private var texMesaCliff = 0
     private var texSkyViolet = 0
     private var texSkyForest = 0
     private var texSkyHyper = 0
@@ -238,8 +241,11 @@ class SonicGlRenderer(
         GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
         GLES20.glScissor(vx, vy, vw, vh)
 
-        val isForest = snap.zone.info.id == "sakura_forest"
-        val (skyTex, fogCol) = when (snap.zone.info.id) {
+        val zoneId = snap.zone.info.id
+        val isForest = zoneId == "sakura_forest"
+        val isCitadel = zoneId == "sky_citadel"
+        val isHyper = zoneId == "mach_hypertunnel"
+        val (skyTex, fogCol) = when (zoneId) {
             "mach_hypertunnel" -> texSkyHyper to Vec3(0.96f, 0.62f, 0.38f)
             "sakura_forest" -> texSkyForest to Vec3(0.76f, 0.88f, 0.82f)
             "sky_citadel" -> texSkyCitadel to Vec3(0.55f, 0.82f, 0.98f)
@@ -282,31 +288,45 @@ class SonicGlRenderer(
             GLES20.glUniform2f(uFogRangeLoc, 140f, 420f)
         }
 
-        // 2. Grounded Tiled Valley Terrain + Shimmering Textured Water (no cyan wireframe grid!)
+        // 2. Grounded Biome Valley + Ocean / Cloud Sea
         val gx = ((snap.playerPos.x / 24f).toInt()) * 24f
         val gz = ((snap.playerPos.z / 24f).toInt()) * 24f
-        oceanBuffer?.let { buf ->
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, gx, -11.5f, gz)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, 0.95f, 0.98f, 1.0f, 1f)
-            GLES20.glUniform1f(uUseLightingLoc, 1f)
-            bindTex(texWater, snap.timeSec * 0.08f, snap.timeSec * 0.05f)
-            drawTrianglesBuffer(buf, 6)
+        if (!isHyper) {
+            oceanBuffer?.let { buf ->
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, gx, if (isCitadel) -28f else -11.5f, gz)
+                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                if (isCitadel) {
+                    GLES20.glUniform4f(uColorLoc, 0.88f, 0.96f, 1.0f, 0.92f)
+                } else {
+                    GLES20.glUniform4f(uColorLoc, 0.95f, 0.98f, 1.0f, 1f)
+                }
+                GLES20.glUniform1f(uUseLightingLoc, 1f)
+                bindTex(texWater, snap.timeSec * 0.08f, snap.timeSec * 0.05f)
+                drawTrianglesBuffer(buf, 6)
+            }
         }
-        valleyFloorBuffer?.let { buf ->
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, gx, -12.6f, gz)
-            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
-            GLES20.glUniform1f(uUseLightingLoc, 1f)
-            bindTex(if (isForest) texForestGrass else texGrass)
-            drawTrianglesBuffer(buf, valleyFloorVertexCount)
+        if (!isCitadel) {
+            valleyFloorBuffer?.let { buf ->
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, gx, -12.6f, gz)
+                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+                GLES20.glUniform1f(uUseLightingLoc, 1f)
+                bindTex(
+                    when {
+                        isHyper -> texMesaCliff
+                        isForest -> texForestGrass
+                        else -> texGrass
+                    }
+                )
+                drawTrianglesBuffer(buf, valleyFloorVertexCount)
+            }
         }
 
-        // 3. Textured Sculpted Hills, Cliffs, Track, Wooden Bridges, Trees, Torii Gates, Waterfalls
+        // 3. Textured Sculpted Hills, Cliffs, Track, Bridges, Trees, Gates/Crystals/Hoops, Waterfalls
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
         GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
@@ -314,23 +334,53 @@ class SonicGlRenderer(
         GLES20.glUniform1f(uUseLightingLoc, 1f)
 
         hillBuffer?.let { buf ->
-            bindTex(if (isForest) texForestGrass else texGrass)
+            bindTex(
+                when {
+                    isHyper -> texMesaCliff
+                    isCitadel -> texMarble
+                    isForest -> texForestGrass
+                    else -> texGrass
+                }
+            )
             drawTrianglesBuffer(buf, hillVertexCount)
         }
         railBuffer?.let { buf ->
-            bindTex(texCliff)
+            bindTex(
+                when {
+                    isHyper -> texMesaCliff
+                    isCitadel -> texMarble
+                    else -> texCliff
+                }
+            )
             drawTrianglesBuffer(buf, railVertexCount)
         }
         trackBuffer?.let { buf ->
-            bindTex(if (isForest) texForestGrass else texGrass)
+            bindTex(
+                when {
+                    isHyper -> texHyperTrack
+                    isCitadel -> texMarble
+                    isForest -> texForestGrass
+                    else -> texGrass
+                }
+            )
             drawTrianglesBuffer(buf, trackVertexCount)
         }
         bridgeBuffer?.let { buf ->
-            bindTex(texWood)
+            if (isCitadel) {
+                GLES20.glUniform4f(uColorLoc, 0.65f, 0.94f, 1.0f, 0.86f)
+                bindTex(texMarble)
+            } else if (isHyper) {
+                GLES20.glUniform4f(uColorLoc, 0.92f, 0.98f, 1.0f, 1f)
+                bindTex(texHyperTrack)
+            } else {
+                GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+                bindTex(texWood)
+            }
             drawTrianglesBuffer(buf, bridgeVertexCount)
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
         }
         barkBuffer?.let { buf ->
-            bindTex(texBark)
+            bindTex(if (isCitadel) texMarble else texBark)
             drawTrianglesBuffer(buf, barkVertexCount)
         }
         canopyBuffer?.let { buf ->
@@ -341,16 +391,18 @@ class SonicGlRenderer(
             bindTex(texWhite)
             drawTrianglesBuffer(buf, propVertexCount)
         }
-        palmTreeGlb?.let { treeGlb ->
-            val sMin = snap.playerTrackS - 25f
-            val sMax = snap.playerTrackS + 180f
-            for (inst in palmTreeInstances) {
-                if (inst.trackS < sMin || inst.trackS > sMax) continue
-                Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, inst.matrix, 0)
-                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
-                GLES20.glUniform1f(uUseLightingLoc, 1f)
-                drawGlbModel(treeGlb)
+        if (zoneId == "emerald_loopway") {
+            palmTreeGlb?.let { treeGlb ->
+                val sMin = snap.playerTrackS - 25f
+                val sMax = snap.playerTrackS + 180f
+                for (inst in palmTreeInstances) {
+                    if (inst.trackS < sMin || inst.trackS > sMax) continue
+                    Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, inst.matrix, 0)
+                    GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                    GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+                    GLES20.glUniform1f(uUseLightingLoc, 1f)
+                    drawGlbModel(treeGlb)
+                }
             }
         }
         waterfallBuffer?.let { buf ->
@@ -497,36 +549,119 @@ class SonicGlRenderer(
     private fun drawSonicGlbAvatar(snap: RenderSnapshot, model: GlbModel) {
         val fwd = snap.playerForward.normalized()
         val up = snap.playerUp.normalized()
-        // Basis with +Z pointing along fwd so +Z-facing glTF models run straight down the track
         val left = up.cross(fwd).normalized()
         val orthoUp = fwd.cross(left).normalized()
 
+        if (snap.thirdPersonGlb || !model.hasSplitFirstPersonLegs) {
+            val basis = FloatArray(16)
+            basis[0] = left.x;    basis[1] = left.y;    basis[2] = left.z;    basis[3] = 0f
+            basis[4] = orthoUp.x; basis[5] = orthoUp.y; basis[6] = orthoUp.z; basis[7] = 0f
+            basis[8] = fwd.x;     basis[9] = fwd.y;     basis[10] = fwd.z;    basis[11] = 0f
+            basis[12] = snap.playerGroundPos.x
+            basis[13] = snap.playerGroundPos.y + (if (snap.speedMps > 2f) kotlin.math.abs(sin(snap.timeSec * 14f)) * 0.08f else 0f)
+            basis[14] = snap.playerGroundPos.z
+            basis[15] = 1f
+
+            val animMat = FloatArray(16)
+            Matrix.setIdentityM(animMat, 0)
+            if (snap.isRolling || snap.isHoming) {
+                Matrix.translateM(animMat, 0, 0f, 0.7f, 0f)
+                Matrix.rotateM(animMat, 0, snap.timeSec * 920f, 1f, 0f, 0f)
+                Matrix.translateM(animMat, 0, 0f, -0.7f, 0f)
+            } else {
+                val leanDeg = (snap.speedMps / 46f).coerceIn(0f, 1f) * 26f
+                Matrix.rotateM(animMat, 0, leanDeg, 1f, 0f, 0f)
+            }
+
+            Matrix.multiplyMM(modelMatrix, 0, basis, 0, animMat, 0)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+            GLES20.glUniform1f(uUseLightingLoc, 1f)
+            drawGlbModel(model)
+            return
+        }
+
+        // 1st-person view: ONLY animated running legs & sneakers (NO chest, arms, or head/nose!)
+        val legOrigin = snap.playerGroundPos - fwd * 0.08f
         val basis = FloatArray(16)
         basis[0] = left.x;    basis[1] = left.y;    basis[2] = left.z;    basis[3] = 0f
         basis[4] = orthoUp.x; basis[5] = orthoUp.y; basis[6] = orthoUp.z; basis[7] = 0f
         basis[8] = fwd.x;     basis[9] = fwd.y;     basis[10] = fwd.z;    basis[11] = 0f
-        basis[12] = snap.playerGroundPos.x
-        basis[13] = snap.playerGroundPos.y + (if (snap.speedMps > 2f) kotlin.math.abs(sin(snap.timeSec * 14f)) * 0.08f else 0f)
-        basis[14] = snap.playerGroundPos.z
+        basis[12] = legOrigin.x
+        basis[13] = legOrigin.y
+        basis[14] = legOrigin.z
         basis[15] = 1f
 
-        val animMat = FloatArray(16)
-        Matrix.setIdentityM(animMat, 0)
-        if (snap.isRolling || snap.isHoming) {
-            Matrix.translateM(animMat, 0, 0f, 0.7f, 0f)
-            Matrix.rotateM(animMat, 0, snap.timeSec * 920f, 1f, 0f, 0f)
-            Matrix.translateM(animMat, 0, 0f, -0.7f, 0f)
-        } else {
-            val leanDeg = (snap.speedMps / 46f).coerceIn(0f, 1f) * 26f
-            Matrix.rotateM(animMat, 0, leanDeg, 1f, 0f, 0f)
+        val (leftLegDeg, rightLegDeg) = when {
+            snap.isRolling || snap.isHoming -> -48f to -48f
+            snap.speedMps > 1.2f -> {
+                val swingAmp = ((snap.speedMps / 24f).coerceIn(0.28f, 1f)) * 44f
+                val s = sin(snap.stridePhase) * swingAmp
+                s to -s
+            }
+            else -> 0f to 0f
         }
 
-        Matrix.multiplyMM(modelMatrix, 0, basis, 0, animMat, 0)
-        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
-        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-        GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
-        GLES20.glUniform1f(uUseLightingLoc, 1f)
-        drawGlbModel(model)
+        val legMat = FloatArray(16)
+        fun drawFpLeg(buf: FloatBuffer?, count: Int, pivotX: Float, rotDeg: Float) {
+            if (buf == null || count <= 0) return
+            Matrix.setIdentityM(legMat, 0)
+            Matrix.translateM(legMat, 0, pivotX, 0.58f, 0f)
+            Matrix.rotateM(legMat, 0, rotDeg, 1f, 0f, 0f)
+            Matrix.multiplyMM(modelMatrix, 0, basis, 0, legMat, 0)
+            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+            GLES20.glUniform1f(uUseLightingLoc, 1f)
+            drawTrianglesBuffer(buf, count)
+        }
+
+        for (prim in model.primitives) {
+            bindTex(if (prim.textureId != 0) prim.textureId else texWhite)
+            // +X in model maps to player's left leg; -X maps to player's right leg
+            drawFpLeg(prim.fpLeftLegBuffer, prim.fpLeftLegVertexCount, 0.105f, leftLegDeg)
+            drawFpLeg(prim.fpRightLegBuffer, prim.fpRightLegVertexCount, -0.105f, rightLegDeg)
+        }
+
+        // Controller-tracked GLB White Gloves ONLY (no arms, no nose)
+        if (model.hasSplitFirstPersonGloves) {
+            Matrix.setIdentityM(viewMatrix, 0)
+            val vpCam = FloatArray(16)
+            Matrix.multiplyMM(vpCam, 0, projMatrix, 0, viewMatrix, 0)
+            fun drawFpGlove(
+                buf: FloatBuffer?,
+                count: Int,
+                hand: com.example.game.model.HandSample,
+                sideSign: Float
+            ) {
+                if (buf == null || count <= 0) return
+                val worldX = hand.x * 0.34f
+                val worldY = -0.22f + hand.y * 0.32f
+                val worldZ = -0.50f - hand.z * 0.24f
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, worldX, worldY, worldZ)
+                Matrix.rotateM(modelMatrix, 0, sideSign * -10f + hand.vy * 4f, 0f, 0f, 1f)
+                Matrix.rotateM(modelMatrix, 0, -hand.vz * 5f, 1f, 0f, 0f)
+                Matrix.scaleM(modelMatrix, 0, 1.05f, 1.05f, 1.05f)
+                Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
+                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                if (snap.isBoosting) {
+                    GLES20.glUniform4f(uColorLoc, 0.72f, 0.96f, 1.0f, 1f)
+                } else {
+                    GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+                }
+                GLES20.glUniform1f(uUseLightingLoc, 1f)
+                drawTrianglesBuffer(buf, count)
+            }
+            for (prim in model.primitives) {
+                bindTex(if (prim.textureId != 0) prim.textureId else texWhite)
+                drawFpGlove(prim.fpLeftGloveBuffer, prim.fpLeftGloveVertexCount, snap.leftHand, -1f)
+                drawFpGlove(prim.fpRightGloveBuffer, prim.fpRightGloveVertexCount, snap.rightHand, 1f)
+            }
+        } else {
+            drawVrGlovedHandsAndShoes(snap, includeShoes = false)
+        }
     }
 
     private fun drawGoalGate(pos: Vec3, timeSec: Float) {
@@ -544,71 +679,22 @@ class SonicGlRenderer(
         }
     }
 
-    private fun drawVrGlovedHandsAndShoes(snap: RenderSnapshot) {
+    private fun drawVrGlovedHandsAndShoes(snap: RenderSnapshot, includeShoes: Boolean = true) {
         Matrix.setIdentityM(viewMatrix, 0)
         val vpCam = FloatArray(16)
         Matrix.multiplyMM(vpCam, 0, projMatrix, 0, viewMatrix, 0)
         bindTex(texWhite)
 
-        // Subtle peripheral Sonic nose cue tucked low so VR view stays completely clear
-        sphereBuffer?.let { buf ->
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, 0f, -0.195f, -0.245f)
-            Matrix.scaleM(modelMatrix, 0, 0.025f, 0.017f, 0.030f)
-            Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, 0.96f, 0.77f, 0.58f, 1f)
-            GLES20.glUniform1f(uUseLightingLoc, 1f)
-            drawTrianglesBuffer(buf, sphereVertexCount)
+        // White Sonic Gloves + Cuffs only (no nose sphere, no arms)
+        fun renderHand(xNorm: Float, yNorm: Float, zNorm: Float) {
+            val worldX = xNorm * 0.34f
+            val worldY = -0.22f + yNorm * 0.32f
+            val worldZ = -0.50f - zNorm * 0.24f
 
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, 0f, -0.188f, -0.273f)
-            Matrix.scaleM(modelMatrix, 0, 0.009f, 0.008f, 0.010f)
-            Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
-            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-            GLES20.glUniform4f(uColorLoc, 0.08f, 0.09f, 0.12f, 1f)
-            drawTrianglesBuffer(buf, sphereVertexCount)
-        }
-
-        val armMat = FloatArray(16)
-        fun renderHand(sideSign: Float, xNorm: Float, yNorm: Float, zNorm: Float) {
-            val worldX = xNorm * 0.28f
-            val worldY = -0.24f + yNorm * 0.28f
-            val worldZ = -0.52f - zNorm * 0.22f
-
-            // Royal Blue Sonic Arm aligned dynamically from shoulder to wrist cuff
-            cylinderBuffer?.let { buf ->
-                val sx = sideSign * 0.21f
-                val sy = -0.26f
-                val sz = -0.06f
-                val wx = worldX
-                val wy = worldY - 0.008f
-                val wz = worldZ + 0.07f
-                val mx = (sx + wx) * 0.5f
-                val my = (sy + wy) * 0.5f
-                val mz = (sz + wz) * 0.5f
-                val uy = Vec3(wx - sx, wy - sy, wz - sz)
-                val len = uy.length().coerceAtLeast(0.05f)
-                val uyN = Vec3(uy.x / len, uy.y / len, uy.z / len)
-                val refFwd = if (kotlin.math.abs(uyN.z) < 0.9f) Vec3(0f, 0f, -1f) else Vec3(1f, 0f, 0f)
-                val ux = uyN.cross(refFwd).normalized()
-                val uz = ux.cross(uyN).normalized()
-                armMat[0] = ux.x * 0.026f;  armMat[1] = ux.y * 0.026f;  armMat[2] = ux.z * 0.026f;  armMat[3] = 0f
-                armMat[4] = uyN.x * len;    armMat[5] = uyN.y * len;    armMat[6] = uyN.z * len;    armMat[7] = 0f
-                armMat[8] = uz.x * 0.026f;  armMat[9] = uz.y * 0.026f;  armMat[10] = uz.z * 0.026f; armMat[11] = 0f
-                armMat[12] = mx;            armMat[13] = my;            armMat[14] = mz;            armMat[15] = 1f
-                Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, armMat, 0)
-                GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
-                GLES20.glUniform4f(uColorLoc, 0.08f, 0.42f, 0.94f, 1f)
-                GLES20.glUniform1f(uUseLightingLoc, 1f)
-                drawTrianglesBuffer(buf, cylinderVertexCount)
-            }
-
-            // White Sonic Glove Palm
             sphereBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, worldX, worldY, worldZ)
-                Matrix.scaleM(modelMatrix, 0, 0.072f, 0.058f, 0.095f)
+                Matrix.scaleM(modelMatrix, 0, 0.068f, 0.056f, 0.090f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 if (snap.isBoosting) {
@@ -620,11 +706,10 @@ class SonicGlRenderer(
                 drawTrianglesBuffer(buf, sphereVertexCount)
             }
 
-            // Folded White Wrist Cuff
             ringBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, worldX, worldY - 0.008f, worldZ + 0.07f)
-                Matrix.scaleM(modelMatrix, 0, 0.064f, 0.064f, 0.105f)
+                Matrix.translateM(modelMatrix, 0, worldX, worldY - 0.008f, worldZ + 0.065f)
+                Matrix.scaleM(modelMatrix, 0, 0.060f, 0.060f, 0.095f)
                 Matrix.multiplyMM(mvpMatrix, 0, vpCam, 0, modelMatrix, 0)
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 GLES20.glUniform4f(uColorLoc, 0.88f, 0.93f, 0.99f, 1f)
@@ -633,16 +718,17 @@ class SonicGlRenderer(
             }
         }
 
-        renderHand(-1f, snap.leftHand.x, snap.leftHand.y, snap.leftHand.z)
-        renderHand(1f, snap.rightHand.x, snap.rightHand.y, snap.rightHand.z)
+        renderHand(snap.leftHand.x, snap.leftHand.y, snap.leftHand.z)
+        renderHand(snap.rightHand.x, snap.rightHand.y, snap.rightHand.z)
 
-        // Detailed Red-and-White Sonic Sneakers + Blue Legs tilted by headPitchDeg so looking down shows feet
+        if (!includeShoes) return
+
         val shoeView = FloatArray(16)
         Matrix.setRotateM(shoeView, 0, -snap.headPitchDeg, 1f, 0f, 0f)
         val vpShoes = FloatArray(16)
         Matrix.multiplyMM(vpShoes, 0, projMatrix, 0, shoeView, 0)
 
-        val stride = sin(snap.timeSec * (4f + snap.speedMps * 0.5f)) * (if (snap.speedMps > 2f) 0.16f else 0f)
+        val stride = sin(snap.stridePhase) * (if (snap.speedMps > 1.2f) 0.18f else 0f)
         fun renderShoe(xPos: Float, zStep: Float) {
             cylinderBuffer?.let { buf ->
                 Matrix.setIdentityM(modelMatrix, 0)
@@ -663,7 +749,6 @@ class SonicGlRenderer(
                 GLES20.glUniform4f(uColorLoc, 0.92f, 0.12f, 0.16f, 1f)
                 GLES20.glUniform1f(uUseLightingLoc, 1f)
                 drawTrianglesBuffer(buf, sphereVertexCount)
-                // White sole
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, xPos, -1.29f, -0.36f + zStep)
                 Matrix.scaleM(modelMatrix, 0, 0.09f, 0.025f, 0.172f)
@@ -742,7 +827,10 @@ class SonicGlRenderer(
         val propFloats = ArrayList<Float>()
         palmTreeInstances.clear()
 
-        val isForest = zone.info.id == "sakura_forest"
+        val zoneId = zone.info.id
+        val isForest = zoneId == "sakura_forest"
+        val isCitadel = zoneId == "sky_citadel"
+        val isHyper = zoneId == "mach_hypertunnel"
         val samples = zone.samples
 
         for (i in 0 until samples.lastIndex) {
@@ -758,14 +846,18 @@ class SonicGlRenderer(
             val mb = (lb + rb) * 0.5f
 
             val s = a.s
-            val isBridge = !a.isLoop && (
-                (isForest && ((s in 120f..164f) || (s in 630f..676f))) ||
-                (!isForest && ((s in 100f..136f) || (s in 596f..628f)))
-            )
-            val isTunnel = !a.isLoop && (
-                (isForest && ((s in 224f..262f) || (s in 818f..854f))) ||
-                (!isForest && ((s in 186f..220f) || (s in 410f..442f)))
-            )
+            val isBridge = !a.isLoop && when (zoneId) {
+                "sakura_forest" -> (s in 120f..164f) || (s in 630f..676f)
+                "sky_citadel" -> (s in 110f..158f) || (s in 360f..425f) || (s in 760f..820f)
+                "mach_hypertunnel" -> (s in 120f..160f) || (s in 590f..645f)
+                else -> (s in 100f..136f) || (s in 596f..628f)
+            }
+            val isTunnel = !a.isLoop && when (zoneId) {
+                "sakura_forest" -> (s in 224f..262f) || (s in 818f..854f)
+                "sky_citadel" -> (s in 220f..256f) || (s in 870f..912f)
+                "mach_hypertunnel" -> (s in 280f..340f) || (s in 760f..824f)
+                else -> (s in 186f..220f) || (s in 410f..442f)
+            }
 
             val v0 = i * 0.35f
             val v1 = (i + 1) * 0.35f
@@ -776,8 +868,11 @@ class SonicGlRenderer(
                 pushTriUv(bridgeFloats, ma, a.up, 1f, 1f, 1f, 0.5f, v0, rb, b.up, 1f, 1f, 1f, 1f, v1, ra, a.up, 1f, 1f, 1f, 1f, v0)
                 pushTriUv(bridgeFloats, ma, a.up, 1f, 1f, 1f, 0.5f, v0, mb, b.up, 1f, 1f, 1f, 0.5f, v1, rb, b.up, 1f, 1f, 1f, 1f, v1)
                 if (i % 3 == 0) {
-                    addCylinder(barkFloats, la + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, 1f, 0.9f, 0.8f)
-                    addCylinder(barkFloats, ra + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, 1f, 0.9f, 0.8f)
+                    val pr = if (isCitadel) 0.55f else if (isHyper) 0.12f else 1f
+                    val pg = if (isCitadel) 0.92f else if (isHyper) 0.88f else 0.9f
+                    val pb = if (isCitadel) 1.0f else if (isHyper) 1.0f else 0.8f
+                    addCylinder(barkFloats, la + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, pr, pg, pb)
+                    addCylinder(barkFloats, ra + a.up * 0.65f, 0.16f, 0.18f, 1.3f, 12, pr, pg, pb)
                 }
             } else {
                 val tintR = if (a.isBoostPad) 1.25f else 1.0f
@@ -807,7 +902,7 @@ class SonicGlRenderer(
                 pushTriUv(trackFloats, ra, nRa, tintR, tintG, tintB, 0.9f, v0, rbOuter, nRbOuter, 0.86f, 0.92f, 0.86f, 1f, v1, raOuter, nRaOuter, 0.86f, 0.92f, 0.86f, 1f, v0)
                 pushTriUv(trackFloats, ra, nRa, tintR, tintG, tintB, 0.9f, v0, rb, nRb, tintR, tintG, tintB, 0.9f, v1, rbOuter, nRbOuter, 0.86f, 0.92f, 0.86f, 1f, v1)
 
-                if (!a.isLoop && !b.isLoop) {
+                if (!a.isLoop && !b.isLoop && !isCitadel) {
                     val dropMid = 4.2f
                     val flareMid = 3.2f
                     val dropBot = 12.2f
@@ -833,7 +928,7 @@ class SonicGlRenderer(
                     val rightBotN = (a.right * 0.88f + Vec3(0f, 0.47f, 0f)).normalized()
                     val rightBotNB = (b.right * 0.88f + Vec3(0f, 0.47f, 0f)).normalized()
 
-                    val topTint = if (isForest) 0.86f else 0.95f
+                    val topTint = if (isForest) 0.86f else if (isHyper) 0.96f else 0.95f
                     pushTriUv(wallFloats, laOuter, nLaOuter, topTint, 1f, topTint, v0, 0f, lbM, leftMidNB, 0.92f, 0.88f, 0.82f, v1, 0.45f, laM, leftMidN, 0.92f, 0.88f, 0.82f, v0, 0.45f)
                     pushTriUv(wallFloats, laOuter, nLaOuter, topTint, 1f, topTint, v0, 0f, lbOuter, nLbOuter, topTint, 1f, topTint, v1, 0f, lbM, leftMidNB, 0.92f, 0.88f, 0.82f, v1, 0.45f)
                     pushTriUv(wallFloats, laM, leftMidN, 0.92f, 0.88f, 0.82f, v0, 0.45f, lbB, leftBotNB, 0.72f, 0.68f, 0.62f, v1, 1f, laB, leftBotN, 0.72f, 0.68f, 0.62f, v0, 1f)
@@ -846,71 +941,124 @@ class SonicGlRenderer(
                 }
             }
 
-            // Crimson Japanese Torii Gates in Forest / Stone Viaducts in Violet Vista
+            // Signature Tunnel / Gate Structures per Biome
             if (isTunnel && i % 4 == 0) {
                 val archH = 6.2f
-                if (isForest) {
-                    addCylinder(propFloats, la + a.up * (archH * 0.5f), 0.30f, 0.36f, archH, 12, 0.78f, 0.14f, 0.12f)
-                    addCylinder(propFloats, ra + a.up * (archH * 0.5f), 0.30f, 0.36f, archH, 12, 0.78f, 0.14f, 0.12f)
-                    addHorizontalBeam(propFloats, a.pos + a.up * archH, a.right, a.up, a.halfWidth * 2.5f, 0.36f, 0.14f, 0.14f, 0.18f)
-                    addHorizontalBeam(propFloats, a.pos + a.up * (archH - 1.1f), a.right, a.up, a.halfWidth * 2.1f, 0.25f, 0.78f, 0.14f, 0.12f)
-                } else {
-                    addCylinder(wallFloats, la + a.up * (archH * 0.4f), 0.55f, 0.68f, archH * 0.8f, 14, 0.82f, 0.78f, 0.72f)
-                    addCylinder(wallFloats, ra + a.up * (archH * 0.4f), 0.55f, 0.68f, archH * 0.8f, 14, 0.82f, 0.78f, 0.72f)
-                    addSmoothSphere(canopyFloats, a.pos + a.up * (archH * 0.85f), a.halfWidth + 0.6f, 0.95f, 1.2f, 0.85f, 0.95f, 0.85f)
-                }
-            }
-
-            // Detailed Bark + Leaf/Sakura Canopy Trees & Stone Lanterns
-            if (!a.isLoop && !isBridge && !isTunnel) {
-                if (isForest && i % 6 == 1) {
-                    val sideSign = if ((i / 6) % 2 == 0) 1f else -1f
-                    val base = a.pos + a.right * (sideSign * (a.halfWidth + 2.6f))
-                    val sakura = (i % 12 == 1)
-                    addCylinder(barkFloats, base + Vec3(0f, 3.6f, 0f), 0.42f, 0.78f, 7.2f, 12, 1f, 1f, 1f)
-                    val cr = if (sakura) 1.0f else 0.72f
-                    val cg = if (sakura) 0.90f else 0.95f
-                    val cb = if (sakura) 0.96f else 0.74f
-                    addSmoothSphere(canopyFloats, base + Vec3(0f, 8.2f, 0f), 3.4f, 2.3f, 3.4f, cr, cg, cb)
-                    addSmoothSphere(canopyFloats, base + Vec3(-1.9f, 7.0f, 1.2f), 2.5f, 1.7f, 2.5f, cr * 0.94f, cg * 0.94f, cb * 0.94f)
-                    addSmoothSphere(canopyFloats, base + Vec3(1.9f, 7.2f, -1.0f), 2.6f, 1.8f, 2.6f, cr, cg, cb)
-                } else if (!isForest && i % 12 == 5) {
-                    val sideSign = if ((i / 12) % 2 == 0) 1f else -1f
-                    val base = a.pos + a.right * (sideSign * (a.halfWidth + 2.4f))
-                    val mat = FloatArray(16)
-                    Matrix.setIdentityM(mat, 0)
-                    Matrix.translateM(mat, 0, base.x, base.y - 0.2f, base.z)
-                    Matrix.rotateM(mat, 0, (i * 37f) % 360f, 0f, 1f, 0f)
-                    palmTreeInstances.add(PalmInstance(a.s, mat))
-                }
-                if (i % 14 == 2) {
-                    val sideSign = if ((i / 14) % 2 == 0) -1f else 1f
-                    val fBase = a.pos + a.right * (sideSign * (a.halfWidth + 1.1f))
-                    if (isForest) {
-                        // Glowing Japanese Stone Lantern
-                        addCylinder(wallFloats, fBase + Vec3(0f, 0.9f, 0f), 0.20f, 0.30f, 1.8f, 10, 0.8f, 0.82f, 0.78f)
-                        addSmoothSphere(propFloats, fBase + Vec3(0f, 2.0f, 0f), 0.28f, 0.28f, 0.28f, 1.0f, 0.86f, 0.45f)
-                        addCylinder(wallFloats, fBase + Vec3(0f, 2.4f, 0f), 0.06f, 0.55f, 0.45f, 8, 0.75f, 0.78f, 0.74f)
-                    } else {
-                        addCylinder(barkFloats, fBase + Vec3(0f, 1.5f, 0f), 0.10f, 0.14f, 3.0f, 10, 0.5f, 0.9f, 0.4f)
-                        addSmoothSphere(propFloats, fBase + Vec3(0f, 3.15f, 0f), 0.72f, 0.72f, 0.32f, 1.0f, 0.84f, 0.12f)
-                        addSmoothSphere(propFloats, fBase + Vec3(0f, 3.15f, 0f), 0.32f, 0.32f, 0.38f, 0.35f, 0.16f, 0.05f)
+                when (zoneId) {
+                    "sakura_forest" -> {
+                        addCylinder(propFloats, la + a.up * (archH * 0.5f), 0.30f, 0.36f, archH, 12, 0.78f, 0.14f, 0.12f)
+                        addCylinder(propFloats, ra + a.up * (archH * 0.5f), 0.30f, 0.36f, archH, 12, 0.78f, 0.14f, 0.12f)
+                        addHorizontalBeam(propFloats, a.pos + a.up * archH, a.right, a.up, a.halfWidth * 2.5f, 0.36f, 0.14f, 0.14f, 0.18f)
+                        addHorizontalBeam(propFloats, a.pos + a.up * (archH - 1.1f), a.right, a.up, a.halfWidth * 2.1f, 0.25f, 0.78f, 0.14f, 0.12f)
+                    }
+                    "sky_citadel" -> {
+                        // Marble & Gold Sky-Temple Pillars + Cyan Halo Beam
+                        addCylinder(propFloats, la + a.up * (archH * 0.5f), 0.36f, 0.48f, archH, 12, 0.96f, 0.97f, 1.0f)
+                        addCylinder(propFloats, ra + a.up * (archH * 0.5f), 0.36f, 0.48f, archH, 12, 0.96f, 0.97f, 1.0f)
+                        addHorizontalBeam(propFloats, a.pos + a.up * archH, a.right, a.up, a.halfWidth * 2.35f, 0.32f, 0.98f, 0.84f, 0.26f)
+                        addHorizontalBeam(propFloats, a.pos + a.up * (archH - 0.85f), a.right, a.up, a.halfWidth * 2.1f, 0.22f, 0.12f, 0.92f, 1.0f)
+                    }
+                    "mach_hypertunnel" -> {
+                        // Neon Cyber Speedway Boost Gantries
+                        addCylinder(propFloats, la + a.up * (archH * 0.5f), 0.28f, 0.34f, archH, 10, 0.10f, 0.92f, 1.0f)
+                        addCylinder(propFloats, ra + a.up * (archH * 0.5f), 0.28f, 0.34f, archH, 10, 0.10f, 0.92f, 1.0f)
+                        addHorizontalBeam(propFloats, a.pos + a.up * archH, a.right, a.up, a.halfWidth * 2.2f, 0.30f, 1.0f, 0.24f, 0.65f)
+                    }
+                    else -> {
+                        addCylinder(wallFloats, la + a.up * (archH * 0.4f), 0.55f, 0.68f, archH * 0.8f, 14, 0.82f, 0.78f, 0.72f)
+                        addCylinder(wallFloats, ra + a.up * (archH * 0.4f), 0.55f, 0.68f, archH * 0.8f, 14, 0.82f, 0.78f, 0.72f)
+                        addSmoothSphere(canopyFloats, a.pos + a.up * (archH * 0.85f), a.halfWidth + 0.6f, 0.95f, 1.2f, 0.85f, 0.95f, 0.85f)
                     }
                 }
             }
 
-            // Sculpted Natural Cliffs + Waterfalls
+            // Distinct Roadside Props per Biome
+            if (!a.isLoop && !isBridge && !isTunnel) {
+                when {
+                    isForest && i % 6 == 1 -> {
+                        val sideSign = if ((i / 6) % 2 == 0) 1f else -1f
+                        val base = a.pos + a.right * (sideSign * (a.halfWidth + 2.6f))
+                        val sakura = (i % 12 == 1)
+                        addCylinder(barkFloats, base + Vec3(0f, 3.6f, 0f), 0.42f, 0.78f, 7.2f, 12, 1f, 1f, 1f)
+                        val cr = if (sakura) 1.0f else 0.72f
+                        val cg = if (sakura) 0.90f else 0.95f
+                        val cb = if (sakura) 0.96f else 0.74f
+                        addSmoothSphere(canopyFloats, base + Vec3(0f, 8.2f, 0f), 3.4f, 2.3f, 3.4f, cr, cg, cb)
+                        addSmoothSphere(canopyFloats, base + Vec3(-1.9f, 7.0f, 1.2f), 2.5f, 1.7f, 2.5f, cr * 0.94f, cg * 0.94f, cb * 0.94f)
+                        addSmoothSphere(canopyFloats, base + Vec3(1.9f, 7.2f, -1.0f), 2.6f, 1.8f, 2.6f, cr, cg, cb)
+                    }
+                    isCitadel && i % 9 == 2 -> {
+                        // Floating Marble Columns & Cyan Crystal Spires
+                        val sideSign = if ((i / 9) % 2 == 0) 1f else -1f
+                        val base = a.pos + a.right * (sideSign * (a.halfWidth + 3.2f))
+                        addCylinder(propFloats, base + Vec3(0f, 2.8f, 0f), 0.55f, 0.72f, 5.6f, 12, 0.96f, 0.97f, 1.0f)
+                        addSmoothSphere(propFloats, base + Vec3(0f, 6.4f, 0f), 0.85f, 1.95f, 0.85f, 0.15f, 0.92f, 1.0f)
+                        addSmoothSphere(propFloats, base + Vec3(0f, 5.8f, 0f), 1.25f, 0.32f, 1.25f, 0.98f, 0.84f, 0.24f)
+                    }
+                    isHyper && i % 10 == 3 -> {
+                        // Saguaro Desert Cacti + Neon Speedway Beacons
+                        val sideSign = if ((i / 10) % 2 == 0) 1f else -1f
+                        val base = a.pos + a.right * (sideSign * (a.halfWidth + 2.8f))
+                        addCylinder(canopyFloats, base + Vec3(0f, 2.4f, 0f), 0.42f, 0.48f, 4.8f, 10, 0.42f, 0.88f, 0.40f)
+                        addCylinder(canopyFloats, base + Vec3(0.7f, 2.9f, 0f), 0.26f, 0.28f, 1.8f, 8, 0.42f, 0.88f, 0.40f)
+                        addSmoothSphere(propFloats, base + Vec3(0f, 5.1f, 0f), 0.45f, 0.45f, 0.45f, 0.1f, 0.95f, 1.0f)
+                    }
+                    !isForest && !isCitadel && !isHyper && i % 12 == 5 -> {
+                        val sideSign = if ((i / 12) % 2 == 0) 1f else -1f
+                        val base = a.pos + a.right * (sideSign * (a.halfWidth + 2.4f))
+                        val mat = FloatArray(16)
+                        Matrix.setIdentityM(mat, 0)
+                        Matrix.translateM(mat, 0, base.x, base.y - 0.2f, base.z)
+                        Matrix.rotateM(mat, 0, (i * 37f) % 360f, 0f, 1f, 0f)
+                        palmTreeInstances.add(PalmInstance(a.s, mat))
+                    }
+                }
+                if (i % 14 == 2) {
+                    val sideSign = if ((i / 14) % 2 == 0) -1f else 1f
+                    val fBase = a.pos + a.right * (sideSign * (a.halfWidth + 1.1f))
+                    when (zoneId) {
+                        "sakura_forest" -> {
+                            addCylinder(wallFloats, fBase + Vec3(0f, 0.9f, 0f), 0.20f, 0.30f, 1.8f, 10, 0.8f, 0.82f, 0.78f)
+                            addSmoothSphere(propFloats, fBase + Vec3(0f, 2.0f, 0f), 0.28f, 0.28f, 0.28f, 1.0f, 0.86f, 0.45f)
+                            addCylinder(wallFloats, fBase + Vec3(0f, 2.4f, 0f), 0.06f, 0.55f, 0.45f, 8, 0.75f, 0.78f, 0.74f)
+                        }
+                        "sky_citadel" -> {
+                            addCylinder(propFloats, fBase + Vec3(0f, 1.1f, 0f), 0.14f, 0.22f, 2.2f, 8, 0.98f, 0.85f, 0.25f)
+                            addSmoothSphere(propFloats, fBase + Vec3(0f, 2.5f, 0f), 0.36f, 0.55f, 0.36f, 0.22f, 0.94f, 1.0f)
+                        }
+                        "mach_hypertunnel" -> {
+                            addCylinder(propFloats, fBase + Vec3(0f, 1.4f, 0f), 0.12f, 0.16f, 2.8f, 8, 0.18f, 0.22f, 0.30f)
+                            addSmoothSphere(propFloats, fBase + Vec3(0f, 2.95f, 0f), 0.32f, 0.32f, 0.32f, 1.0f, 0.22f, 0.72f)
+                        }
+                        else -> {
+                            addCylinder(barkFloats, fBase + Vec3(0f, 1.5f, 0f), 0.10f, 0.14f, 3.0f, 10, 0.5f, 0.9f, 0.4f)
+                            addSmoothSphere(propFloats, fBase + Vec3(0f, 3.15f, 0f), 0.72f, 0.72f, 0.32f, 1.0f, 0.84f, 0.12f)
+                            addSmoothSphere(propFloats, fBase + Vec3(0f, 3.15f, 0f), 0.32f, 0.32f, 0.38f, 0.35f, 0.16f, 0.05f)
+                        }
+                    }
+                }
+            }
+
+            // Biome Cliffs / Floating Sky Islands / Sandstone Mesas
             if (i % 24 == 8) {
                 val sideSign = if ((i / 24) % 2 == 0) -1f else 1f
-                val center = a.pos + a.right * (sideSign * (a.halfWidth + 19f)) + Vec3(0f, -14f, 0f)
-                addSculptedHill(
-                    hillFloats, center, 13.5f, 27f,
-                    0.75f, 0.68f, 0.58f,
-                    1.0f, 1.0f, 1.0f
-                )
-                val wfCenter = center + Vec3(0f, 12f, 0f) - a.right * (sideSign * 5.8f)
-                addCylinder(wfFloats, wfCenter, 1.5f, 2.2f, 22f, 12, 0.9f, 0.98f, 1.0f)
-                addSmoothSphere(propFloats, wfCenter - Vec3(0f, 10.5f, 0f), 2.8f, 0.95f, 2.8f, 0.88f, 0.97f, 1.0f)
+                if (isCitadel) {
+                    val center = a.pos + a.right * (sideSign * (a.halfWidth + 21f)) + Vec3(0f, 3f, 0f)
+                    addSmoothSphere(hillFloats, center, 11.5f, 2.2f, 11.5f, 0.96f, 0.98f, 1.0f)
+                    addCylinder(propFloats, center + Vec3(0f, 4.5f, 0f), 0.9f, 1.3f, 7.0f, 12, 0.98f, 0.86f, 0.28f)
+                } else {
+                    val center = a.pos + a.right * (sideSign * (a.halfWidth + 19f)) + Vec3(0f, -14f, 0f)
+                    addSculptedHill(
+                        hillFloats, center, 13.5f, 27f,
+                        0.75f, 0.68f, 0.58f,
+                        1.0f, 1.0f, 1.0f
+                    )
+                    if (!isHyper) {
+                        val wfCenter = center + Vec3(0f, 12f, 0f) - a.right * (sideSign * 5.8f)
+                        addCylinder(wfFloats, wfCenter, 1.5f, 2.2f, 22f, 12, 0.9f, 0.98f, 1.0f)
+                        addSmoothSphere(propFloats, wfCenter - Vec3(0f, 10.5f, 0f), 2.8f, 0.95f, 2.8f, 0.88f, 0.97f, 1.0f)
+                    }
+                }
             }
 
             // Sunlit Fluffy Clouds
@@ -922,7 +1070,7 @@ class SonicGlRenderer(
             }
         }
 
-        // Rolling Sculpted Horizon Hills
+        // Rolling Sculpted Horizon Hills / Floating Citadel Islands
         val endPos = samples.last().pos
         val midPos = samples[samples.size / 2].pos
         val horizonOffsets = listOf(
@@ -930,8 +1078,13 @@ class SonicGlRenderer(
             Vec3(-195f, -18f, 65f), Vec3(190f, -12f, 95f)
         )
         for (hOff in horizonOffsets) {
-            addSculptedHill(hillFloats, midPos + hOff, 58f, 70f, 0.75f, 0.70f, 0.62f, 1f, 1f, 1f)
-            addSculptedHill(hillFloats, endPos + hOff, 50f, 60f, 0.75f, 0.70f, 0.62f, 1f, 1f, 1f)
+            if (isCitadel) {
+                addSmoothSphere(hillFloats, midPos + hOff + Vec3(0f, 24f, 0f), 32f, 6f, 32f, 0.96f, 0.98f, 1f)
+                addSmoothSphere(hillFloats, endPos + hOff + Vec3(0f, 24f, 0f), 28f, 5f, 28f, 0.96f, 0.98f, 1f)
+            } else {
+                addSculptedHill(hillFloats, midPos + hOff, 58f, 70f, 0.75f, 0.70f, 0.62f, 1f, 1f, 1f)
+                addSculptedHill(hillFloats, endPos + hOff, 50f, 60f, 0.75f, 0.70f, 0.62f, 1f, 1f, 1f)
+            }
         }
 
         trackBuffer = toFloatBuffer(trackFloats); trackVertexCount = trackFloats.size / 11
@@ -1270,10 +1423,68 @@ class SonicGlRenderer(
         texWater = uploadWaterTexture()
         texLeafGreen = uploadFoliageTexture(isSakura = false)
         texLeafSakura = uploadFoliageTexture(isSakura = true)
+        texMarble = uploadMarbleTexture()
+        texHyperTrack = uploadHyperTrackTexture()
+        texMesaCliff = uploadMesaCliffTexture()
         texSkyViolet = uploadSkyTexture(Color.rgb(24, 92, 208), Color.rgb(104, 178, 248), Color.rgb(220, 232, 255))
         texSkyForest = uploadSkyTexture(Color.rgb(38, 104, 146), Color.rgb(122, 184, 210), Color.rgb(238, 224, 206))
         texSkyHyper = uploadSkyTexture(Color.rgb(82, 28, 108), Color.rgb(198, 92, 114), Color.rgb(252, 168, 96))
         texSkyCitadel = uploadSkyTexture(Color.rgb(16, 76, 194), Color.rgb(90, 176, 246), Color.rgb(196, 236, 255))
+    }
+
+    private fun uploadMarbleTexture(): Int {
+        val sz = 256
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor(Color.rgb(238, 244, 252))
+        val rng = Random(4409)
+        for (i in 0 until 60) {
+            paint.color = if (i % 3 == 0) Color.argb(38, 130, 195, 240) else Color.argb(28, 212, 188, 132)
+            paint.strokeWidth = 2f + rng.nextFloat() * 3f
+            val x0 = rng.nextFloat() * sz
+            val y0 = rng.nextFloat() * sz
+            canvas.drawLine(x0, y0, x0 + (rng.nextFloat() - 0.5f) * 90f, y0 + rng.nextFloat() * 70f, paint)
+        }
+        paint.shader = LinearGradient(
+            0f, 0f, sz.toFloat(), 0f,
+            intArrayOf(Color.argb(220, 218, 180, 62), Color.argb(0, 255, 255, 255), Color.argb(0, 255, 255, 255), Color.argb(220, 218, 180, 62)),
+            floatArrayOf(0f, 0.1f, 0.9f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, sz.toFloat(), sz.toFloat(), paint)
+        paint.shader = null
+        return uploadBitmapTexture(bmp)
+    }
+
+    private fun uploadHyperTrackTexture(): Int {
+        val sz = 256
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor(Color.rgb(24, 28, 44))
+        paint.color = Color.rgb(16, 224, 255)
+        canvas.drawRect(0f, 0f, 16f, sz.toFloat(), paint)
+        canvas.drawRect(sz - 16f, 0f, sz.toFloat(), sz.toFloat(), paint)
+        paint.color = Color.argb(120, 255, 214, 18)
+        paint.strokeWidth = 4f
+        canvas.drawLine(sz * 0.5f, 12f, sz * 0.5f, sz * 0.45f, paint)
+        canvas.drawLine(sz * 0.5f, sz * 0.58f, sz * 0.5f, sz - 12f, paint)
+        return uploadBitmapTexture(bmp)
+    }
+
+    private fun uploadMesaCliffTexture(): Int {
+        val sz = 256
+        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint()
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, sz.toFloat(),
+            intArrayOf(Color.rgb(218, 122, 68), Color.rgb(184, 92, 48), Color.rgb(142, 64, 34), Color.rgb(206, 114, 62)),
+            floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, sz.toFloat(), sz.toFloat(), paint)
+        paint.shader = null
+        return uploadBitmapTexture(bmp)
     }
 
     private fun uploadBitmapTexture(bmp: Bitmap, clampEdge: Boolean = false): Int {

@@ -186,10 +186,18 @@ class SonicVrViewModel(application: Application) : AndroidViewModel(application)
             quickSpinHold = inputs.spinHeld,
             quickHomingPulse = inputs.homingPulse,
             quickStompPulse = inputs.stompPulse,
-            dt = dt
+            dt = dt,
+            quickGripHold = inputs.gripHeld,
+            quickBrakeHold = inputs.brakeHeld,
+            triggersHeld = inputs.triggersHeld
         )
 
         if (events.ringCollected) audio.playRing()
+        events.footstepSurface?.let { audio.playFootstep(it) }
+        if (events.lightDashActivated) {
+            audio.playLightDash()
+            pulseHaptic(28L, 160)
+        }
         if (events.jumped) {
             audio.playJump()
             pulseHaptic(18L, 110)

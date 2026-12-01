@@ -42,7 +42,8 @@ data class RenderSnapshot(
     val rightHand: HandSample,
     val lockedTarget: WorldEntity?,
     val timeSec: Float,
-    val headPitchDeg: Float = 0f
+    val headPitchDeg: Float = 0f,
+    val stridePhase: Float = 0f
 )
 
 class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
@@ -66,6 +67,13 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
     private var isHoming = false
     private var homingTarget: WorldEntity? = null
     private var homingPos = Vec3()
+    private var forceRollTimer = 0f
+    private var airDashUsed = false
+    private var isLightDashing = false
+    private var lightDashTarget: WorldEntity? = null
+    private var lightDashPos = Vec3()
+    private var stridePhase = 0f
+    private var lastStepHalf = 0
     private var invulnTimer = 0f
     private var boostPadTimer = 0f
 
@@ -130,6 +138,12 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         isStomping = false
         isHoming = false
         homingTarget = null
+        forceRollTimer = 0f
+        airDashUsed = false
+        isLightDashing = false
+        lightDashTarget = null
+        stridePhase = 0f
+        lastStepHalf = 0
         invulnTimer = 0f
         boostPadTimer = 0f
         rings = 0
@@ -163,7 +177,10 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         quickSpinHold: Boolean,
         quickHomingPulse: Boolean,
         quickStompPulse: Boolean,
-        dt: Float
+        dt: Float,
+        quickGripHold: Boolean = false,
+        quickBrakeHold: Boolean = false,
+        triggersHeld: Boolean = false
     ): GestureEvents {
         val safeDt = dt.coerceIn(0.001f, 0.04f)
         if (runCompleted) {
@@ -173,6 +190,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         elapsedSec += safeDt
         invulnTimer = (invulnTimer - safeDt).coerceAtLeast(0f)
         boostPadTimer = (boostPadTimer - safeDt).coerceAtLeast(0f)
+        forceRollTimer = (forceRollTimer - safeDt).coerceAtLeast(0f)
         if (comboTimer > 0f) {
             comboTimer -= safeDt
             if (comboTimer <= 0f) combo = 0
@@ -183,8 +201,8 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             currentSample.right * lateralOffset +
             currentSample.up * (heightAboveTrack + 0.9f)
 
-        // Find lock-on target ahead when airborne (or near target)
         val lockTarget = findLockOnTarget(playerWorldPos, currentSample)
+        val nearestRing = findNearestRing(playerWorldPos)
 
         val gesture = recognizer.evaluate(
             left = leftHand,
@@ -192,7 +210,9 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             isGrounded = isGrounded || coyoteTime > 0f,
             currentSpeedMps = forwardSpeed,
             hasLockTarget = lockTarget != null,
-            dt = safeDt
+            dt = safeDt,
+            spinTriggerHeld = triggersHeld || quickSpinHold,
+            jumpTriggerHeld = triggersHeld
         )
 
         var jumped = false
@@ -205,23 +225,40 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         var springBounced = false
         var hazardHit = false
         var goalReached = false
+        var footstepSurface: String? = null
+        var lightDashActivated = false
 
         // --- 1. SPIN ROLL / SPIN DASH ---
         val spinActive = gesture.isCrossedArms || quickSpinHold
-        if (spinActive && isGrounded && forwardSpeed > 12f) {
+        if ((spinActive && isGrounded && forwardSpeed > 12f) || (forceRollTimer > 0f && isGrounded)) {
             isRolling = true
-        } else if (!spinActive) {
+        } else {
             isRolling = false
         }
 
         if (gesture.spinDashReleaseStrength > 0.1f && isGrounded) {
-            forwardSpeed = max(forwardSpeed, 26f + gesture.spinDashReleaseStrength * 22f)
+            forwardSpeed = max(forwardSpeed, 28f + gesture.spinDashReleaseStrength * 22f)
+            forceRollTimer = 0.85f
             isRolling = true
             spinDashLaunched = true
         }
 
-        // --- 2. ARM-PUMP LOCOMOTION + AERO BOOST ---
-        val wantBoost = (gesture.isAeroBoostPose || quickBoostHold) && boostEnergy > 0.04f
+        // --- 2. LIGHT DASH & VR TRACK BRAKE ---
+        val wantLightDash = quickGripHold && nearestRing != null && !gesture.isCrossedArms
+        if (wantLightDash && !isLightDashing) {
+            isLightDashing = true
+            lightDashTarget = nearestRing
+            lightDashPos = playerWorldPos
+            lightDashActivated = true
+        } else if (isLightDashing && !wantLightDash && nearestRing == null) {
+            isLightDashing = false
+            lightDashTarget = null
+        }
+        val brakingNow = !isLightDashing && isGrounded && !gesture.isCrossedArms &&
+            (quickBrakeHold || (quickGripHold && nearestRing == null))
+
+        // --- 3. ARM-PUMP LOCOMOTION + AERO BOOST ---
+        val wantBoost = !brakingNow && (gesture.isAeroBoostPose || quickBoostHold) && boostEnergy > 0.04f
         if (wantBoost && !isBoosting) {
             boostActivated = true
         }
@@ -229,24 +266,23 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
 
         val baseMaxRunSpeed = 34f
         val boostMaxSpeed = 54f
-        val targetMax = if (isBoosting || boostPadTimer > 0f) boostMaxSpeed else baseMaxRunSpeed
+        val targetMax = if (isBoosting || boostPadTimer > 0f || isLightDashing) boostMaxSpeed else baseMaxRunSpeed
 
-        if (isBoosting) {
+        if (brakingNow) {
+            forwardSpeed = (forwardSpeed - 44f * safeDt).coerceAtLeast(0f)
+        } else if (isBoosting) {
             forwardSpeed += 38f * safeDt
             boostEnergy = (boostEnergy - 0.24f * safeDt).coerceAtLeast(0f)
         } else {
-            // Physical arm pumping builds speed smoothly up to sprint ceiling
             val pumpAccel = gesture.pumpDrive * 29f
             forwardSpeed += pumpAccel * safeDt
-            // Slope gravity assistance (rolling downhill accelerates!)
-            val slopeDot = currentSample.forward.y // negative = downhill
+            val slopeDot = currentSample.forward.y
             val slopeFactor = if (isRolling) -slopeDot * 22f else -slopeDot * 10f
             forwardSpeed += slopeFactor * safeDt
 
-            // Natural aerodynamic drag
             val dragRate = when {
-                isRolling -> 0.18f
-                gesture.pumpDrive > 0.18f -> 0.38f
+                isRolling -> 0.16f
+                gesture.pumpDrive > 0.18f -> 0.36f
                 else -> 1.15f
             }
             forwardSpeed -= forwardSpeed * dragRate * safeDt
@@ -256,15 +292,13 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         if (boostPadTimer > 0f) {
             forwardSpeed = max(forwardSpeed, 44f)
         }
-
-        // Keep loop momentum crisp if player entered a loop with good speed
         if (currentSample.isLoop && forwardSpeed > 18f) {
             forwardSpeed = max(forwardSpeed, 28f)
         }
 
         forwardSpeed = forwardSpeed.coerceIn(0f, targetMax)
 
-        // --- 3. JUMP SWING ---
+        // --- 4. JUMP SWING / PUSH-OFF ---
         val triggerJump = (gesture.jumpImpulseStrength > 0f || quickJumpPulse) && (isGrounded || coyoteTime > 0f)
         if (triggerJump) {
             val strength = if (gesture.jumpImpulseStrength > 0f) gesture.jumpImpulseStrength else 1.0f
@@ -276,7 +310,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             jumped = true
         }
 
-        // --- 4. MID-AIR HOMING ATTACK ---
+        // --- 5. MID-AIR HOMING ATTACK / AIR DASH ---
         val triggerHoming = (gesture.homingThrustTriggered || quickHomingPulse) &&
             !isGrounded && lockTarget != null && !isHoming
         if (triggerHoming) {
@@ -285,9 +319,14 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             homingTarget = lockTarget
             homingPos = playerWorldPos
             homingTriggered = true
+        } else if (gesture.airDashTriggered && !isGrounded && lockTarget == null && !isHoming && !airDashUsed) {
+            airDashUsed = true
+            forwardSpeed = max(forwardSpeed, 38f)
+            verticalVel = max(verticalVel, 3.8f)
+            homingTriggered = true
         }
 
-        // --- 5. OVERHEAD METEOR STOMP ---
+        // --- 6. OVERHEAD METEOR STOMP ---
         val triggerStomp = (gesture.overheadStompTriggered || quickStompPulse) && !isGrounded && !isStomping
         if (triggerStomp) {
             isStomping = true
@@ -297,14 +336,40 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             stompTriggered = true
         }
 
-        // --- 6. MOVE ALONG TRACK / HOMING TRAJECTORY ---
-        if (isHoming && homingTarget != null) {
+        // --- 7. MOVE ALONG TRACK / LIGHT DASH / HOMING TRAJECTORY ---
+        if (isLightDashing && lightDashTarget != null) {
+            val tgt = lightDashTarget!!
+            val delta = tgt.pos - lightDashPos
+            val dist = delta.length()
+            val dashStep = 56f * safeDt
+            if (dist <= dashStep + 1.5f) {
+                tgt.collectedOrDestroyed = true
+                trackS = tgt.trackS
+                lateralOffset = tgt.lateralOffset
+                heightAboveTrack = (tgt.heightOffset - 0.8f).coerceAtLeast(0f)
+                forwardSpeed = max(forwardSpeed, 38f)
+                rings++
+                score += 50
+                boostEnergy = (boostEnergy + 0.045f).coerceAtMost(1f)
+                ringCollected = true
+                val nextRing = findNearestRing(tgt.pos)
+                if (nextRing != null && wantLightDash) {
+                    lightDashTarget = nextRing
+                    lightDashPos = tgt.pos
+                } else {
+                    isLightDashing = false
+                    lightDashTarget = null
+                }
+            } else {
+                lightDashPos = lightDashPos + delta.normalized() * dashStep
+                trackS = (trackS + 42f * safeDt).coerceAtMost(tgt.trackS)
+            }
+        } else if (isHoming && homingTarget != null) {
             val target = homingTarget!!
             val delta = target.pos - homingPos
             val dist = delta.length()
             val dashStep = 56f * safeDt
             if (dist <= dashStep + 1.4f) {
-                // Smash target!
                 homingPos = target.pos
                 trackS = target.trackS
                 lateralOffset = target.lateralOffset
@@ -316,6 +381,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
                 target.collectedOrDestroyed = true
                 if (target.type == EntityType.SPRING) {
                     verticalVel = 19.5f
+                    airDashUsed = false
                     springBounced = true
                 } else {
                     targetsCleared++
@@ -330,29 +396,25 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
                 trackS = (trackS + forwardSpeed * 0.65f * safeDt).coerceAtMost(target.trackS)
             }
         } else {
-            // Head-Look Steering: headYawDeg steers smoothly along track width
             val yawNorm = (headYawDeg / 35f).coerceIn(-1f, 1f)
             val steerRate = yawNorm * comfort.headSteeringSensitivity * (7.5f + forwardSpeed * 0.24f)
             lateralOffset += steerRate * safeDt
 
-            // Advance along spline
             trackS += forwardSpeed * safeDt
 
-            // Boost pad check
             val newSample = sampleTrack(trackS)
             if (newSample.isBoostPad) {
                 boostPadTimer = 0.7f
                 boostEnergy = (boostEnergy + 0.12f).coerceAtMost(1f)
             }
 
-            // Vertical gravity & track ground collision
             if (!isGrounded) {
                 verticalVel -= 27f * safeDt
                 heightAboveTrack += verticalVel * safeDt
                 if (heightAboveTrack <= 0f && !newSample.isGap && abs(lateralOffset) <= newSample.halfWidth + 0.55f) {
                     heightAboveTrack = 0f
+                    airDashUsed = false
                     if (isStomping) {
-                        // Meteor Stomp shockwave clears nearby bots & grants energy!
                         isStomping = false
                         val smashCount = smashNearbyEntities(newSample.pos + newSample.right * lateralOffset, 6.5f)
                         if (smashCount > 0) {
@@ -366,7 +428,6 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
                     verticalVel = 0f
                     isGrounded = true
                 } else if (heightAboveTrack < -18f) {
-                    // Fell into sky chasm -> smooth comfort respawn at last safe checkpoint
                     trackS = lastCheckpointS
                     lateralOffset = 0f
                     heightAboveTrack = 1.2f
@@ -374,10 +435,11 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
                     forwardSpeed = 14f
                     isGrounded = false
                     isStomping = false
+                    airDashUsed = false
                     hazardHit = true
                 }
             } else {
-                // Grounded: check if entering a gap or steering off edge
+                airDashUsed = false
                 if (newSample.isGap || abs(lateralOffset) > newSample.halfWidth + 0.5f) {
                     isGrounded = false
                     coyoteTime = 0.18f
@@ -392,13 +454,13 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             }
         }
 
-        // --- 7. ENTITY COLLISIONS (RINGS, BOTS, SPRINGS, STOMP PADS, SPIKES) ---
+        // --- 8. ENTITY COLLISIONS (RINGS, BOTS, SPRINGS, STOMP PADS, SPIKES) ---
         val updatedSample = sampleTrack(trackS)
         val updatedPos = updatedSample.pos +
             updatedSample.right * lateralOffset +
             updatedSample.up * (heightAboveTrack + 0.9f)
 
-        val magnetRange = if (isBoosting || isRolling) 3.4f else 2.2f
+        val magnetRange = if (isBoosting || isRolling || isLightDashing) 3.4f else 2.2f
         for (entity in zone.entities) {
             if (entity.collectedOrDestroyed) continue
             val d = (entity.pos - updatedPos).length()
@@ -418,6 +480,7 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
                         heightAboveTrack = max(heightAboveTrack, 0.5f)
                         verticalVel = 19.5f
                         forwardSpeed = max(forwardSpeed, 28f)
+                        airDashUsed = false
                         springBounced = true
                     }
                 }
@@ -463,14 +526,24 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             }
         }
 
-        // --- 8. GOAL CHECK ---
+        // Running stride footsteps
+        if (forwardSpeed > 1.5f && isGrounded && !isRolling && !isLightDashing) {
+            stridePhase += safeDt * (4.5f + forwardSpeed * 0.65f)
+            val half = (stridePhase / PI.toFloat()).toInt()
+            if (half != lastStepHalf) {
+                lastStepHalf = half
+                footstepSurface = if (zone.info.id == "sky_citadel") "marble" else "grass"
+            }
+        }
+
+        // --- 9. GOAL CHECK ---
         if (trackS >= zone.totalLength - 8f) {
             runCompleted = true
             goalReached = true
             score += rings * 100
         }
 
-        // --- 9. COMFORT OPTICS & CAMERA SMOOTHING ---
+        // --- 10. COMFORT OPTICS & CAMERA SMOOTHING ---
         topSpeedMps = max(topSpeedMps, forwardSpeed)
         val accelJerk = abs(forwardSpeed - prevSpeedForJerk) / safeDt
         prevSpeedForJerk = forwardSpeed
@@ -485,8 +558,9 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         }
         smoothedVignette = smoothedVignette * (1f - safeDt * 7f) + targetVignette * (safeDt * 7f)
 
-        // Compute horizon-stabilized camera orientation (with optional 3rd-person .GLB chase offset)
-        val rawPlayerGround = if (isHoming) {
+        val rawPlayerGround = if (isLightDashing) {
+            lightDashPos - updatedSample.up * 0.6f
+        } else if (isHoming) {
             homingPos - updatedSample.up * 0.6f
         } else {
             updatedSample.pos + updatedSample.right * lateralOffset + updatedSample.up * heightAboveTrack
@@ -500,18 +574,17 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         }
         val camTargetPos = if (comfort.thirdPersonGlb) {
             rawPlayerGround - updatedSample.forward * 3.1f + trackUp * 2.05f
-        } else if (isHoming) {
-            homingPos + trackUp * 1.15f
+        } else if (isHoming || isLightDashing) {
+            (if (isLightDashing) lightDashPos else homingPos) + trackUp * 1.15f
         } else {
-            rawPlayerGround + trackUp * 1.25f + updatedSample.forward * 0.18f
+            rawPlayerGround + trackUp * 1.44f + updatedSample.forward * 0.08f
         }
         val camLerp = (safeDt * 18f).coerceIn(0f, 1f)
         smoothedCameraPos = smoothedCameraPos * (1f - camLerp) + camTargetPos * camLerp
 
-        // Apply head-look yaw & pitch cleanly on top of track tangent
         lastHeadPitchDeg = headPitchDeg.coerceIn(-45f, 35f)
         val yawRad = headYawDeg * (PI.toFloat() / 180f)
-        val pitchRad = (headPitchDeg.coerceIn(-35f, 35f) + (if (comfort.thirdPersonGlb) -7f else -3f)) * (PI.toFloat() / 180f)
+        val pitchRad = (headPitchDeg.coerceIn(-35f, 35f) + (if (comfort.thirdPersonGlb) -7f else -4f)) * (PI.toFloat() / 180f)
         val baseRight = updatedSample.forward.cross(trackUp).normalized()
         val lookYawFwd = (updatedSample.forward * cos(yawRad) + baseRight * sin(yawRad)).normalized()
         val lookFwd = (lookYawFwd * cos(pitchRad) + trackUp * sin(pitchRad)).normalized()
@@ -522,7 +595,6 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
         val rawBank = if (comfort.horizonLockEnabled) updatedSample.bankDeg * 0.2f else updatedSample.bankDeg
         smoothedHorizonRollDeg = smoothedHorizonRollDeg * (1f - safeDt * 8f) + rawBank * (1f - 0.1f) * (safeDt * 8f)
 
-        // Update telemetry history at ~12Hz for smooth graph
         historyAccum += safeDt
         if (historyAccum >= 0.08f) {
             historyAccum = 0f
@@ -537,8 +609,10 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             ((1f - comfort.vignetteStrength) * 12).toInt()).coerceIn(68, 99)
 
         val nextAction = when {
+            isLightDashing -> GestureAction.LIGHT_DASH
             isHoming -> GestureAction.HOMING_ATTACK
             isStomping -> GestureAction.OVERHEAD_STOMP
+            brakingNow -> GestureAction.BRAKE
             isBoosting -> GestureAction.AERO_BOOST
             isRolling && gesture.spinDashCharge > 0.05f -> GestureAction.SPIN_DASH_CHARGE
             isRolling -> GestureAction.SPIN_ROLL
@@ -604,7 +678,9 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             targetSmashed = targetSmashed,
             springBounced = springBounced,
             hazardHit = hazardHit,
-            goalReached = goalReached
+            goalReached = goalReached,
+            footstepSurface = footstepSurface,
+            lightDashActivated = lightDashActivated
         )
     }
 
@@ -647,7 +723,8 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             rightHand = rightHand,
             lockedTarget = lockTarget,
             timeSec = elapsedSec,
-            headPitchDeg = lastHeadPitchDeg
+            headPitchDeg = lastHeadPitchDeg,
+            stridePhase = stridePhase
         )
     }
 
@@ -683,6 +760,21 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
             val delta = e.pos - playerPos
             val dist = delta.length()
             if (dist < bestDist && delta.normalized().dot(sample.forward) > 0.35f) {
+                bestDist = dist
+                best = e
+            }
+        }
+        return best
+    }
+
+    private fun findNearestRing(playerPos: Vec3): WorldEntity? {
+        var best: WorldEntity? = null
+        var bestDist = 14f
+        for (e in zone.entities) {
+            if (e.collectedOrDestroyed || e.type != EntityType.RING) continue
+            if (e.trackS < trackS - 0.5f || e.trackS > trackS + 15f) continue
+            val dist = (e.pos - playerPos).length()
+            if (dist < bestDist) {
                 bestDist = dist
                 best = e
             }
