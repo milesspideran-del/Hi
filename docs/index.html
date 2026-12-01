@@ -189,6 +189,134 @@
       margin-bottom: 10px;
       font-weight: 700;
     }
+    #creative-ui {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 6;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .creative-bar {
+      pointer-events: auto;
+      background: rgba(7, 20, 48, 0.88);
+      backdrop-filter: blur(10px);
+      border: 2px solid var(--cyan);
+      border-radius: 16px;
+      padding: 10px 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    }
+    .creative-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .creative-tabs, .creative-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .c-btn {
+      background: rgba(16, 44, 96, 0.9);
+      border: 1.5px solid rgba(0, 229, 255, 0.38);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: 0.12s ease;
+    }
+    .c-btn:hover { border-color: var(--gold); }
+    .c-btn.active {
+      background: linear-gradient(135deg, #00b8ff, #0066cc);
+      border-color: var(--gold);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.45);
+    }
+    .c-btn.danger {
+      border-color: #ff4a5e;
+      color: #ff94a0;
+    }
+    .c-btn.danger.active {
+      background: linear-gradient(135deg, #ff2e54, #a80e2b);
+      color: #ffffff;
+      border-color: #ffd600;
+    }
+    .c-btn.play {
+      background: linear-gradient(135deg, #1ae066, #0b9c43);
+      border-color: #b7ffcf;
+      color: #03210e;
+      font-size: 13px;
+      padding: 7px 14px;
+    }
+    .creative-palette {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+      gap: 6px;
+      max-height: 152px;
+      overflow-y: auto;
+    }
+    .prefab-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 3px;
+      padding: 7px 6px;
+      border-radius: 11px;
+      background: rgba(5, 16, 40, 0.88);
+      border: 1.5px solid rgba(181, 208, 245, 0.24);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 700;
+      min-height: 54px;
+    }
+    .prefab-slot .p-ico { font-size: 18px; line-height: 1; }
+    .prefab-slot.active {
+      border-color: var(--gold);
+      background: rgba(0, 229, 255, 0.22);
+      box-shadow: 0 0 14px rgba(0, 229, 255, 0.35);
+    }
+    .creative-hint {
+      pointer-events: none;
+      align-self: center;
+      background: rgba(5, 15, 38, 0.78);
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    #creative-toast {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(6, 22, 54, 0.94);
+      border: 2px solid var(--cyan);
+      color: #ffffff;
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      z-index: 8;
+      display: none;
+      pointer-events: none;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    }
   </style>
 </head>
 <body>
@@ -197,9 +325,42 @@
   <div id="hud2d">
     <div class="hud-pill" id="hud2d-stats">SCORE 0 | TIME 0:00 | RINGS 0 | 0 km/h</div>
     <div style="display:flex;gap:8px;">
+      <button class="hud-pill" id="hud2d-creative" style="color:#1ae066;cursor:pointer;">BUILD MAP</button>
       <button class="hud-pill" id="hud2d-view" style="color:#00e5ff;cursor:pointer;">1ST PERSON</button>
       <button class="hud-pill" id="hud2d-menu" style="color:#ffd600;cursor:pointer;">MENU</button>
     </div>
+  </div>
+  <div id="creative-toast"></div>
+
+  <div id="creative-ui">
+    <div class="creative-hint" id="creative-hint-bar">
+      Fly: WASD + E/Q (Shift Boost) • Drag: Look • Click: Place • Right-Click / Del: Erase • R: Rotate • Wheel/[]: Scale • G: Grid Snap • Z: Undo • P: Play
+    </div>
+    <div class="creative-bar" id="creative-dock">
+      <div class="creative-top-row">
+        <div class="creative-tabs">
+          <button class="c-btn active" data-cat="nature">NATURE</button>
+          <button class="c-btn" data-cat="structures">STRUCTURES</button>
+          <button class="c-btn" data-cat="gameplay">GAMEPLAY</button>
+        </div>
+        <div class="creative-actions">
+          <button class="c-btn danger" id="c-btn-delete">ERASE: OFF</button>
+          <button class="c-btn" id="c-btn-rot">ROT 0°</button>
+          <button class="c-btn" id="c-btn-scale-dn">SIZE -</button>
+          <button class="c-btn" id="c-btn-scale-up">SIZE +</button>
+          <button class="c-btn" id="c-btn-snap">SNAP: 1m</button>
+          <button class="c-btn" id="c-btn-air">AIR: 18m</button>
+          <button class="c-btn" id="c-btn-undo">UNDO</button>
+          <button class="c-btn" id="c-btn-export">EXPORT</button>
+          <button class="c-btn" id="c-btn-import">IMPORT</button>
+          <button class="c-btn danger" id="c-btn-clear">CLEAR</button>
+          <button class="c-btn" id="c-btn-toggle-gallery" title="Tab">HIDE</button>
+          <button class="c-btn play" id="c-btn-play">▶ PLAY ISLAND</button>
+        </div>
+      </div>
+      <div class="creative-palette" id="creative-palette"></div>
+    </div>
+    <input type="file" id="creative-import-input" accept=".json,application/json" style="display:none;" />
   </div>
 
   <div id="overlay">
@@ -234,9 +395,10 @@
       <div class="cta-row">
         <button class="btn-vr" id="btn-enter-vr">ENTER QUEST 3S VR (6DOF)</button>
         <button class="btn-flat" id="btn-play-flat">2D PREVIEW MODE</button>
+        <button class="btn-flat" id="btn-creative" style="border-color:#00e5ff;background:linear-gradient(135deg,#083e75,#0080c8);color:#fff;font-weight:900;">CREATIVE BUILDER (VR / 2D)</button>
       </div>
       <div style="font-size:13px;color:#ffd600;font-weight:700;margin-bottom:14px;background:rgba(255,214,0,0.12);border:1px solid rgba(255,214,0,0.35);border-radius:10px;padding:8px 12px;">
-        Click <b>2D PREVIEW MODE</b> (or <b>ENTER QUEST 3S VR</b>) to run with animated GLB legs &amp; controller-tracked gloves!
+        Click <b>2D PREVIEW MODE</b>, <b>ENTER QUEST 3S VR</b>, or <b>CREATIVE BUILDER</b> to customize any island Fortnite-Creative style and playtest instantly!
       </div>
 
       <div class="grid">
@@ -245,7 +407,7 @@
         <div class="g-item"><b>Aero-Boost:</b> Stretch hands back behind hips (or Shift / Trigger)</div>
         <div class="g-item"><b>Jump:</b> Swing arm up, push down w/ Trigger (or Space / A)</div>
         <div class="g-item"><b>Spin Dash / Roll:</b> Hold Trigger+Cross wrists (or C) • Cross fast to Roll</div>
-        <div class="g-item"><b>Light Dash / Air Dash / Brake:</b> Grip near Rings (F) • Air Thrust (E) • Brake (B)</div>
+        <div class="g-item"><b>Creative Builder:</b> Free-fly with Phone Beam to place/rotate/scale/delete props, rings, rails &amp; ramps!</div>
       </div>
 
       <div class="toggles">
@@ -2696,6 +2858,627 @@
       return g;
     }
 
+    // ---------------- FORTNITE CREATIVE BUILDER ENGINE ----------------
+    const customWorldGroup = new THREE.Group();
+    scene.add(customWorldGroup);
+
+    const CREATIVE_PREFABS = [
+      // Nature
+      { id: 'sakura_pine', cat: 'nature', label: 'Sakura Pine', icon: '🌸', lift: 0 },
+      { id: 'blossom_tree', cat: 'nature', label: 'Blossom Tree', icon: '🌳', lift: 0 },
+      { id: 'green_tree', cat: 'nature', label: 'Forest Oak', icon: '🌲', lift: 0 },
+      { id: 'palm_tree', cat: 'nature', label: 'Palm Tree', icon: '🌴', lift: 0 },
+      { id: 'cliff_rock', cat: 'nature', label: 'Canyon Rock', icon: '🪨', lift: 0 },
+      { id: 'crystal_spire', cat: 'nature', label: 'Crystal', icon: '💎', lift: 0 },
+      { id: 'cactus', cat: 'nature', label: 'Cactus', icon: '🌵', lift: 0 },
+      { id: 'sunflower', cat: 'nature', label: 'Sunflower', icon: '🌻', lift: 0 },
+      // Structures
+      { id: 'torii_gate', cat: 'structures', label: 'Torii Gate', icon: '⛩️', lift: 0 },
+      { id: 'moss_arch', cat: 'structures', label: 'Stone Arch', icon: '🏛️', lift: 0 },
+      { id: 'stone_pillar', cat: 'structures', label: 'Pillar', icon: '🗼', lift: 0 },
+      { id: 'broken_pillar', cat: 'structures', label: 'Ruins Pillar', icon: '🧱', lift: 0 },
+      { id: 'fence', cat: 'structures', label: 'Fence', icon: '🚧', lift: 0 },
+      { id: 'lantern', cat: 'structures', label: 'Lantern', icon: '🏮', lift: 0 },
+      { id: 'citadel_arch', cat: 'structures', label: 'Marble Arch', icon: '🏰', lift: 0 },
+      { id: 'neon_hoop', cat: 'structures', label: 'Boost Hoop', icon: '🔵', lift: 0 },
+      { id: 'launch_ramp', cat: 'structures', label: 'Launch Ramp', icon: '📐', lift: 0 },
+      { id: 'grind_rail', cat: 'structures', label: 'Grind Rail', icon: '⚡', lift: 0 },
+      // Gameplay
+      { id: 'ring', cat: 'gameplay', label: 'Gold Ring', icon: '⭕', lift: 1.15 },
+      { id: 'ring_line', cat: 'gameplay', label: '5x Ring Row', icon: '✨', lift: 1.15 },
+      { id: 'boost_pad', cat: 'gameplay', label: 'Dash Pad', icon: '⏩', lift: 0.08 },
+      { id: 'spring', cat: 'gameplay', label: 'Spring Pad', icon: '🔺', lift: 0.45 },
+      { id: 'spinner', cat: 'gameplay', label: 'Spinner', icon: '🔴', lift: 1.2 },
+      { id: 'monitor_rings', cat: 'gameplay', label: '+10 Rings', icon: '📺', lift: 1.05 },
+      { id: 'monitor_boost', cat: 'gameplay', label: 'Max Boost', icon: '🔋', lift: 1.05 },
+      { id: 'spike', cat: 'gameplay', label: 'Spikes', icon: '⚠️', lift: 0.72 },
+      { id: 'eggpawn', cat: 'gameplay', label: 'Egg Pawn', icon: '🤖', lift: 0.9 },
+      { id: 'beeton', cat: 'gameplay', label: 'Beeton', icon: '🐝', lift: 2.3 },
+      { id: 'cream_npc', cat: 'gameplay', label: 'Cream NPC', icon: '🐰', lift: 0 }
+    ];
+
+    const creative = {
+      activeCat: 'nature',
+      selectedPrefab: 'sakura_pine',
+      rotDeg: 0,
+      scale: 1.0,
+      gridSnap: 1, // 0, 1, 2, 4
+      airDist: 18,
+      deleteMode: false,
+      galleryOpen: true,
+      vrPanelOpen: true,
+      hasUsedCreative: false,
+      nextId: 1000,
+      items: [], // { id, prefab, pos: [x,y,z], rotY, scale }
+      undoStack: [],
+      camPos: new THREE.Vector3(0, 16, 20),
+      yaw: 0,
+      pitch: -0.35,
+      vrRigYaw: 0,
+      hoveredItemId: null,
+      hoveredPlacePos: null,
+      mouseNdc: new THREE.Vector2(0, 0),
+      hasPointerMoved: false,
+      draggingLook: false,
+      dragMovedPx: 0,
+      lastMouseX: 0,
+      lastMouseY: 0,
+      vrPrev: { lTrig: false, rTrig: false, rGrip: false, lX: false, lY: false, rA: false, rB: false, rStickSnap: 0, lStickClick: false }
+    };
+
+    const customPlayBridges = { pads: [], ramps: [], rails: [] };
+    const creativeCustomMeshes = new Map();
+    const creativeRaycaster = new THREE.Raycaster();
+    creativeRaycaster.far = 260;
+
+    function getCreativePrefab(id) {
+      return CREATIVE_PREFABS.find((p) => p.id === id) || CREATIVE_PREFABS[0];
+    }
+
+    function creativeStorageKey(zoneId) {
+      return `virtua_sonic_creative_v1_${zoneId}`;
+    }
+
+    let toastTimer = null;
+    function showCreativeToast(msg, color = '#00e5ff') {
+      const el = document.getElementById('creative-toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.borderColor = color;
+      el.style.display = 'block';
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.style.display = 'none'; }, 1900);
+    }
+
+    function saveCreativeItems(zoneId = state.zoneId) {
+      try {
+        localStorage.setItem(creativeStorageKey(zoneId), JSON.stringify(creative.items));
+      } catch (e) {}
+    }
+
+    function loadCreativeItems(zoneId = state.zoneId) {
+      try {
+        const raw = localStorage.getItem(creativeStorageKey(zoneId));
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) {
+            creative.items = arr.filter((it) => it && typeof it.prefab === 'string' && Array.isArray(it.pos) && it.pos.length === 3).map((it, idx) => ({
+              id: Number(it.id) || (idx + 1),
+              prefab: it.prefab,
+              pos: [Number(it.pos[0]) || 0, Number(it.pos[1]) || 0, Number(it.pos[2]) || 0],
+              rotY: Number(it.rotY) || 0,
+              scale: THREE.MathUtils.clamp(Number(it.scale) || 1.0, 0.25, 5.0)
+            }));
+            creative.nextId = creative.items.reduce((m, it) => Math.max(m, it.id + 1), 1000);
+            return;
+          }
+        }
+      } catch (e) {}
+      creative.items = [];
+    }
+
+    function pushCreativeUndo() {
+      creative.undoStack.push(JSON.stringify(creative.items));
+      if (creative.undoStack.length > 40) creative.undoStack.shift();
+    }
+
+    function buildLaunchRampGroup(scale = 1.0) {
+      const g = new THREE.Group();
+      const w = 3.8;
+      const len = 8.4;
+      const h = 2.8;
+      const shape = new THREE.Shape();
+      shape.moveTo(-len * 0.5, 0);
+      shape.lineTo(len * 0.5, 0);
+      shape.lineTo(-len * 0.5, h);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false });
+      geo.translate(0, 0, -w * 0.5);
+      geo.rotateY(Math.PI * 0.5);
+      const mat = new THREE.MeshStandardMaterial({ map: rampWoodTex, roughness: 0.62 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      const stripe = new THREE.Mesh(
+        new THREE.PlaneGeometry(w * 0.72, 1.3),
+        new THREE.MeshBasicMaterial({ map: dashPanelTexture || dashTex, side: THREE.DoubleSide })
+      );
+      stripe.position.set(0, h * 0.52 + 0.14, 0);
+      stripe.rotation.x = -Math.PI * 0.5 + Math.atan2(h, len);
+      g.add(mesh, stripe);
+      g.scale.setScalar(scale);
+      return g;
+    }
+
+    function buildGrindRailGroup(scale = 1.0) {
+      const g = new THREE.Group();
+      const len = 12.0;
+      const h = 1.65;
+      const railMat = new THREE.MeshStandardMaterial({ color: 0x3ae8ff, emissive: 0x09485e, emissiveIntensity: 0.45, metalness: 0.82, roughness: 0.2 });
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x3b4458, metalness: 0.65, roughness: 0.35 });
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, len, 12), railMat);
+      bar.rotation.x = Math.PI * 0.5;
+      bar.position.y = h;
+      for (const pz of [-len * 0.38, 0, len * 0.38]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, h, 8), postMat);
+        post.position.set(0, h * 0.5, pz);
+        g.add(post);
+      }
+      g.add(bar);
+      g.scale.setScalar(scale);
+      return g;
+    }
+
+    function createCreativeMesh(prefabId, scale = 1.0, rotY = 0, isGhost = false, ghostColor = 0x00e5ff) {
+      const prevAnimLen = animatedProps.length;
+      const zero = new THREE.Vector3(0, 0, 0);
+      const fwd = new THREE.Vector3(0, 0, -1);
+      const up = new THREE.Vector3(0, 1, 0);
+      let root = null;
+
+      switch (prefabId) {
+        case 'sakura_pine':
+          root = createForestTree(zero, true, 1.0, 1);
+          break;
+        case 'blossom_tree':
+          root = createForestTree(zero, true, 1.0, 0);
+          break;
+        case 'green_tree':
+          root = createForestTree(zero, false, 1.0, 0);
+          break;
+        case 'palm_tree':
+          root = createPalmTree(zero);
+          break;
+        case 'cliff_rock':
+          root = rockGlbTemplate ? rockGlbTemplate.clone(true) : new THREE.Mesh(
+            new THREE.DodecahedronGeometry(2.4, 1),
+            new THREE.MeshStandardMaterial({ map: slopeForestPBR.map, roughness: 0.9 })
+          );
+          break;
+        case 'crystal_spire':
+          root = createCrystalSpire(zero, 1.0);
+          break;
+        case 'cactus':
+          root = createDesertCactus(zero, 1.0);
+          break;
+        case 'sunflower':
+          root = createSunflower(zero);
+          break;
+        case 'torii_gate':
+          root = createToriiGate(zero, fwd, up, 5.2);
+          break;
+        case 'moss_arch': {
+          const g = new THREE.Group();
+          const span = 4.5;
+          if (pillarGlbTemplate) {
+            const pL = pillarGlbTemplate.clone(true); pL.position.set(-span, 0, 0); pL.scale.set(1.3, 1.1, 1.3);
+            const pR = pillarGlbTemplate.clone(true); pR.position.set(span, 0, 0); pR.scale.set(1.3, 1.1, 1.3);
+            g.add(pL, pR);
+          } else {
+            const pm = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 6.0, 10), stoneMasonryMat);
+            const pL = pm.clone(); pL.position.set(-span, 3.0, 0);
+            const pR = pm.clone(); pR.position.set(span, 3.0, 0);
+            g.add(pL, pR);
+          }
+          if (archMossGlbTemplate) {
+            const lintel = archMossGlbTemplate.clone(true);
+            lintel.position.set(0, 5.9, 0);
+            lintel.scale.set((span * 2.15) / 4.9, 1.0, 1.3);
+            g.add(lintel);
+          } else {
+            const top = new THREE.Mesh(new THREE.BoxGeometry(span * 2.3, 0.9, 1.4), stoneMasonryMat);
+            top.position.set(0, 6.2, 0);
+            g.add(top);
+          }
+          root = g;
+          break;
+        }
+        case 'stone_pillar':
+          root = pillarGlbTemplate ? pillarGlbTemplate.clone(true) : new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 5.8, 12), stoneMasonryMat);
+          if (!pillarGlbTemplate) root.position.y = 2.9;
+          break;
+        case 'broken_pillar':
+          root = pillarBrokenGlbTemplate ? pillarBrokenGlbTemplate.clone(true) : new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 3.2, 12), stoneMasonryMat);
+          if (!pillarBrokenGlbTemplate) root.position.y = 1.6;
+          break;
+        case 'fence':
+          root = fenceGlbTemplate ? fenceGlbTemplate.clone(true) : new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 0.25), barkMat);
+          if (!fenceGlbTemplate) root.position.y = 0.65;
+          break;
+        case 'lantern':
+          root = createStoneLantern(zero);
+          break;
+        case 'citadel_arch':
+          root = createCitadelArch(zero, fwd, up, 5.2);
+          break;
+        case 'neon_hoop':
+          root = createNeonBoostHoop(zero, fwd, up, 5.2);
+          break;
+        case 'launch_ramp':
+          root = buildLaunchRampGroup(1.0);
+          break;
+        case 'grind_rail':
+          root = buildGrindRailGroup(1.0);
+          break;
+        case 'ring':
+          root = ringGlbTemplate ? ringGlbTemplate.clone(true) : new THREE.Mesh(
+            new THREE.TorusGeometry(0.72, 0.17, 14, 28),
+            new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.45, metalness: 0.55, roughness: 0.2 })
+          );
+          break;
+        case 'ring_line': {
+          const g = new THREE.Group();
+          for (let k = -2; k <= 2; k++) {
+            const rMesh = ringGlbTemplate ? ringGlbTemplate.clone(true) : new THREE.Mesh(
+              new THREE.TorusGeometry(0.72, 0.17, 12, 24),
+              new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.45, metalness: 0.55, roughness: 0.2 })
+            );
+            rMesh.position.set(0, 0, k * 3.0);
+            g.add(rMesh);
+          }
+          root = g;
+          break;
+        }
+        case 'boost_pad': {
+          const g = new THREE.Group();
+          const pad = new THREE.Mesh(
+            new THREE.BoxGeometry(3.2, 0.14, 3.6),
+            new THREE.MeshBasicMaterial({ map: dashPanelTexture || dashTex })
+          );
+          const rim = new THREE.Mesh(
+            new THREE.BoxGeometry(3.45, 0.08, 3.85),
+            new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x0066aa, emissiveIntensity: 0.5 })
+          );
+          rim.position.y = -0.02;
+          g.add(rim, pad);
+          root = g;
+          break;
+        }
+        case 'spring': {
+          const g = new THREE.Group();
+          const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.32, 24), new THREE.MeshStandardMaterial({ color: 0xff2233 }));
+          pad.position.y = 0.25;
+          const star = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.34, 5), new THREE.MeshBasicMaterial({ color: 0xffd600 }));
+          star.position.y = 0.27;
+          const coil = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.10, 10, 20), new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.7 }));
+          coil.rotation.x = Math.PI / 2;
+          coil.position.y = -0.05;
+          g.add(pad, star, coil);
+          root = g;
+          break;
+        }
+        case 'spinner':
+          root = spinnerGlbTemplate ? spinnerGlbTemplate.clone(true) : new THREE.Mesh(
+            new THREE.SphereGeometry(0.9, 18, 14),
+            new THREE.MeshStandardMaterial({ color: 0xff2e54, emissive: 0x550818, roughness: 0.25 })
+          );
+          break;
+        case 'monitor_rings':
+        case 'monitor_boost': {
+          const g = new THREE.Group();
+          const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 1.35, 22), new THREE.MeshStandardMaterial({ color: 0x7c879c, metalness: 0.5, roughness: 0.25 }));
+          const screen = new THREE.Mesh(new THREE.CircleGeometry(0.56, 24), new THREE.MeshBasicMaterial({ map: prefabId === 'monitor_boost' ? monBoostTex : monRingTex }));
+          screen.position.z = 0.94;
+          const screenBack = screen.clone();
+          screenBack.position.z = -0.94;
+          screenBack.rotation.y = Math.PI;
+          const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 0.5, 16), new THREE.MeshStandardMaterial({ color: 0x263147 }));
+          ped.position.y = -0.85;
+          g.add(pod, screen, screenBack, ped);
+          root = g;
+          break;
+        }
+        case 'spike': {
+          const g = new THREE.Group();
+          const spMat = new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.65, roughness: 0.2 });
+          const spGeo = new THREE.ConeGeometry(0.55, 1.4, 18);
+          for (const ox of [-0.9, 0, 0.9]) {
+            const c = new THREE.Mesh(spGeo, spMat);
+            c.position.set(ox, 0, 0);
+            g.add(c);
+          }
+          root = g;
+          break;
+        }
+        case 'eggpawn':
+          root = eggpawnGlbTemplate ? eggpawnGlbTemplate.clone(true)
+            : motobotGlbTemplate ? motobotGlbTemplate.clone(true)
+            : new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshStandardMaterial({ color: 0xff4624 }));
+          if (eggpawnGlbTemplate) root.position.y = -0.9;
+          break;
+        case 'beeton':
+          root = beetonGlbTemplate ? beetonGlbTemplate.clone(true)
+            : new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.85, 8, 12), new THREE.MeshStandardMaterial({ color: 0x1680ff }));
+          break;
+        case 'cream_npc':
+          root = createCreamStandIn(zero, new THREE.Vector3(0, 0, 1));
+          break;
+        default:
+          root = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshStandardMaterial({ color: 0x00e5ff }));
+      }
+
+      if (isGhost) {
+        animatedProps.length = prevAnimLen;
+        const holoMat = new THREE.MeshBasicMaterial({
+          color: ghostColor,
+          wireframe: false,
+          transparent: true,
+          opacity: 0.55,
+          depthWrite: false
+        });
+        root.traverse((o) => {
+          if (o.isMesh) {
+            o.material = holoMat;
+            o.castShadow = false;
+            o.receiveShadow = false;
+          }
+        });
+      }
+
+      const wrapper = new THREE.Group();
+      wrapper.add(root);
+      wrapper.rotation.y = rotY;
+      wrapper.scale.setScalar(scale);
+      return wrapper;
+    }
+
+    // Hologram Ghost + Fortnite Phone Laser Beam + Delete Target Box
+    const creativeGhostHolder = new THREE.Group();
+    creativeGhostHolder.visible = false;
+    scene.add(creativeGhostHolder);
+    let ghostCachedKey = '';
+
+    const creativeRingMarker = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1.15, 28),
+      new THREE.MeshBasicMaterial({ color: 0x00e5ff, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+    creativeRingMarker.rotation.x = -Math.PI / 2;
+    creativeRingMarker.visible = false;
+    scene.add(creativeRingMarker);
+
+    const phoneBeamGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -5)]);
+    const phoneBeamMat = new THREE.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.9 });
+    const phoneBeamLine = new THREE.Line(phoneBeamGeo, phoneBeamMat);
+    phoneBeamLine.frustumCulled = false;
+    phoneBeamLine.visible = false;
+    scene.add(phoneBeamLine);
+
+    const deleteHoverBox = new THREE.Box3Helper(new THREE.Box3(), 0xff2e54);
+    deleteHoverBox.visible = false;
+    scene.add(deleteHoverBox);
+
+    function updateCreativeGhostVisual() {
+      const key = `${creative.selectedPrefab}_${creative.deleteMode ? 'del' : 'ok'}`;
+      if (key !== ghostCachedKey) {
+        while (creativeGhostHolder.children.length) creativeGhostHolder.remove(creativeGhostHolder.children[0]);
+        const mesh = createCreativeMesh(creative.selectedPrefab, 1.0, 0, true, creative.deleteMode ? 0xff2e54 : 0x00f0ff);
+        creativeGhostHolder.add(mesh);
+        ghostCachedKey = key;
+      }
+      creativeGhostHolder.scale.setScalar(creative.scale);
+      creativeGhostHolder.rotation.y = THREE.MathUtils.degToRad(creative.rotDeg);
+    }
+
+    function findClosestTrackSample(pos) {
+      let bestS = 16;
+      let bestSq = Infinity;
+      let bestSample = zone.samples[0];
+      for (let i = 0; i < zone.samples.length; i += 2) {
+        const sp = zone.samples[i];
+        const dSq = sp.pos.distanceToSquared(pos);
+        if (dSq < bestSq) {
+          bestSq = dSq;
+          bestS = sp.s;
+          bestSample = sp;
+        }
+      }
+      const rel = new THREE.Vector3().subVectors(pos, bestSample.pos);
+      const lat = rel.dot(bestSample.right);
+      const lift = rel.dot(bestSample.up);
+      return { s: bestS, lat, lift, sample: bestSample };
+    }
+
+    function rebuildCustomWorld() {
+      while (customWorldGroup.children.length) customWorldGroup.remove(customWorldGroup.children[0]);
+      creativeCustomMeshes.clear();
+      for (const item of creative.items) {
+        const mesh = createCreativeMesh(item.prefab, item.scale, item.rotY, false);
+        mesh.position.set(item.pos[0], item.pos[1], item.pos[2]);
+        mesh.userData.creativeId = item.id;
+        mesh.traverse((o) => { o.userData.creativeId = item.id; });
+        customWorldGroup.add(mesh);
+        creativeCustomMeshes.set(item.id, mesh);
+      }
+    }
+
+    function injectCreativeGameplayEntities() {
+      customPlayBridges.pads.length = 0;
+      customPlayBridges.ramps.length = 0;
+      customPlayBridges.rails.length = 0;
+      let nextCustomEntId = 500000;
+
+      for (const item of creative.items) {
+        const pos = new THREE.Vector3(item.pos[0], item.pos[1], item.pos[2]);
+        const mesh = creativeCustomMeshes.get(item.id);
+        if (mesh) mesh.visible = true;
+
+        const trackInfo = findClosestTrackSample(pos);
+        const p = item.prefab;
+
+        if (p === 'ring') {
+          const eid = nextCustomEntId++;
+          zone.entities.push({ id: eid, type: 'ring', s: trackInfo.s, lat: trackInfo.lat, lift: trackInfo.lift, pos: pos.clone(), dead: false, customItemId: item.id });
+          if (mesh) entityMeshes.set(eid, mesh);
+        } else if (p === 'ring_line') {
+          const rotQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), item.rotY);
+          const children = mesh?.children?.[0]?.children || [];
+          for (let k = -2; k <= 2; k++) {
+            const offset = new THREE.Vector3(0, 0, k * 3.0 * item.scale).applyQuaternion(rotQ);
+            const rPos = pos.clone().add(offset);
+            const ti = findClosestTrackSample(rPos);
+            const eid = nextCustomEntId++;
+            zone.entities.push({ id: eid, type: 'ring', s: ti.s, lat: ti.lat, lift: ti.lift, pos: rPos, dead: false });
+            const childMesh = children[k + 2];
+            if (childMesh) {
+              childMesh.visible = true;
+              entityMeshes.set(eid, childMesh);
+            }
+          }
+        } else if (p === 'spring' || p === 'spinner' || p === 'spike' || p === 'eggpawn' || p === 'beeton') {
+          const eid = nextCustomEntId++;
+          zone.entities.push({ id: eid, type: p, isFlyer: p === 'beeton', s: trackInfo.s, lat: trackInfo.lat, lift: trackInfo.lift, pos: pos.clone(), dead: false });
+          if (mesh) entityMeshes.set(eid, mesh);
+        } else if (p === 'monitor_rings' || p === 'monitor_boost') {
+          const eid = nextCustomEntId++;
+          zone.entities.push({ id: eid, type: 'monitor', kind: p === 'monitor_boost' ? 'boost' : 'rings', s: trackInfo.s, lat: trackInfo.lat, lift: trackInfo.lift, pos: pos.clone(), dead: false });
+          if (mesh) entityMeshes.set(eid, mesh);
+        } else if (p === 'boost_pad') {
+          const fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), item.rotY);
+          customPlayBridges.pads.push({ pos, radius: 2.6 * item.scale, fwd });
+        } else if (p === 'launch_ramp') {
+          customPlayBridges.ramps.push({ pos, rotY: item.rotY, scale: item.scale });
+        } else if (p === 'grind_rail') {
+          const dir = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), item.rotY);
+          const halfL = 6.0 * item.scale;
+          const h = 1.65 * item.scale;
+          const pA = pos.clone().add(new THREE.Vector3(0, h, 0)).addScaledVector(dir, -halfL);
+          const pB = pos.clone().add(new THREE.Vector3(0, h, 0)).addScaledVector(dir, halfL);
+          customPlayBridges.rails.push({ pA, pB, dir, len: halfL * 2 });
+        }
+      }
+    }
+
+    // 3D Interactive VR Creative Palette Canvas (Quest 3S)
+    const vrPanelCanvas = document.createElement('canvas');
+    vrPanelCanvas.width = 768;
+    vrPanelCanvas.height = 512;
+    const vrPctx = vrPanelCanvas.getContext('2d');
+    const vrPanelTex = new THREE.CanvasTexture(vrPanelCanvas);
+    const vrCreativePanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.18, 0.78),
+      new THREE.MeshBasicMaterial({ map: vrPanelTex, transparent: true, side: THREE.DoubleSide })
+    );
+    vrCreativePanel.position.set(0, 1.25, -1.05);
+    vrCreativePanel.rotation.x = -0.18;
+    vrCreativePanel.visible = false;
+    playerRig.add(vrCreativePanel);
+
+    const vrPanelDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.015, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd600 })
+    );
+    vrPanelDot.visible = false;
+    playerRig.add(vrPanelDot);
+
+    let vrPanelButtons = [];
+    let vrPanelHoverIdx = -1;
+
+    function drawVrCreativePanel() {
+      vrPctx.clearRect(0, 0, 768, 512);
+      vrPctx.fillStyle = 'rgba(7, 20, 48, 0.94)';
+      vrPctx.strokeStyle = '#00e5ff';
+      vrPctx.lineWidth = 4;
+      vrPctx.beginPath();
+      vrPctx.roundRect(4, 4, 760, 504, 24);
+      vrPctx.fill();
+      vrPctx.stroke();
+
+      vrPanelButtons = [];
+      const addBtn = (x, y, w, h, label, bg, border, textColor, action, active = false) => {
+        const idx = vrPanelButtons.length;
+        vrPanelButtons.push({ x, y, w, h, action });
+        const isHov = idx === vrPanelHoverIdx;
+        vrPctx.fillStyle = active ? '#0077cc' : bg;
+        vrPctx.strokeStyle = isHov ? '#ffd600' : (active ? '#ffd600' : border);
+        vrPctx.lineWidth = isHov || active ? 3.5 : 2;
+        vrPctx.beginPath();
+        vrPctx.roundRect(x, y, w, h, 12);
+        vrPctx.fill();
+        vrPctx.stroke();
+        vrPctx.fillStyle = textColor;
+        vrPctx.textAlign = 'center';
+        vrPctx.textBaseline = 'middle';
+        vrPctx.font = 'bold 17px system-ui';
+        vrPctx.fillText(label, x + w * 0.5, y + h * 0.5);
+      };
+
+      // Top Header + Category Tabs + Play CTA
+      vrPctx.textAlign = 'left';
+      vrPctx.textBaseline = 'middle';
+      vrPctx.fillStyle = '#ffd600';
+      vrPctx.font = '900 20px system-ui';
+      vrPctx.fillText('CREATIVE BUILDER', 24, 34);
+
+      addBtn(230, 14, 110, 38, 'NATURE', '#0e2859', '#00e5ff', '#fff', () => setCreativeCategory('nature'), creative.activeCat === 'nature');
+      addBtn(348, 14, 126, 38, 'STRUCTS', '#0e2859', '#00e5ff', '#fff', () => setCreativeCategory('structures'), creative.activeCat === 'structures');
+      addBtn(482, 14, 120, 38, 'GAMEPLAY', '#0e2859', '#00e5ff', '#fff', () => setCreativeCategory('gameplay'), creative.activeCat === 'gameplay');
+      addBtn(614, 14, 134, 38, '▶ PLAY', '#1ae066', '#b7ffcf', '#03210e', () => startPlayFromCreative(), false);
+
+      // Prefab Tiles (up to 12)
+      const list = CREATIVE_PREFABS.filter((p) => p.cat === creative.activeCat);
+      const cols = 4;
+      const tileW = 170;
+      const tileH = 74;
+      list.slice(0, 12).forEach((pf, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = 24 + col * (tileW + 12);
+        const y = 72 + row * (tileH + 12);
+        const isSel = creative.selectedPrefab === pf.id;
+        addBtn(x, y, tileW, tileH, `${pf.icon} ${pf.label}`, '#091a3d', 'rgba(181,208,245,0.35)', '#ffffff', () => {
+          creative.selectedPrefab = pf.id;
+          creative.deleteMode = false;
+          syncCreativeDockUI();
+        }, isSel);
+      });
+
+      // Bottom Control Strip
+      const by1 = 342;
+      addBtn(24, by1, 114, 46, 'ROT -45°', '#102c60', '#00e5ff', '#fff', () => adjustCreativeRot(-45));
+      addBtn(146, by1, 114, 46, 'ROT +45°', '#102c60', '#00e5ff', '#fff', () => adjustCreativeRot(45));
+      addBtn(268, by1, 108, 46, 'SIZE -', '#102c60', '#00e5ff', '#fff', () => adjustCreativeScale(-0.2));
+      addBtn(384, by1, 108, 46, 'SIZE +', '#102c60', '#00e5ff', '#fff', () => adjustCreativeScale(0.2));
+      addBtn(500, by1, 118, 46, `SNAP:${creative.gridSnap ? creative.gridSnap + 'm' : 'OFF'}`, '#102c60', '#00e5ff', '#fff', () => cycleCreativeSnap());
+      addBtn(626, by1, 122, 46, creative.deleteMode ? 'ERASE:ON' : 'ERASE:OFF', creative.deleteMode ? '#b01030' : '#102c60', '#ff4a5e', '#fff', () => toggleCreativeDelete(), creative.deleteMode);
+
+      const by2 = 400;
+      addBtn(24, by2, 130, 46, `AIR: ${creative.airDist}m`, '#102c60', '#00e5ff', '#fff', () => adjustCreativeAirDist(4));
+      addBtn(162, by2, 120, 46, 'UNDO', '#102c60', '#00e5ff', '#fff', () => undoCreativeAction());
+      addBtn(290, by2, 130, 46, 'CLEAR ALL', '#3d1022', '#ff4a5e', '#ff94a0', () => clearCreativeIsland());
+      addBtn(428, by2, 160, 46, 'MAIN MENU', '#102c60', '#ffd600', '#ffd600', () => exitToMainMenu());
+      addBtn(596, by2, 152, 46, 'HIDE [X]', '#102c60', '#00e5ff', '#fff', () => { creative.vrPanelOpen = false; });
+
+      vrPctx.textAlign = 'center';
+      vrPctx.fillStyle = '#b9d5ff';
+      vrPctx.font = 'bold 15px system-ui';
+      vrPctx.fillText(
+        `Items: ${creative.items.length}  |  L-Stick: Fly  |  R-Stick: Up/Down & Turn  |  R-Trig: Place  |  R-Grip: Erase  |  A: Play  |  B: Rotate`,
+        384, 480
+      );
+      vrPanelTex.needsUpdate = true;
+    }
+
+
     function populateWorld(zoneId) {
       while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
       entityMeshes.clear();
@@ -3320,11 +4103,14 @@
           entityMeshes.set(ent.id, mesh);
         }
       }
+      rebuildCustomWorld();
+      injectCreativeGameplayEntities();
     }
 
     // ---------------- GAMEPLAY & 6DOF GESTURE ENGINE ----------------
     const state = {
       playing: false,
+      creativeMode: false,
       zoneId: 'sakura',
       s: 16,
       lat: 0,
@@ -3346,6 +4132,7 @@
       airDashUsed: false,
       isGrinding: false,
       activeRail: null,
+      activeCustomRail: null,
       grindSfxT: 0,
       isLightDashing: false,
       lightDashTarget: null,
@@ -3389,14 +4176,17 @@
       sfx.updateWind(0, false);
     }
 
-    function resetRun(zoneId) {
+    function resetRun(zoneId, preserveCameraForCreative = false) {
+      if (state.zoneId !== zoneId || creative.items.length === 0) {
+        loadCreativeItems(zoneId);
+      }
       state.zoneId = zoneId;
       populateWorld(zoneId);
       state.s = 16; state.lat = 0; state.heightAbove = 0; state.speed = 0; state.vVel = 0;
       state.grounded = true; state.coyote = 0; state.boostEnergy = 0.85;
       state.isBoosting = false; state.isRolling = false; state.isStomping = false; state.isHoming = false;
       state.homingTarget = null; state.spinCharge = 0; state.wasCrossed = false;
-      state.forceRollT = 0; state.airDashUsed = false; state.isGrinding = false; state.activeRail = null; state.grindSfxT = 0;
+      state.forceRollT = 0; state.airDashUsed = false; state.isGrinding = false; state.activeRail = null; state.activeCustomRail = null; state.grindSfxT = 0;
       state.isLightDashing = false; state.lightDashTarget = null;
       state.stridePhase = 0; state.lastStepHalf = 0; state.spinChargeSfxT = 0; state.rollHapticT = 0;
       state.rings = 0; state.score = 0; state.elapsed = 0; state.completed = false; state.cheeseRescued = false;
@@ -3404,7 +4194,242 @@
       state.baseYaw = null; state.vrYawCalib = null; state.flatYawDeg = 0;
       state.prevL = null; state.prevR = null;
       state.gestureLabel = 'PUMP ARMS TO RUN';
+      if (!preserveCameraForCreative) {
+        const startS = sampleTrack(16);
+        creative.camPos.copy(startS.pos).addScaledVector(startS.up, 12).addScaledVector(startS.forward, -12);
+        const lookVec = startS.forward.clone();
+        creative.yaw = Math.atan2(-lookVec.x, -lookVec.z);
+        creative.pitch = -0.35;
+        creative.vrRigYaw = creative.yaw;
+      }
       sfx.updateWind(0, false);
+    }
+
+    // Creative Mode Action & UI Helpers
+    function snapCoord(v) {
+      if (!creative.gridSnap) return v;
+      return Math.round(v / creative.gridSnap) * creative.gridSnap;
+    }
+
+    function syncCreativeDockUI() {
+      document.querySelectorAll('#creative-ui .creative-tabs .c-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.cat === creative.activeCat);
+      });
+      const delBtn = document.getElementById('c-btn-delete');
+      if (delBtn) {
+        delBtn.textContent = creative.deleteMode ? 'ERASE: ON' : 'ERASE: OFF';
+        delBtn.classList.toggle('active', creative.deleteMode);
+      }
+      const rotBtn = document.getElementById('c-btn-rot');
+      if (rotBtn) rotBtn.textContent = `ROT ${((creative.rotDeg % 360) + 360) % 360}°`;
+      const snapBtn = document.getElementById('c-btn-snap');
+      if (snapBtn) snapBtn.textContent = `SNAP: ${creative.gridSnap ? creative.gridSnap + 'm' : 'OFF'}`;
+      const airBtn = document.getElementById('c-btn-air');
+      if (airBtn) airBtn.textContent = `AIR: ${creative.airDist}m`;
+      const palEl = document.getElementById('creative-palette');
+      if (palEl) {
+        palEl.style.display = creative.galleryOpen ? 'grid' : 'none';
+        palEl.innerHTML = '';
+        CREATIVE_PREFABS.filter((p) => p.cat === creative.activeCat).forEach((pf) => {
+          const b = document.createElement('button');
+          b.className = 'prefab-slot' + (creative.selectedPrefab === pf.id ? ' active' : '');
+          b.innerHTML = `<span class="p-ico">${pf.icon}</span><span>${pf.label}</span>`;
+          b.addEventListener('click', () => {
+            creative.selectedPrefab = pf.id;
+            creative.deleteMode = false;
+            syncCreativeDockUI();
+          });
+          palEl.appendChild(b);
+        });
+      }
+      const togBtn = document.getElementById('c-btn-toggle-gallery');
+      if (togBtn) togBtn.textContent = creative.galleryOpen ? 'HIDE' : 'GALLERY';
+      updateCreativeGhostVisual();
+      drawVrCreativePanel();
+    }
+
+    function setCreativeCategory(cat) {
+      creative.activeCat = cat;
+      const first = CREATIVE_PREFABS.find((p) => p.cat === cat);
+      if (first && getCreativePrefab(creative.selectedPrefab).cat !== cat) {
+        creative.selectedPrefab = first.id;
+      }
+      syncCreativeDockUI();
+    }
+
+    function adjustCreativeRot(deltaDeg) {
+      creative.rotDeg = ((creative.rotDeg + deltaDeg) % 360 + 360) % 360;
+      syncCreativeDockUI();
+    }
+
+    function adjustCreativeScale(delta) {
+      creative.scale = THREE.MathUtils.clamp(Math.round((creative.scale + delta) * 10) / 10, 0.4, 3.6);
+      syncCreativeDockUI();
+    }
+
+    function cycleCreativeSnap() {
+      const order = [1, 2, 4, 0];
+      const idx = order.indexOf(creative.gridSnap);
+      creative.gridSnap = order[(idx + 1) % order.length];
+      syncCreativeDockUI();
+      showCreativeToast(`Grid Snap: ${creative.gridSnap ? creative.gridSnap + 'm' : 'OFF'}`);
+    }
+
+    function adjustCreativeAirDist(delta) {
+      creative.airDist = THREE.MathUtils.clamp(creative.airDist + delta, 6, 48);
+      if (creative.airDist > 42 && delta > 0) creative.airDist = 8;
+      syncCreativeDockUI();
+    }
+
+    function toggleCreativeDelete() {
+      creative.deleteMode = !creative.deleteMode;
+      syncCreativeDockUI();
+      showCreativeToast(creative.deleteMode ? 'Erase Mode ON' : 'Place Mode ON', creative.deleteMode ? '#ff4a5e' : '#00e5ff');
+    }
+
+    function placeCreativeItemAt(pos) {
+      if (!pos) return false;
+      pushCreativeUndo();
+      const pf = getCreativePrefab(creative.selectedPrefab);
+      const item = {
+        id: creative.nextId++,
+        prefab: pf.id,
+        pos: [
+          Number(pos.x.toFixed(2)),
+          Number(pos.y.toFixed(2)),
+          Number(pos.z.toFixed(2))
+        ],
+        rotY: THREE.MathUtils.degToRad(creative.rotDeg),
+        scale: creative.scale
+      };
+      creative.items.push(item);
+      saveCreativeItems(state.zoneId);
+      rebuildCustomWorld();
+      injectCreativeGameplayEntities();
+      drawVrCreativePanel();
+      sfx.ring();
+      spawnBurst(pos, 0x00f0ff, 8);
+      showCreativeToast(`Placed ${pf.label} (${creative.items.length} props)`);
+      return true;
+    }
+
+    function deleteCreativeItemById(id) {
+      const idx = creative.items.findIndex((it) => it.id === id);
+      if (idx < 0) return false;
+      const removed = creative.items[idx];
+      pushCreativeUndo();
+      creative.items.splice(idx, 1);
+      saveCreativeItems(state.zoneId);
+      rebuildCustomWorld();
+      injectCreativeGameplayEntities();
+      drawVrCreativePanel();
+      sfx.stomp();
+      spawnBurst(new THREE.Vector3(...removed.pos), 0xff2e54, 10);
+      showCreativeToast(`Deleted ${getCreativePrefab(removed.prefab).label}`, '#ff4a5e');
+      return true;
+    }
+
+    function undoCreativeAction() {
+      if (!creative.undoStack.length) {
+        showCreativeToast('Nothing to undo', '#ffd600');
+        return;
+      }
+      try {
+        creative.items = JSON.parse(creative.undoStack.pop());
+        saveCreativeItems(state.zoneId);
+        rebuildCustomWorld();
+        injectCreativeGameplayEntities();
+        drawVrCreativePanel();
+        sfx.jump();
+        showCreativeToast('Undid last change');
+      } catch (e) {}
+    }
+
+    function clearCreativeIsland() {
+      if (!creative.items.length) return;
+      pushCreativeUndo();
+      creative.items = [];
+      saveCreativeItems(state.zoneId);
+      rebuildCustomWorld();
+      injectCreativeGameplayEntities();
+      drawVrCreativePanel();
+      sfx.hazard();
+      showCreativeToast('Cleared custom island props', '#ff4a5e');
+    }
+
+    function enterCreativeBuild(keepCamPos = true) {
+      sfx.unlock();
+      sfx.updateWind(0, false);
+      const wasPlayingRun = state.playing && !state.creativeMode;
+      const runSpot = playerRig.position.clone();
+      creative.hasUsedCreative = true;
+      state.creativeMode = true;
+      state.playing = true;
+      if (!keepCamPos) {
+        resetRun(state.zoneId, false);
+      } else {
+        populateWorld(state.zoneId);
+        if (wasPlayingRun) {
+          creative.camPos.copy(runSpot).add(new THREE.Vector3(0, 6, 0));
+          const curS = sampleTrack(state.s);
+          creative.yaw = Math.atan2(-curS.forward.x, -curS.forward.z);
+          creative.pitch = -0.32;
+          creative.vrRigYaw = creative.yaw;
+        }
+      }
+      const session = renderer.xr.getSession();
+      document.getElementById('overlay').style.display = 'none';
+      document.getElementById('hud2d').style.display = session ? 'none' : 'flex';
+      document.getElementById('creative-ui').style.display = session ? 'none' : 'flex';
+      const cBtn = document.getElementById('hud2d-creative');
+      if (cBtn) {
+        cBtn.textContent = '▶ PLAY ISLAND';
+        cBtn.style.color = '#1ae066';
+      }
+      const vBtn = document.getElementById('hud2d-view');
+      if (vBtn) vBtn.style.display = 'none';
+      creative.vrPanelOpen = Boolean(session);
+      syncCreativeDockUI();
+      showCreativeToast('Creative Island Builder Active!');
+    }
+
+    function startPlayFromCreative() {
+      sfx.unlock();
+      state.creativeMode = false;
+      state.playing = true;
+      vrCreativePanel.visible = false;
+      vrPanelDot.visible = false;
+      creativeGhostHolder.visible = false;
+      creativeRingMarker.visible = false;
+      phoneBeamLine.visible = false;
+      deleteHoverBox.visible = false;
+      resetRun(state.zoneId, true);
+      const session = renderer.xr.getSession();
+      document.getElementById('overlay').style.display = 'none';
+      document.getElementById('creative-ui').style.display = 'none';
+      document.getElementById('hud2d').style.display = session ? 'none' : 'flex';
+      const cBtn = document.getElementById('hud2d-creative');
+      if (cBtn) {
+        cBtn.textContent = 'BUILD MAP';
+        cBtn.style.color = '#00e5ff';
+      }
+      const vBtn = document.getElementById('hud2d-view');
+      if (vBtn) vBtn.style.display = 'inline-block';
+      showCreativeToast('Playtesting your custom island!', '#1ae066');
+    }
+
+    function exitToMainMenu() {
+      state.playing = false;
+      state.creativeMode = false;
+      vrCreativePanel.visible = false;
+      vrPanelDot.visible = false;
+      creativeGhostHolder.visible = false;
+      creativeRingMarker.visible = false;
+      phoneBeamLine.visible = false;
+      deleteHoverBox.visible = false;
+      document.getElementById('creative-ui').style.display = 'none';
+      document.getElementById('hud2d').style.display = 'none';
+      document.getElementById('overlay').style.display = 'flex';
     }
 
     function sampleTrack(sVal) {
@@ -3440,10 +4465,42 @@
 
     function drawVrHud() {
       hctx.clearRect(0, 0, 560, 190);
-      hctx.fillStyle = 'rgba(4, 14, 38, 0.72)';
+      hctx.fillStyle = 'rgba(4, 14, 38, 0.78)';
       hctx.beginPath();
       hctx.roundRect(4, 4, 430, 174, 18);
       hctx.fill();
+
+      if (state.creativeMode) {
+        const pf = getCreativePrefab(creative.selectedPrefab);
+        hctx.textAlign = 'left';
+        hctx.fillStyle = '#00e5ff';
+        hctx.font = '900 28px system-ui';
+        hctx.fillText('CREATIVE BUILDER', 22, 42);
+        hctx.fillStyle = '#ffd600';
+        hctx.font = '900 24px system-ui';
+        hctx.fillText(`${pf.icon} ${pf.label}`, 22, 82);
+        hctx.fillStyle = '#ffffff';
+        hctx.font = 'bold 21px system-ui';
+        hctx.fillText(`ROT ${creative.rotDeg}° • ${creative.scale.toFixed(1)}x • SNAP ${creative.gridSnap ? creative.gridSnap + 'm' : 'OFF'}`, 22, 118);
+        hctx.fillStyle = creative.deleteMode ? '#ff4a5e' : '#1ae066';
+        hctx.font = '900 22px system-ui';
+        hctx.fillText(creative.deleteMode ? 'MODE: ERASE (R-TRIG)' : `PROPS: ${creative.items.length}  |  [X] MENU`, 22, 156);
+        hudTex.needsUpdate = true;
+
+        pctx.clearRect(0, 0, 512, 72);
+        pctx.fillStyle = 'rgba(6, 20, 48, 0.82)';
+        pctx.strokeStyle = creative.deleteMode ? '#ff4a5e' : '#00e5ff';
+        pctx.lineWidth = 3;
+        pctx.beginPath();
+        pctx.roundRect(6, 6, 500, 60, 16);
+        pctx.fill(); pctx.stroke();
+        pctx.textAlign = 'center';
+        pctx.fillStyle = '#ffffff';
+        pctx.font = '900 20px system-ui';
+        pctx.fillText('X: MENU • Y: UNDO • A: PLAY • B: ROTATE • R-GRIP: ERASE', 256, 42);
+        promptTex.needsUpdate = true;
+        return;
+      }
 
       hctx.textAlign = 'left';
       const drawRow = (label, val, y, valColor = '#ffffff') => {
@@ -3496,8 +4553,11 @@
       pctx.fill(); pctx.stroke();
       pctx.textAlign = 'center';
       pctx.fillStyle = state.completed ? '#ffd600' : '#ffffff';
-      pctx.font = '900 24px system-ui';
-      pctx.fillText(state.completed ? 'ACT CLEAR! PRESS A TO RESTART' : state.gestureLabel, 256, 44);
+      pctx.font = '900 22px system-ui';
+      const promptMsg = state.completed
+        ? 'ACT CLEAR! PRESS A TO RESTART'
+        : (creative.hasUsedCreative ? `${state.gestureLabel} (L-STICK: EDIT)` : state.gestureLabel);
+      pctx.fillText(promptMsg, 256, 44);
       promptTex.needsUpdate = true;
     }
 
@@ -3569,6 +4629,12 @@
         leftArm.visible = false;
         rightArm.visible = false;
         spinShellGroup.visible = false;
+        vrCreativePanel.visible = false;
+        vrPanelDot.visible = false;
+        creativeGhostHolder.visible = false;
+        creativeRingMarker.visible = false;
+        phoneBeamLine.visible = false;
+        deleteHoverBox.visible = false;
         cheeseHolder.visible = Boolean(cheeseTemplate);
         if (cheeseHolder.visible) {
           cheeseHolder.position.copy(startS.pos).addScaledVector(startS.right, 0.85).addScaledVector(startS.up, 1.25 + Math.sin(tSec * 3.2) * 0.10);
@@ -3585,6 +4651,340 @@
         renderer.render(scene, camera);
         return;
       }
+
+      if (state.creativeMode) {
+        sfx.updateWind(0, false);
+        vigMat.opacity = 0;
+        speedLineMat.opacity = 0;
+        boostUniforms.uAlpha.value = 0;
+        spinUniforms.uAlpha.value = 0;
+        spinRingMat.opacity = 0;
+        reticleMesh.visible = false;
+        noseGroup.visible = false;
+        leftShoe.visible = false;
+        rightShoe.visible = false;
+        leftArm.visible = false;
+        rightArm.visible = false;
+        spinShellGroup.visible = false;
+        sonicAvatarHolder.visible = false;
+        cheeseHolder.visible = false;
+        leftGlove.visible = Boolean(session);
+        rightGlove.visible = Boolean(session);
+
+        if (hasGlbGloves) {
+          const pitchX = session ? -0.36 : -0.08;
+          fpLeftGloveHolder.position.set(0, 0, -0.02);
+          fpRightGloveHolder.position.set(0, 0, -0.02);
+          fpLeftGloveHolder.rotation.set(pitchX, -0.10, 0.14);
+          fpRightGloveHolder.rotation.set(pitchX, 0.10, -0.14);
+        }
+
+        const refSpaceC = renderer.xr.getReferenceSpace();
+        let vrRightOrigin = null;
+        let vrRightDir = null;
+        let vrRightSrc = null;
+
+        if (xrFrame && session && refSpaceC) {
+          const viewerPose = xrFrame.getViewerPose(refSpaceC);
+          let headLocalFwd = new THREE.Vector3(0, 0, -1);
+          let headLocalRight = new THREE.Vector3(1, 0, 0);
+          if (viewerPose) {
+            const o = viewerPose.transform.orientation;
+            const hq = new THREE.Quaternion(o.x, o.y, o.z, o.w);
+            headLocalFwd.set(0, 0, -1).applyQuaternion(hq);
+            headLocalRight.set(1, 0, 0).applyQuaternion(hq);
+          }
+          const rigRotQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), creative.vrRigYaw);
+          const worldFwdXZ = headLocalFwd.clone().applyQuaternion(rigRotQ);
+          worldFwdXZ.y = 0;
+          if (worldFwdXZ.lengthSq() < 0.001) worldFwdXZ.set(0, 0, -1);
+          worldFwdXZ.normalize();
+          const worldRightXZ = headLocalRight.clone().applyQuaternion(rigRotQ);
+          worldRightXZ.y = 0;
+          if (worldRightXZ.lengthSq() < 0.001) worldRightXZ.set(1, 0, 0);
+          worldRightXZ.normalize();
+
+          let lTrig = false, rTrig = false, rGrip = false, lX = false, lY = false, rA = false, rB = false;
+          let rStickX = 0;
+
+          for (const src of session.inputSources) {
+            const gp = src.gamepad;
+            const gSpace = src.gripSpace || src.targetRaySpace;
+            const pose = gSpace ? xrFrame.getPose(gSpace, refSpaceC) : null;
+            if (src.handedness === 'left') {
+              if (pose) {
+                leftGlove.position.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
+                leftGlove.quaternion.set(pose.transform.orientation.x, pose.transform.orientation.y, pose.transform.orientation.z, pose.transform.orientation.w);
+              }
+              if (gp) {
+                lTrig = (gp.buttons?.[0]?.value ?? 0) > 0.6;
+                lX = Boolean(gp.buttons?.[4]?.pressed);
+                lY = Boolean(gp.buttons?.[5]?.pressed);
+                const sx = gp.axes?.[2] ?? 0;
+                const sy = gp.axes?.[3] ?? 0;
+                const flySpd = lTrig ? 38 : 17;
+                if (Math.abs(sx) > 0.14) creative.camPos.addScaledVector(worldRightXZ, sx * flySpd * dt);
+                if (Math.abs(sy) > 0.14) creative.camPos.addScaledVector(worldFwdXZ, -sy * flySpd * dt);
+              }
+            } else if (src.handedness === 'right') {
+              vrRightSrc = src;
+              if (pose) {
+                rightGlove.position.set(pose.transform.position.x, pose.transform.position.y, pose.transform.position.z);
+                rightGlove.quaternion.set(pose.transform.orientation.x, pose.transform.orientation.y, pose.transform.orientation.z, pose.transform.orientation.w);
+              }
+              const rPose = src.targetRaySpace ? xrFrame.getPose(src.targetRaySpace, refSpaceC) : pose;
+              if (rPose) {
+                const rp = rPose.transform.position;
+                const ro = rPose.transform.orientation;
+                const rq = new THREE.Quaternion(ro.x, ro.y, ro.z, ro.w);
+                vrRightOrigin = new THREE.Vector3(rp.x, rp.y, rp.z).applyMatrix4(playerRig.matrixWorld);
+                vrRightDir = new THREE.Vector3(0, 0, -1).applyQuaternion(rq).applyQuaternion(playerRig.quaternion).normalize();
+              }
+              if (gp) {
+                rTrig = (gp.buttons?.[0]?.value ?? 0) > 0.6;
+                rGrip = Boolean(gp.buttons?.[1]?.pressed || (gp.buttons?.[1]?.value ?? 0) > 0.6);
+                rA = Boolean(gp.buttons?.[4]?.pressed);
+                rB = Boolean(gp.buttons?.[5]?.pressed);
+                rStickX = gp.axes?.[2] ?? 0;
+                const sy = gp.axes?.[3] ?? 0;
+                if (Math.abs(sy) > 0.14) {
+                  if (rGrip) {
+                    creative.airDist = THREE.MathUtils.clamp(creative.airDist - sy * 18 * dt, 5, 60);
+                  } else {
+                    creative.camPos.y = THREE.MathUtils.clamp(creative.camPos.y - sy * 15 * dt, -6, 220);
+                  }
+                }
+              }
+            }
+          }
+
+          if (lX && !creative.vrPrev.lX) {
+            creative.vrPanelOpen = !creative.vrPanelOpen;
+            if (creative.vrPanelOpen) drawVrCreativePanel();
+          }
+          if (lY && !creative.vrPrev.lY) undoCreativeAction();
+          if (rB && !creative.vrPrev.rB) adjustCreativeRot(45);
+          if (rA && !creative.vrPrev.rA) {
+            creative.vrPrev.rA = true;
+            startPlayFromCreative();
+            return;
+          }
+          const snapDir = rStickX > 0.68 ? -1 : rStickX < -0.68 ? 1 : 0;
+          if (snapDir !== 0 && creative.vrPrev.rStickSnap === 0) {
+            creative.vrRigYaw += snapDir * THREE.MathUtils.degToRad(30);
+          }
+          creative.vrPrev.rStickSnap = snapDir;
+
+          playerRig.position.copy(creative.camPos);
+          playerRig.rotation.set(0, creative.vrRigYaw, 0);
+          playerRig.updateMatrixWorld(true);
+
+          // Update raycast with updated playerRig matrix
+          vrCreativePanel.visible = creative.vrPanelOpen;
+          if (vrRightOrigin && vrRightDir) {
+            creativeRaycaster.set(vrRightOrigin, vrRightDir);
+          }
+
+          // Handle VR Trigger / Grip actions below after raycast
+          creative._pendingVrTrigger = rTrig && !creative.vrPrev.rTrig;
+          creative._pendingVrGrip = rGrip && !creative.vrPrev.rGrip;
+          creative._vrRightSrc = vrRightSrc;
+          creative.vrPrev.lTrig = lTrig;
+          creative.vrPrev.rTrig = rTrig;
+          creative.vrPrev.rGrip = rGrip;
+          creative.vrPrev.lX = lX;
+          creative.vrPrev.lY = lY;
+          creative.vrPrev.rA = rA;
+          creative.vrPrev.rB = rB;
+        } else {
+          vrCreativePanel.visible = false;
+          const eulerCam = new THREE.Euler(creative.pitch, creative.yaw, 0, 'YXZ');
+          const camQ = new THREE.Quaternion().setFromEuler(eulerCam);
+          const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camQ);
+          const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camQ);
+          const flySpd = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 40 : 16;
+          if (state.keys['KeyW'] || state.keys['ArrowUp']) creative.camPos.addScaledVector(fwd, flySpd * dt);
+          if (state.keys['KeyS'] || state.keys['ArrowDown']) creative.camPos.addScaledVector(fwd, -flySpd * dt);
+          if (state.keys['KeyD'] || state.keys['ArrowRight']) creative.camPos.addScaledVector(right, flySpd * dt);
+          if (state.keys['KeyA'] || state.keys['ArrowLeft']) creative.camPos.addScaledVector(right, -flySpd * dt);
+          if (state.keys['KeyE'] || state.keys['Space']) creative.camPos.y += flySpd * dt;
+          if (state.keys['KeyQ'] || state.keys['ControlLeft']) creative.camPos.y -= flySpd * dt;
+          creative.camPos.y = THREE.MathUtils.clamp(creative.camPos.y, -6, 220);
+
+          playerRig.position.copy(creative.camPos);
+          playerRig.rotation.set(0, 0, 0);
+          camera.position.set(0, 0, 0);
+          camera.rotation.set(creative.pitch, creative.yaw, 0, 'YXZ');
+          camera.fov = 75;
+          camera.updateProjectionMatrix();
+          playerRig.updateMatrixWorld(true);
+          camera.updateMatrixWorld(true);
+          creativeRaycaster.setFromCamera(creative.hasPointerMoved ? creative.mouseNdc : new THREE.Vector2(0, 0), camera);
+        }
+
+        // Raycast 3D VR Panel first if open
+        let hitPanel = false;
+        if (vrCreativePanel.visible) {
+          const pHits = creativeRaycaster.intersectObject(vrCreativePanel, false);
+          if (pHits.length > 0 && pHits[0].uv) {
+            hitPanel = true;
+            const uv = pHits[0].uv;
+            const cx = uv.x * 768;
+            const cy = (1 - uv.y) * 512;
+            let newHover = -1;
+            for (let i = 0; i < vrPanelButtons.length; i++) {
+              const b = vrPanelButtons[i];
+              if (cx >= b.x && cx <= b.x + b.w && cy >= b.y && cy <= b.y + b.h) {
+                newHover = i;
+                break;
+              }
+            }
+            if (newHover !== vrPanelHoverIdx) {
+              vrPanelHoverIdx = newHover;
+              drawVrCreativePanel();
+            }
+            vrPanelDot.visible = true;
+            vrPanelDot.position.copy(playerRig.worldToLocal(pHits[0].point.clone()));
+            if (vrRightOrigin) {
+              phoneBeamLine.visible = true;
+              phoneBeamMat.color.setHex(0xffd600);
+              const posAttr = phoneBeamLine.geometry.attributes.position;
+              posAttr.setXYZ(0, vrRightOrigin.x, vrRightOrigin.y, vrRightOrigin.z);
+              posAttr.setXYZ(1, pHits[0].point.x, pHits[0].point.y, pHits[0].point.z);
+              posAttr.needsUpdate = true;
+            }
+            if (creative._pendingVrTrigger && vrPanelHoverIdx >= 0) {
+              vrPanelButtons[vrPanelHoverIdx].action();
+              sfx.ring();
+              pulseGamepad(creative._vrRightSrc, 0.45, 35);
+            }
+            creativeGhostHolder.visible = false;
+            creativeRingMarker.visible = false;
+            deleteHoverBox.visible = false;
+            creative.hoveredItemId = null;
+            creative.hoveredPlacePos = null;
+          } else {
+            vrPanelDot.visible = false;
+            if (vrPanelHoverIdx !== -1) {
+              vrPanelHoverIdx = -1;
+              drawVrCreativePanel();
+            }
+          }
+        } else {
+          vrPanelDot.visible = false;
+        }
+
+        if (!hitPanel) {
+          const customHits = creativeRaycaster.intersectObjects(customWorldGroup.children, true);
+          let foundId = null;
+          let foundCustomHit = null;
+          for (const h of customHits) {
+            let cur = h.object;
+            while (cur && cur !== customWorldGroup) {
+              if (cur.userData && cur.userData.creativeId) {
+                foundId = cur.userData.creativeId;
+                foundCustomHit = h;
+                break;
+              }
+              cur = cur.parent;
+            }
+            if (foundId !== null) break;
+          }
+          creative.hoveredItemId = foundId;
+
+          const worldHits = creativeRaycaster.intersectObjects([worldGroup, customWorldGroup], true);
+          const pf = getCreativePrefab(creative.selectedPrefab);
+          let basePos = null;
+          if (worldHits.length > 0 && worldHits[0].distance <= 170) {
+            basePos = worldHits[0].point.clone();
+          } else {
+            basePos = creativeRaycaster.ray.origin.clone().addScaledVector(creativeRaycaster.ray.direction, creative.airDist);
+            if (creative.gridSnap) basePos.y = Math.round(basePos.y * 2) * 0.5;
+          }
+          basePos.x = snapCoord(basePos.x);
+          basePos.z = snapCoord(basePos.z);
+
+          const placePos = basePos.clone();
+          placePos.y += pf.lift * creative.scale;
+          creative.hoveredPlacePos = placePos;
+
+          const showDeleteHighlight = Boolean(foundId && (creative.deleteMode || (session && creative._vrRightSrc)));
+          if (creative.deleteMode && foundId && creativeCustomMeshes.has(foundId)) {
+            deleteHoverBox.box.setFromObject(creativeCustomMeshes.get(foundId));
+            deleteHoverBox.visible = true;
+            creativeGhostHolder.visible = false;
+            creativeRingMarker.visible = false;
+          } else {
+            if (foundId && creativeCustomMeshes.has(foundId)) {
+              deleteHoverBox.box.setFromObject(creativeCustomMeshes.get(foundId));
+              deleteHoverBox.visible = true;
+            } else {
+              deleteHoverBox.visible = false;
+            }
+            updateCreativeGhostVisual();
+            creativeGhostHolder.visible = true;
+            creativeGhostHolder.position.copy(placePos);
+            creativeRingMarker.visible = true;
+            creativeRingMarker.position.set(placePos.x, basePos.y + 0.05, placePos.z);
+            creativeRingMarker.scale.setScalar(creative.scale);
+          }
+
+          // Phone Tool Beam Line
+          const beamStart = vrRightOrigin
+            ? vrRightOrigin
+            : camera.localToWorld(new THREE.Vector3(0.32, -0.22, -0.45));
+          const beamEnd = (creative.deleteMode && foundCustomHit) ? foundCustomHit.point : placePos;
+          phoneBeamLine.visible = true;
+          phoneBeamMat.color.setHex(creative.deleteMode ? 0xff2e54 : 0x00f0ff);
+          const posAttr = phoneBeamLine.geometry.attributes.position;
+          posAttr.setXYZ(0, beamStart.x, beamStart.y, beamStart.z);
+          posAttr.setXYZ(1, beamEnd.x, beamEnd.y, beamEnd.z);
+          posAttr.needsUpdate = true;
+
+          if (session) {
+            if (creative._pendingVrGrip && foundId) {
+              deleteCreativeItemById(foundId);
+              pulseGamepad(creative._vrRightSrc, 0.7, 50);
+            } else if (creative._pendingVrTrigger) {
+              if (creative.deleteMode) {
+                if (foundId) {
+                  deleteCreativeItemById(foundId);
+                  pulseGamepad(creative._vrRightSrc, 0.7, 50);
+                }
+              } else {
+                placeCreativeItemAt(placePos);
+                pulseGamepad(creative._vrRightSrc, 0.45, 35);
+              }
+            }
+          }
+        }
+        creative._pendingVrTrigger = false;
+        creative._pendingVrGrip = false;
+
+        skyDome.position.copy(playerRig.position);
+        horizonHills.position.set(playerRig.position.x, 0, playerRig.position.z);
+        valleyMesh.position.set(Math.floor(playerRig.position.x / 60) * 60, 0, Math.floor(playerRig.position.z / 60) * 60);
+        waterMesh.position.x = playerRig.position.x;
+        waterMesh.position.z = playerRig.position.z;
+        dirLight.position.set(playerRig.position.x + 35, playerRig.position.y + 65, playerRig.position.z + 25);
+        dirLight.target.position.copy(playerRig.position);
+
+        drawVrHud();
+        if (!session) {
+          const pf = getCreativePrefab(creative.selectedPrefab);
+          document.getElementById('hud2d-stats').textContent =
+            `CREATIVE | ${pf.label.toUpperCase()} | ${creative.rotDeg}° | ${creative.scale.toFixed(1)}x | ${creative.items.length} PROPS`;
+        }
+        renderer.render(scene, camera);
+        return;
+      }
+
+      vrCreativePanel.visible = false;
+      vrPanelDot.visible = false;
+      creativeGhostHolder.visible = false;
+      creativeRingMarker.visible = false;
+      phoneBeamLine.visible = false;
+      deleteHoverBox.visible = false;
 
       const useVignette = document.getElementById('opt-vignette').checked;
       const useHorizon = document.getElementById('opt-horizon').checked;
@@ -3676,6 +5076,15 @@
                   state.baseYaw = euler.y;
                   state.vrYawCalib = euler.y;
                 }
+              }
+              if (src.handedness === 'left' && creative.hasUsedCreative) {
+                const lStickClick = Boolean(gp.buttons[3]?.pressed);
+                if (lStickClick && !creative.vrPrev.lStickClick) {
+                  creative.vrPrev.lStickClick = true;
+                  enterCreativeBuild(true);
+                  return;
+                }
+                creative.vrPrev.lStickClick = lStickClick;
               }
             }
           }
@@ -3992,6 +5401,19 @@
         const smpNew = sampleTrack(state.s);
         if (smpNew.isBoost) { state.boostPadT = 0.7; state.boostEnergy = Math.min(1, state.boostEnergy + 0.12); }
 
+        // Check custom Creative Dash Pads
+        if (customPlayBridges.pads.length > 0) {
+          const curWorldPos = smpNew.pos.clone().addScaledVector(smpNew.right, state.lat).addScaledVector(smpNew.up, state.heightAbove);
+          for (const cp of customPlayBridges.pads) {
+            if (curWorldPos.distanceTo(cp.pos) < cp.radius) {
+              if (state.boostPadT <= 0.1) sfx.boost();
+              state.boostPadT = 0.85;
+              state.boostEnergy = Math.min(1, state.boostEnergy + 0.35);
+              state.speed = Math.max(state.speed, 46);
+            }
+          }
+        }
+
         // Check Rail_Path_Col_622.glb grind rail attachment
         let matchedRail = null;
         for (const r of zone.rails) {
@@ -4004,9 +5426,34 @@
             }
           }
         }
+        // Check custom Creative Grind Rails (world-space 3D segment snap)
+        let matchedCustomRail = null;
+        if (!matchedRail && customPlayBridges.rails.length > 0) {
+          const curWorldPos = smpNew.pos.clone().addScaledVector(smpNew.right, state.lat).addScaledVector(smpNew.up, state.heightAbove);
+          const segVec = new THREE.Vector3();
+          const ptVec = new THREE.Vector3();
+          for (const cr of customPlayBridges.rails) {
+            segVec.subVectors(cr.pB, cr.pA);
+            const lenSq = segVec.lengthSq();
+            if (lenSq < 0.01) continue;
+            ptVec.subVectors(curWorldPos, cr.pA);
+            const proj = THREE.MathUtils.clamp(ptVec.dot(segVec) / lenSq, 0, 1);
+            if (proj > 0.02 && proj < 0.98) {
+              const closest = cr.pA.clone().addScaledVector(segVec, proj);
+              const horizD = Math.hypot(curWorldPos.x - closest.x, curWorldPos.z - closest.z);
+              const vertD = curWorldPos.y - closest.y;
+              if (horizD <= 1.85 && vertD >= -1.2 && vertD <= 1.6 && state.vVel <= 5.0) {
+                matchedCustomRail = { rail: cr, closest };
+                break;
+              }
+            }
+          }
+        }
+
         if (matchedRail) {
           state.isGrinding = true;
           state.activeRail = matchedRail;
+          state.activeCustomRail = null;
           state.grounded = true;
           state.airDashUsed = false;
           state.isStomping = false;
@@ -4021,10 +5468,30 @@
             spawnBurst(smpNew.pos.clone().addScaledVector(smpNew.right, state.lat).addScaledVector(smpNew.up, matchedRail.lift), 0x26ebff, 2);
             pulseGamepad(leftSrc, 0.18, 18); pulseGamepad(rightSrc, 0.18, 18);
           }
+        } else if (matchedCustomRail) {
+          state.isGrinding = true;
+          state.activeRail = null;
+          state.activeCustomRail = matchedCustomRail.rail;
+          state.grounded = true;
+          state.airDashUsed = false;
+          state.isStomping = false;
+          state.vVel = 0;
+          const ti = findClosestTrackSample(matchedCustomRail.closest);
+          state.lat = THREE.MathUtils.lerp(state.lat, ti.lat, Math.min(1, dt * 14));
+          state.heightAbove = Math.max(0.2, ti.lift);
+          state.score += Math.round(dt * 45);
+          state.grindSfxT -= dt;
+          if (state.grindSfxT <= 0) {
+            state.grindSfxT = 0.09;
+            sfx.grindTick();
+            spawnBurst(matchedCustomRail.closest, 0x26ebff, 2);
+            pulseGamepad(leftSrc, 0.18, 18); pulseGamepad(rightSrc, 0.18, 18);
+          }
         } else {
           if (state.isGrinding) {
             state.isGrinding = false;
             state.activeRail = null;
+            state.activeCustomRail = null;
             state.grounded = false;
             state.vVel = 5.5;
           }
@@ -4046,6 +5513,35 @@
               state.grounded = true;
               onRamp = true;
               break;
+            }
+          }
+
+          // Check custom Creative Launch Ramps (world-space)
+          if (!onRamp && customPlayBridges.ramps.length > 0) {
+            const curWorldPos = smpNew.pos.clone().addScaledVector(smpNew.right, state.lat).addScaledVector(smpNew.up, state.heightAbove);
+            for (const cr of customPlayBridges.ramps) {
+              const rel = curWorldPos.clone().sub(cr.pos);
+              const invRot = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -cr.rotY);
+              rel.applyQuaternion(invRot);
+              const hw = 2.0 * cr.scale;
+              const hLen = 4.2 * cr.scale;
+              if (Math.abs(rel.x) <= hw && rel.z >= -hLen && rel.z <= hLen && rel.y >= -1.0 && rel.y <= 3.6 * cr.scale) {
+                const frac = THREE.MathUtils.clamp((hLen - rel.z) / (hLen * 2), 0, 1);
+                const targetLift = Math.pow(frac, 1.2) * (2.8 * cr.scale);
+                const worldTargetY = cr.pos.y + targetLift;
+                const trackGroundY = smpNew.pos.y;
+                state.heightAbove = Math.max(state.heightAbove, worldTargetY - trackGroundY);
+                if (frac > 0.85 && state.speed > 10) {
+                  state.grounded = false;
+                  state.vVel = Math.max(state.vVel, 16.5 * Math.sqrt(cr.scale));
+                  state.speed = Math.max(state.speed, 32);
+                  sfx.spring();
+                } else {
+                  state.grounded = true;
+                }
+                onRamp = true;
+                break;
+              }
             }
           }
 
@@ -4330,13 +5826,16 @@
     const statusEl = document.getElementById('xr-status');
     const btnVr = document.getElementById('btn-enter-vr');
     const btnFlat = document.getElementById('btn-play-flat');
+    const btnCreative = document.getElementById('btn-creative');
     const overlay = document.getElementById('overlay');
     const hud2d = document.getElementById('hud2d');
+    let vrSupported = false;
 
     if (navigator.xr) {
       navigator.xr.isSessionSupported('immersive-vr').then((ok) => {
+        vrSupported = ok;
         statusEl.textContent = ok
-          ? 'Quest 3S WebXR Ready — Tap ENTER QUEST 3S VR for full 360° 6DoF tracking!'
+          ? 'Quest 3S WebXR Ready — Tap ENTER QUEST 3S VR or CREATIVE BUILDER!'
           : 'WebXR headset not detected here — use 2D Preview Mode or open in Meta Quest Browser.';
         statusEl.style.color = ok ? '#1ae066' : '#ffd600';
         btnVr.disabled = !ok;
@@ -4352,6 +5851,8 @@
         document.querySelectorAll('.zone-btn').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         state.zoneId = btn.dataset.zone;
+        loadCreativeItems(state.zoneId);
+        populateWorld(state.zoneId);
       });
     });
 
@@ -4361,6 +5862,7 @@
 
     btnVr.addEventListener('click', async () => {
       sfx.unlock();
+      state.creativeMode = false;
       resetRun(state.zoneId);
       state.playing = true;
       overlay.style.display = 'none';
@@ -4368,8 +5870,7 @@
         optionalFeatures: ['local-floor', 'bounded-floor']
       });
       session.addEventListener('end', () => {
-        state.playing = false;
-        overlay.style.display = 'flex';
+        exitToMainMenu();
       });
       renderer.xr.setReferenceSpaceType('local-floor');
       renderer.xr.setSession(session);
@@ -4377,17 +5878,162 @@
 
     btnFlat.addEventListener('click', () => {
       sfx.unlock();
-      resetRun(state.zoneId);
-      state.playing = true;
-      overlay.style.display = 'none';
-      hud2d.style.display = 'flex';
+      startPlayFromCreative();
+      document.getElementById('hud2d-creative').textContent = 'BUILD MAP';
+      document.getElementById('hud2d-creative').style.color = '#1ae066';
+    });
+
+    btnCreative.addEventListener('click', async () => {
+      sfx.unlock();
+      if (vrSupported && navigator.xr) {
+        try {
+          const session = await navigator.xr.requestSession('immersive-vr', {
+            optionalFeatures: ['local-floor', 'bounded-floor']
+          });
+          session.addEventListener('end', () => {
+            exitToMainMenu();
+          });
+          renderer.xr.setReferenceSpaceType('local-floor');
+          renderer.xr.setSession(session);
+          enterCreativeBuild(false);
+          creative.vrPanelOpen = true;
+          drawVrCreativePanel();
+          return;
+        } catch (err) {
+          // Fall back cleanly to 2D Creative Builder
+        }
+      }
+      enterCreativeBuild(false);
+    });
+
+    document.getElementById('hud2d-creative').addEventListener('click', () => {
+      if (state.creativeMode) startPlayFromCreative();
+      else enterCreativeBuild(true);
     });
 
     document.getElementById('hud2d-menu').addEventListener('click', () => {
-      state.playing = false;
-      hud2d.style.display = 'none';
-      overlay.style.display = 'flex';
+      exitToMainMenu();
     });
+
+    // Creative Dock Controls
+    document.querySelectorAll('#creative-ui .creative-tabs .c-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setCreativeCategory(btn.dataset.cat));
+    });
+    document.getElementById('c-btn-delete').addEventListener('click', () => toggleCreativeDelete());
+    document.getElementById('c-btn-rot').addEventListener('click', () => adjustCreativeRot(45));
+    document.getElementById('c-btn-scale-dn').addEventListener('click', () => adjustCreativeScale(-0.2));
+    document.getElementById('c-btn-scale-up').addEventListener('click', () => adjustCreativeScale(0.2));
+    document.getElementById('c-btn-snap').addEventListener('click', () => cycleCreativeSnap());
+    document.getElementById('c-btn-air').addEventListener('click', () => adjustCreativeAirDist(6));
+    document.getElementById('c-btn-undo').addEventListener('click', () => undoCreativeAction());
+    document.getElementById('c-btn-clear').addEventListener('click', () => clearCreativeIsland());
+    document.getElementById('c-btn-play').addEventListener('click', () => startPlayFromCreative());
+    document.getElementById('c-btn-toggle-gallery').addEventListener('click', () => {
+      creative.galleryOpen = !creative.galleryOpen;
+      syncCreativeDockUI();
+    });
+    document.getElementById('c-btn-export').addEventListener('click', () => {
+      const payload = JSON.stringify({ zoneId: state.zoneId, version: 1, items: creative.items }, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `virtua-sonic-${state.zoneId}-island.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showCreativeToast(`Exported ${creative.items.length} props!`);
+    });
+    const creativeImportInput = document.getElementById('creative-import-input');
+    document.getElementById('c-btn-import').addEventListener('click', () => creativeImportInput.click());
+    creativeImportInput.addEventListener('change', async (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      try {
+        const txt = await file.text();
+        const parsed = JSON.parse(txt);
+        const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : null);
+        if (!arr) throw new Error('Invalid layout');
+        pushCreativeUndo();
+        creative.items = arr.filter((it) => it && typeof it.prefab === 'string' && Array.isArray(it.pos) && it.pos.length === 3).map((it, idx) => ({
+          id: creative.nextId++,
+          prefab: it.prefab,
+          pos: [Number(it.pos[0]) || 0, Number(it.pos[1]) || 0, Number(it.pos[2]) || 0],
+          rotY: Number(it.rotY) || 0,
+          scale: THREE.MathUtils.clamp(Number(it.scale) || 1.0, 0.25, 5.0)
+        }));
+        saveCreativeItems(state.zoneId);
+        rebuildCustomWorld();
+        injectCreativeGameplayEntities();
+        drawVrCreativePanel();
+        showCreativeToast(`Imported ${creative.items.length} props!`, '#1ae066');
+      } catch (err) {
+        showCreativeToast('Invalid island JSON file', '#ff4a5e');
+      }
+      creativeImportInput.value = '';
+    });
+
+    // 2D Canvas Pointer + Wheel Controls for Creative Builder
+    const glCanvas = document.getElementById('gl-canvas');
+    let pointerDownBtn = -1;
+    glCanvas.addEventListener('contextmenu', (e) => {
+      if (state.playing && state.creativeMode) e.preventDefault();
+    });
+    glCanvas.addEventListener('pointerdown', (e) => {
+      if (!state.playing || !state.creativeMode) return;
+      pointerDownBtn = e.button;
+      creative.draggingLook = true;
+      creative.dragMovedPx = 0;
+      creative.lastMouseX = e.clientX;
+      creative.lastMouseY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!state.playing || !state.creativeMode) return;
+      const rect = glCanvas.getBoundingClientRect();
+      creative.mouseNdc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+      creative.mouseNdc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+      creative.hasPointerMoved = true;
+
+      if (creative.draggingLook) {
+        const dx = e.clientX - creative.lastMouseX;
+        const dy = e.clientY - creative.lastMouseY;
+        creative.dragMovedPx += Math.hypot(dx, dy);
+        creative.lastMouseX = e.clientX;
+        creative.lastMouseY = e.clientY;
+        if (creative.dragMovedPx > 3) {
+          creative.yaw -= dx * 0.0042;
+          creative.pitch = THREE.MathUtils.clamp(creative.pitch - dy * 0.0042, -1.42, 1.42);
+        }
+      }
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (!state.playing || !state.creativeMode) {
+        creative.draggingLook = false;
+        return;
+      }
+      const wasClick = creative.draggingLook && creative.dragMovedPx < 6 && e.target === glCanvas;
+      creative.draggingLook = false;
+      if (!wasClick) return;
+      if (pointerDownBtn === 2) {
+        if (creative.hoveredItemId) deleteCreativeItemById(creative.hoveredItemId);
+      } else if (pointerDownBtn === 0) {
+        if (creative.deleteMode) {
+          if (creative.hoveredItemId) deleteCreativeItemById(creative.hoveredItemId);
+        } else if (creative.hoveredPlacePos) {
+          placeCreativeItemAt(creative.hoveredPlacePos);
+        }
+      }
+      pointerDownBtn = -1;
+    });
+    glCanvas.addEventListener('wheel', (e) => {
+      if (!state.playing || !state.creativeMode) return;
+      e.preventDefault();
+      if (e.altKey) {
+        creative.airDist = THREE.MathUtils.clamp(creative.airDist + (e.deltaY < 0 ? 2 : -2), 5, 60);
+        syncCreativeDockUI();
+      } else {
+        adjustCreativeScale(e.deltaY < 0 ? 0.2 : -0.2);
+      }
+    }, { passive: false });
 
     const optThirdPerson = document.getElementById('opt-third-person');
     const hudViewBtn = document.getElementById('hud2d-view');
@@ -4425,9 +6071,31 @@
 
     window.addEventListener('keydown', (e) => {
       state.keys[e.code] = true;
-      if (e.code === 'KeyV' && !e.repeat) {
+      if (e.repeat) return;
+
+      if (e.code === 'KeyV' && !state.creativeMode) {
         optThirdPerson.checked = !optThirdPerson.checked;
         syncViewBtn();
+      }
+      if (state.playing && e.code === 'KeyP') {
+        if (state.creativeMode) startPlayFromCreative();
+        else enterCreativeBuild(true);
+        return;
+      }
+      if (state.playing && state.creativeMode) {
+        if (e.code === 'KeyR') adjustCreativeRot(45);
+        else if (e.code === 'BracketLeft') adjustCreativeScale(-0.2);
+        else if (e.code === 'BracketRight') adjustCreativeScale(0.2);
+        else if (e.code === 'KeyG') cycleCreativeSnap();
+        else if (e.code === 'KeyZ') undoCreativeAction();
+        else if (e.code === 'KeyX') toggleCreativeDelete();
+        else if (e.code === 'Delete' || e.code === 'Backspace') {
+          if (creative.hoveredItemId) deleteCreativeItemById(creative.hoveredItemId);
+        } else if (e.code === 'Tab') {
+          e.preventDefault();
+          creative.galleryOpen = !creative.galleryOpen;
+          syncCreativeDockUI();
+        }
       }
     });
     window.addEventListener('keyup', (e) => { state.keys[e.code] = false; });
