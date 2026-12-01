@@ -1611,16 +1611,19 @@ class SonicGlRenderer(
                 when {
                     isForest && i % 9 == 2 -> {
                         val sideSign = if ((i / 9) % 2 == 0) 1f else -1f
-                        val distOff = a.halfWidth + 5.2f + (i % 4) * 2.0f
-                        val base = a.pos + a.right * (sideSign * distOff) - Vec3(0f, 0.9f, 0f)
-                        if (minDistToTrack(base.x, base.z) >= a.halfWidth + 3.0f) {
+                        val distOff = a.halfWidth + 2.8f + (i % 4) * 1.4f
+                        val edgeOff = a.halfWidth * 1.08f
+                        val beyond = (distOff - edgeOff).coerceAtLeast(0f)
+                        val slopeDrop = if (beyond <= 7.4f) 0.28f + (beyond / 7.4f) * 4.6f else 4.88f + ((beyond - 7.4f) / 14.6f) * 9.9f
+                        val base = a.pos + a.right * (sideSign * distOff) - Vec3(0f, slopeDrop + 0.55f, 0f)
+                        if (base.y > -7.5f && minDistToTrack(base.x, base.z) >= a.halfWidth + 2.4f) {
                             val sTree = sakuraPineGlb
                             if (sTree != null && i % 18 != 2) {
                                 val mat = FloatArray(16)
                                 Matrix.setIdentityM(mat, 0)
                                 Matrix.translateM(mat, 0, base.x, base.y, base.z)
                                 Matrix.rotateM(mat, 0, (i * 47f) % 360f, 0f, 1f, 0f)
-                                val sc = 0.90f + (i % 4) * 0.12f
+                                val sc = 0.85f + (i % 4) * 0.10f
                                 Matrix.scaleM(mat, 0, sc, sc, sc)
                                 val (tr, tg, tb) = if (i % 5 == 0) Triple(0.88f, 0.65f, 1.0f) else Triple(1.0f, 0.76f, 0.90f)
                                 zoneGlbInstances.add(GlbInstance(a.s, sTree, mat, tr, tg, tb, cullHalfSpan = 12f))
@@ -1757,13 +1760,17 @@ class SonicGlRenderer(
                 if (isForest && i % 16 == 8) {
                     sakuraPineGlb?.let { sTree ->
                         val side = if ((i / 16) % 2 == 0) -1f else 1f
-                        val tPos = a.pos + a.right * (side * (a.halfWidth + 11.5f)) - Vec3(0f, 1.6f, 0f)
-                        if (minDistToTrack(tPos.x, tPos.z) >= a.halfWidth + 8.5f) {
+                        val distOff2 = a.halfWidth + 9.5f + (i % 3) * 2.0f
+                        val edgeOff = a.halfWidth * 1.08f
+                        val beyond = (distOff2 - edgeOff).coerceAtLeast(0f)
+                        val slopeDrop = if (beyond <= 7.4f) 0.28f + (beyond / 7.4f) * 4.6f else 4.88f + ((beyond - 7.4f) / 14.6f) * 9.9f
+                        val tPos = a.pos + a.right * (side * distOff2) - Vec3(0f, slopeDrop + 0.65f, 0f)
+                        if (tPos.y > -7.5f && minDistToTrack(tPos.x, tPos.z) >= a.halfWidth + 8.0f) {
                             val mat = FloatArray(16)
                             Matrix.setIdentityM(mat, 0)
                             Matrix.translateM(mat, 0, tPos.x, tPos.y, tPos.z)
                             Matrix.rotateM(mat, 0, (i * 41f) % 360f, 0f, 1f, 0f)
-                            val sc = 1.05f + (i % 3) * 0.12f
+                            val sc = 0.95f + (i % 3) * 0.10f
                             Matrix.scaleM(mat, 0, sc, sc, sc)
                             zoneGlbInstances.add(GlbInstance(a.s, sTree, mat, 1.0f, 0.74f, 0.89f, cullHalfSpan = 14f))
                         }

@@ -1864,6 +1864,13 @@
       return root;
     }
 
+    function wrapNormalizedGlb(root, targetHeight = 1.48, opts = {}) {
+      normalizeGlbModel(root, targetHeight, opts);
+      const pivot = new THREE.Group();
+      pivot.add(root);
+      return pivot;
+    }
+
     function applyDedicatedSonicHands() {
       if (!sonicHandRightTemplate) return;
       while (fpLeftGloveHolder.children.length) fpLeftGloveHolder.remove(fpLeftGloveHolder.children[0]);
@@ -2080,27 +2087,27 @@
         gltfLoader.load(encodeURI('./models/' + file), cb, undefined, () => {});
       };
       load('palm_tree.glb', (gltf) => {
-        palmTreeGlbTemplate = normalizeGlbModel(gltf.scene, 8.6);
+        palmTreeGlbTemplate = wrapNormalizedGlb(gltf.scene, 8.6);
         scheduleWorldRebuild();
       });
       load('motobot.glb', (gltf) => {
-        motobotGlbTemplate = normalizeGlbModel(gltf.scene, 1.25);
+        motobotGlbTemplate = wrapNormalizedGlb(gltf.scene, 1.25);
         scheduleWorldRebuild();
       });
       load('Sonic_Hand_760.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 0.23, { preRotY: Math.PI, centerY: true, byMaxDim: true });
-        applyMaterialStyle(gWrap, { color: 0xf8faff, roughness: 0.28, metalness: 0.06, doubleSide: true });
-        sonicHandRightTemplate = gWrap;
-        sonicHandLeftTemplate = makeXMirroredGlb(gWrap);
+        const pivot = wrapNormalizedGlb(gWrap, 0.23, { preRotY: Math.PI, centerY: true, byMaxDim: true });
+        applyMaterialStyle(pivot, { color: 0xf8faff, roughness: 0.28, metalness: 0.06, doubleSide: true });
+        sonicHandRightTemplate = pivot;
+        sonicHandLeftTemplate = makeXMirroredGlb(pivot);
         applyDedicatedSonicHands();
       });
       load('Cheese_563.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 0.34, { preRotX: -Math.PI / 2, byHeightOnly: true });
-        gWrap.traverse((o) => {
+        const pivot = wrapNormalizedGlb(gWrap, 0.34, { preRotX: -Math.PI / 2, byHeightOnly: true });
+        pivot.traverse((o) => {
           if (o.isMesh) {
             o.material = new THREE.MeshStandardMaterial({
               map: cheeseTex,
@@ -2110,47 +2117,47 @@
             });
           }
         });
-        cheeseTemplate = gWrap;
+        cheeseTemplate = pivot;
         while (cheeseHolder.children.length) cheeseHolder.remove(cheeseHolder.children[0]);
-        cheeseHolder.add(gWrap.clone(true));
+        cheeseHolder.add(pivot.clone(true));
       });
       load('Ring_608.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 1.18, { centerY: true, byHeightOnly: true });
-        applyMaterialStyle(gWrap, { color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.42, roughness: 0.18, metalness: 0.68 });
-        ringGlbTemplate = gWrap;
+        const pivot = wrapNormalizedGlb(gWrap, 1.18, { centerY: true, byHeightOnly: true });
+        applyMaterialStyle(pivot, { color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.42, roughness: 0.18, metalness: 0.68 });
+        ringGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('Spinner_618.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 1.65, { centerY: true, byMaxDim: true });
-        applyMaterialStyle(gWrap, { color: 0xff2e54, emissive: 0x5c0a1c, emissiveIntensity: 0.28, roughness: 0.24, metalness: 0.55 });
-        spinnerGlbTemplate = gWrap;
+        const pivot = wrapNormalizedGlb(gWrap, 1.65, { centerY: true, byMaxDim: true });
+        applyMaterialStyle(pivot, { color: 0xff2e54, emissive: 0x5c0a1c, emissiveIntensity: 0.28, roughness: 0.24, metalness: 0.55 });
+        spinnerGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('enm_eggpawn_HD_638.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 1.80, { byHeightOnly: true });
-        applyMaterialStyle(gWrap, { color: 0xef4e2b, emissive: 0x260804, emissiveIntensity: 0.10, roughness: 0.28, metalness: 0.42 });
-        eggpawnGlbTemplate = gWrap;
+        const pivot = wrapNormalizedGlb(gWrap, 1.80, { byHeightOnly: true });
+        applyMaterialStyle(pivot, { color: 0xef4e2b, emissive: 0x260804, emissiveIntensity: 0.10, roughness: 0.28, metalness: 0.42 });
+        eggpawnGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('enm_beeton_HD.001_624.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 1.38, { centerY: true, byHeightOnly: true });
-        applyMaterialStyle(gWrap, { color: 0x1e88ff, emissive: 0x092458, emissiveIntensity: 0.28, roughness: 0.26, metalness: 0.48 });
-        beetonGlbTemplate = gWrap;
+        const pivot = wrapNormalizedGlb(gWrap, 1.38, { centerY: true, byHeightOnly: true });
+        applyMaterialStyle(pivot, { color: 0x1e88ff, emissive: 0x092458, emissiveIntensity: 0.28, roughness: 0.26, metalness: 0.48 });
+        beetonGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('loop_pHelix1_639.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 1.0, { byHeightOnly: true });
-        gWrap.traverse((o) => {
+        const pivot = wrapNormalizedGlb(gWrap, 1.0, { byHeightOnly: true });
+        pivot.traverse((o) => {
           if (o.isMesh) {
             o.material = new THREE.MeshStandardMaterial({
               map: grassForestPBR.map,
@@ -2162,15 +2169,15 @@
             });
           }
         });
-        loopHelixGlbTemplate = gWrap;
+        loopHelixGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('_degree_ramp_pCylinder1_634.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 1.0, { preRotY: -Math.PI / 2, byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: rampWoodTex, roughness: 0.48, metalness: 0.1, side: THREE.DoubleSide }); });
-        rampGlbTemplate = gWrap;
+        const pivot = wrapNormalizedGlb(gWrap, 1.0, { preRotY: -Math.PI / 2, byHeightOnly: true });
+        pivot.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: rampWoodTex, roughness: 0.48, metalness: 0.1, side: THREE.DoubleSide }); });
+        rampGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('Rail_Path_Col_622.glb', (gltf) => {
@@ -2186,25 +2193,25 @@
       load('SM_Prop_Pillar_01_635.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 5.8, { byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = stoneMasonryMat.clone(); });
-        pillarGlbTemplate = gWrap;
+        const pivot = wrapNormalizedGlb(gWrap, 5.8, { byHeightOnly: true });
+        pivot.traverse((o) => { if (o.isMesh) o.material = stoneMasonryMat.clone(); });
+        pillarGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('SM_Prop_Pillar_Arch_Moss_01_620.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 2.8, { byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = stoneMasonryMat.clone(); });
-        archMossGlbTemplate = gWrap;
+        const pivot = wrapNormalizedGlb(gWrap, 2.8, { byHeightOnly: true });
+        pivot.traverse((o) => { if (o.isMesh) o.material = stoneMasonryMat.clone(); });
+        archMossGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('SM_Prop_Pillar_Broken_02_609.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 3.4, { byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = stoneMasonryMat.clone(); });
-        pillarBrokenGlbTemplate = gWrap;
+        const pivot = wrapNormalizedGlb(gWrap, 3.4, { byHeightOnly: true });
+        pivot.traverse((o) => { if (o.isMesh) o.material = stoneMasonryMat.clone(); });
+        pillarBrokenGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
 
@@ -2237,9 +2244,8 @@
           }
         });
         composite.add(tClone, lClone);
-        // Native SM_Tree_Pine_02 height is ~4.59m; scale uniformly to ~12.5m tall!
-        normalizeGlbModel(composite, 12.5, { byHeightOnly: true });
-        sakuraPineGlbTemplate = composite;
+        // Native SM_Tree_Pine_02 height is ~4.59m; wrap inside outer pivot at ~11.5m tall!
+        sakuraPineGlbTemplate = wrapNormalizedGlb(composite, 11.5, { byHeightOnly: true });
         scheduleWorldRebuild();
       };
       load('SM_Tree_Pine_02_605.glb', (gltf) => {
@@ -2254,8 +2260,8 @@
       load('SM_Prop_Fence_02_615.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 1.45, { preRotY: Math.PI / 2, byHeightOnly: true });
-        gWrap.traverse((o) => {
+        const pivot = wrapNormalizedGlb(gWrap, 1.45, { preRotY: Math.PI / 2, byHeightOnly: true });
+        pivot.traverse((o) => {
           if (o.isMesh) {
             o.material = new THREE.MeshStandardMaterial({
               map: fenceTex,
@@ -2266,14 +2272,14 @@
             });
           }
         });
-        fenceGlbTemplate = gWrap;
+        fenceGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('Rock3_653.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 5.2, { byHeightOnly: true });
-        gWrap.traverse((o) => {
+        const pivot = wrapNormalizedGlb(gWrap, 5.2, { byHeightOnly: true });
+        pivot.traverse((o) => {
           if (o.isMesh) {
             o.material = new THREE.MeshStandardMaterial({
               map: slopeForestPBR.map,
@@ -2284,7 +2290,7 @@
             });
           }
         });
-        rockGlbTemplate = gWrap;
+        rockGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
     }
@@ -2829,11 +2835,11 @@
           const tx = Math.cos(angle) * radius;
           const tz = Math.sin(angle) * radius;
           const ty = calcIslandH(tx, tz);
-          // Only plant firmly on dry meadow hills (well above water at -11.5) & >= 24m clear of all track curves
-          if (ty > -7.5 && minDistToTrack(tx, tz) >= 24.0) {
-            dummy.position.set(tx, ty - 0.8, tz);
+          // Only plant firmly on dry meadow hills (well above water at -11.5) & >= 26m clear of all track curves
+          if (ty > -7.5 && minDistToTrack(tx, tz) >= 26.0) {
+            dummy.position.set(tx, ty - 0.7, tz);
             dummy.rotation.set(0, tRng() * Math.PI * 2, 0);
-            dummy.scale.setScalar(0.88 + tRng() * 0.42);
+            dummy.scale.setScalar(0.85 + tRng() * 0.35);
             dummy.updateMatrix();
             instancedTrees.setMatrixAt(placed, dummy.matrix);
             placed++;
@@ -3031,7 +3037,7 @@
             if (archMossGlbTemplate) {
               const lintel = archMossGlbTemplate.clone(true);
               lintel.position.set(0, 6.2, 0);
-              lintel.scale.set((span * 2.15) / 4.2, 1.2, 1.4);
+              lintel.scale.set((span * 2.15) / 4.9, 1.0, 1.35);
               archGroup.add(lintel);
             }
             archGroup.position.copy(a.pos);
@@ -3050,25 +3056,37 @@
 
             if (isSakura) {
               const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.40, 8), lanternMat);
-              lantern.position.copy(fence.position).add(new THREE.Vector3(0, 1.62, 0));
+              lantern.position.copy(fence.position).addScaledVector(a.up, 1.52);
               worldGroup.add(lantern);
             }
           }
 
-          // Cherry Blossom Trees along meadow edges (with strict track clearance so curves never collide!)
+          const calcSlopeGroundY = (sample, absLat, wx, wz) => {
+            const edge = sample.halfWidth * 1.08;
+            if (absLat <= edge) return sample.pos.y - 0.35 * (absLat / Math.max(0.1, edge));
+            if (absLat <= edge + 5.5) return sample.pos.y - 0.35 - ((absLat - edge) / 5.5) * 6.0;
+            if (absLat <= edge + 15.0) return sample.pos.y - 6.35 - ((absLat - edge - 5.5) / 9.5) * 10.0;
+            return calcIslandH(wx, wz);
+          };
+
+          // Cherry Blossom Trees grounded cleanly on hillside slopes & clear of track curves
           if (isSakura) {
             if (i % 14 === 2) {
               const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
-              const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 5.2 + (i % 3) * 2.0)).add(new THREE.Vector3(0, -0.9, 0));
-              if (minDistToTrack(tPos.x, tPos.z) >= hw + 3.0) {
-                worldGroup.add(createForestTree(tPos, true, 1.1 + (i % 4) * 0.12, i));
+              const latDist = hw + 2.8 + (i % 3) * 1.4;
+              const tPos = a.pos.clone().addScaledVector(a.right, side * latDist);
+              tPos.y = calcSlopeGroundY(a, latDist, tPos.x, tPos.z) - 0.55;
+              if (tPos.y > -9.0 && minDistToTrack(tPos.x, tPos.z) >= hw + 2.4) {
+                worldGroup.add(createForestTree(tPos, true, 0.90 + (i % 4) * 0.10, i));
               }
             }
             if (i % 28 === 16) {
               const side = (Math.floor(i / 28) % 2 === 0) ? -1 : 1;
-              const tPos2 = a.pos.clone().addScaledVector(a.right, side * (hw + 11.5)).add(new THREE.Vector3(0, -1.8, 0));
-              if (minDistToTrack(tPos2.x, tPos2.z) >= hw + 8.5) {
-                worldGroup.add(createForestTree(tPos2, true, 1.25 + (i % 3) * 0.1, i + 7));
+              const latDist2 = hw + 9.5 + (i % 3) * 2.2;
+              const tPos2 = a.pos.clone().addScaledVector(a.right, side * latDist2);
+              tPos2.y = calcSlopeGroundY(a, latDist2, tPos2.x, tPos2.z) - 0.65;
+              if (tPos2.y > -8.5 && minDistToTrack(tPos2.x, tPos2.z) >= hw + 8.0) {
+                worldGroup.add(createForestTree(tPos2, true, 1.0 + (i % 3) * 0.10, i + 7));
               }
             }
           } else if (isCitadel && i % 14 === 2) {
@@ -3082,16 +3100,18 @@
             worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0))));
           }
 
-          // Distant Mossy Canyon Cliff Walls bordering outer valley (strict >= 30m track clearance so cliffs NEVER clip the road!)
+          // Distant Mossy Canyon Cliff Walls bordering outer valley (grounded on terrain, >= 32m clear of road)
           if (rockGlbTemplate && (i % 22 === 6)) {
             for (const side of [-1, 1]) {
               const cliffDist = hw + 34 + ((i * 7) % 10);
-              const rkPos = a.pos.clone().addScaledVector(a.right, side * cliffDist).add(new THREE.Vector3(0, -6.5, 0));
-              if (minDistToTrack(rkPos.x, rkPos.z) < 30.0) continue;
+              const rkPos = a.pos.clone().addScaledVector(a.right, side * cliffDist);
+              const islandY = calcIslandH(rkPos.x, rkPos.z);
+              if (islandY < -11.0 || minDistToTrack(rkPos.x, rkPos.z) < 32.0) continue;
+              rkPos.y = Math.min(a.pos.y - 4.5, islandY) - 1.5;
               const rk = rockGlbTemplate.clone(true);
               rk.position.copy(rkPos);
               rk.rotation.y = (i * 1.1 + side) % (Math.PI * 2);
-              const cliffScale = isSakura ? (2.1 + (i % 3) * 0.45) : (1.5 + (i % 3) * 0.35);
+              const cliffScale = isSakura ? (1.8 + (i % 3) * 0.35) : (1.4 + (i % 3) * 0.30);
               rk.scale.set(cliffScale * 1.1, cliffScale * 1.35, cliffScale * 1.1);
               if (isHyper || isCitadel) {
                 rk.traverse((o) => {
