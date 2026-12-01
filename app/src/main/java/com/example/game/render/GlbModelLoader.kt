@@ -121,6 +121,212 @@ object GlbModelLoader {
         }.getOrNull()
     }
 
+    fun loadCombinedTreeFromAssets(
+        context: Context,
+        trunkAssetPath: String,
+        leavesAssetPath: String,
+        targetHeightMeters: Float = 12.5f,
+        displayName: String = "combined_tree.glb",
+        trunkTintRgb: Triple<Float, Float, Float> = Triple(0.55f, 0.36f, 0.24f),
+        leavesTintRgb: Triple<Float, Float, Float> = Triple(1.0f, 0.72f, 0.88f)
+    ): GlbModel? {
+        return runCatching {
+            val trunkBytes = context.assets.open(trunkAssetPath).use { it.readBytes() }
+            val leavesBytes = context.assets.open(leavesAssetPath).use { it.readBytes() }
+            val trunkRaw = loadFromBytes(
+                bytes = trunkBytes,
+                targetHeightMeters = 1.0f,
+                displayName = trunkAssetPath,
+                normalizeByHeightOnly = true,
+                defaultTintRgb = trunkTintRgb,
+                extractFirstPersonParts = false
+            )
+            val leavesRaw = loadFromBytes(
+                bytes = leavesBytes,
+                targetHeightMeters = 1.0f,
+                displayName = leavesAssetPath,
+                normalizeByHeightOnly = true,
+                defaultTintRgb = leavesTintRgb,
+                extractFirstPersonParts = false
+            )
+            // Compute raw bounds directly so both share the exact same origin and scale
+            val parts = listOf(
+                Triple(trunkBytes, "bark", trunkTintRgb),
+                Triple(leavesBytes, "leaves", leavesTintRgb)
+            )
+            var minX = Float.POSITIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var minZ = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            var maxZ = Float.NEGATIVE_INFINITY
+            val rawBatches = ArrayList<Triple<FloatArray, Int, String>>()
+
+            for ((bytes, forcedMatName, tint) in parts) {
+                if (!isValidGlbHeader(bytes)) continue
+                val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                bb.int; bb.int
+                val totalLen = bb.int.coerceAtMost(bytes.size)
+                var jsonText: String? = null
+                var binBytes = ByteArray(0)
+                while (bb.position() + 8 <= totalLen) {
+                    val chunkLen = bb.int
+                    val chunkType = bb.int
+                    if (chunkLen < 0 || bb.position() + chunkLen > totalLen) break
+                    val chunkData = ByteArray(chunkLen)
+                    bb.get(chunkData)
+                    if (chunkType == CHUNK_JSON) jsonText = String(chunkData, Charsets.UTF_8).trimEnd('\u0000', ' ')
+                    else if (chunkType == CHUNK_BIN) binBytes = chunkData
+                }
+                if (jsonText.isNullOrEmpty() || binBytes.isEmpty()) continue
+                val root = JSONObject(jsonText)
+                val binBuf = ByteBuffer.wrap(binBytes).order(ByteOrder.LITTLE_ENDIAN)
+                val bufferViews = root.optJSONArray("bufferViews") ?: continue
+                val accessors = root.optJSONArray("accessors") ?: continue
+                val meshes = root.optJSONArray("meshes") ?: continue
+                val nodes = root.optJSONArray("nodes") ?: JSONArray()
+
+                fun emitNodeMesh(meshIdx: Int, worldMat: FloatArray) {
+                    if (meshIdx < 0 || meshIdx >= meshes.length()) return
+                    val prims = meshes.getJSONObject(meshIdx).optJSONArray("primitives") ?: return
+                    val normMat = FloatArray(16)
+                    val invMat = FloatArray(16)
+                    if (Matrix.invertM(invMat, 0, worldMat, 0)) Matrix.transposeM(normMat, 0, invMat, 0)
+                    else Matrix.setIdentityM(normMat, 0)
+
+                    for (pIdx in 0 until prims.length()) {
+                        val prim = prims.getJSONObject(pIdx)
+                        if (prim.optInt("mode", 4) != 4) continue
+                        val attrs = prim.optJSONObject("attributes") ?: continue
+                        val posAcc = attrs.optInt("POSITION", -1)
+                        if (posAcc < 0) continue
+                        val posArr = readVec3Accessor(accessors, bufferViews, binBuf, posAcc) ?: continue
+                        val vCount = posArr.size / 3
+                        if (vCount == 0) continue
+                        val normAcc = attrs.optInt("NORMAL", -1)
+                        val normArr = if (normAcc >= 0) readVec3Accessor(accessors, bufferViews, binBuf, normAcc) else null
+                        val uvAcc = attrs.optInt("TEXCOORD_0", -1)
+                        val uvArr = if (uvAcc >= 0) readVec2Accessor(accessors, bufferViews, binBuf, uvAcc) else null
+                        val idxAcc = prim.optInt("indices", -1)
+                        val indices = if (idxAcc >= 0) readIndicesAccessor(accessors, bufferViews, binBuf, idxAcc) ?: IntArray(vCount) { it } else IntArray(vCount) { it }
+                        if (indices.size < 3) continue
+
+                        val tPos = FloatArray(vCount * 3)
+                        val tNrm = FloatArray(vCount * 3)
+                        val tmpIn = FloatArray(4)
+                        val tmpOut = FloatArray(4)
+                        for (i in 0 until vCount) {
+                            tmpIn[0] = posArr[i * 3]; tmpIn[1] = posArr[i * 3 + 1]; tmpIn[2] = posArr[i * 3 + 2]; tmpIn[3] = 1f
+                            Matrix.multiplyMV(tmpOut, 0, worldMat, 0, tmpIn, 0)
+                            tPos[i * 3] = tmpOut[0]; tPos[i * 3 + 1] = tmpOut[1]; tPos[i * 3 + 2] = tmpOut[2]
+                            if (tmpOut[0] < minX) minX = tmpOut[0]; if (tmpOut[0] > maxX) maxX = tmpOut[0]
+                            if (tmpOut[1] < minY) minY = tmpOut[1]; if (tmpOut[1] > maxY) maxY = tmpOut[1]
+                            if (tmpOut[2] < minZ) minZ = tmpOut[2]; if (tmpOut[2] > maxZ) maxZ = tmpOut[2]
+                            if (normArr != null && i * 3 + 2 < normArr.size) {
+                                tmpIn[0] = normArr[i * 3]; tmpIn[1] = normArr[i * 3 + 1]; tmpIn[2] = normArr[i * 3 + 2]; tmpIn[3] = 0f
+                                Matrix.multiplyMV(tmpOut, 0, normMat, 0, tmpIn, 0)
+                                val l = sqrt(tmpOut[0] * tmpOut[0] + tmpOut[1] * tmpOut[1] + tmpOut[2] * tmpOut[2]).coerceAtLeast(1e-5f)
+                                tNrm[i * 3] = tmpOut[0] / l; tNrm[i * 3 + 1] = tmpOut[1] / l; tNrm[i * 3 + 2] = tmpOut[2] / l
+                            }
+                        }
+                        val out = FloatArray(indices.size * 11)
+                        var o = 0
+                        for (idx in indices) {
+                            val safeIdx = idx.coerceIn(0, vCount - 1)
+                            out[o++] = tPos[safeIdx * 3]
+                            out[o++] = tPos[safeIdx * 3 + 1]
+                            out[o++] = tPos[safeIdx * 3 + 2]
+                            if (normArr != null && safeIdx * 3 + 2 < tNrm.size) {
+                                out[o++] = tNrm[safeIdx * 3]; out[o++] = tNrm[safeIdx * 3 + 1]; out[o++] = tNrm[safeIdx * 3 + 2]
+                            } else {
+                                out[o++] = 0f; out[o++] = 1f; out[o++] = 0f
+                            }
+                            out[o++] = tint.first; out[o++] = tint.second; out[o++] = tint.third
+                            if (uvArr != null && safeIdx * 2 + 1 < uvArr.size) {
+                                out[o++] = uvArr[safeIdx * 2]; out[o++] = uvArr[safeIdx * 2 + 1]
+                            } else {
+                                out[o++] = 0f; out[o++] = 0f
+                            }
+                        }
+                        rawBatches.add(Triple(out, indices.size / 3, forcedMatName))
+                    }
+                }
+
+                fun walkNode(nodeIdx: Int, parentMat: FloatArray) {
+                    if (nodeIdx < 0 || nodeIdx >= nodes.length()) return
+                    val node = nodes.getJSONObject(nodeIdx)
+                    val localMat = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+                    val matArr = node.optJSONArray("matrix")
+                    if (matArr != null && matArr.length() == 16) {
+                        for (k in 0 until 16) localMat[k] = matArr.getDouble(k).toFloat()
+                    } else {
+                        node.optJSONArray("translation")?.let { tr ->
+                            if (tr.length() >= 3) Matrix.translateM(localMat, 0, tr.getDouble(0).toFloat(), tr.getDouble(1).toFloat(), tr.getDouble(2).toFloat())
+                        }
+                        node.optJSONArray("rotation")?.let { rot ->
+                            if (rot.length() >= 4) {
+                                val rotM = quatToMatrix(rot.getDouble(0).toFloat(), rot.getDouble(1).toFloat(), rot.getDouble(2).toFloat(), rot.getDouble(3).toFloat())
+                                val tmp = FloatArray(16)
+                                Matrix.multiplyMM(tmp, 0, localMat, 0, rotM, 0)
+                                System.arraycopy(tmp, 0, localMat, 0, 16)
+                            }
+                        }
+                        node.optJSONArray("scale")?.let { sc ->
+                            if (sc.length() >= 3) Matrix.scaleM(localMat, 0, sc.getDouble(0).toFloat(), sc.getDouble(1).toFloat(), sc.getDouble(2).toFloat())
+                        }
+                    }
+                    val worldMat = FloatArray(16)
+                    Matrix.multiplyMM(worldMat, 0, parentMat, 0, localMat, 0)
+                    val meshIdx = node.optInt("mesh", -1)
+                    if (meshIdx >= 0) emitNodeMesh(meshIdx, worldMat)
+                    node.optJSONArray("children")?.let { ch ->
+                        for (c in 0 until ch.length()) walkNode(ch.getInt(c), worldMat)
+                    }
+                }
+
+                val idMat = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+                val scenes = root.optJSONArray("scenes")
+                val sceneIdx = root.optInt("scene", 0)
+                if (scenes != null && sceneIdx in 0 until scenes.length()) {
+                    val rootNodes = scenes.getJSONObject(sceneIdx).optJSONArray("nodes")
+                    if (rootNodes != null) for (i in 0 until rootNodes.length()) walkNode(rootNodes.getInt(i), idMat)
+                } else if (nodes.length() > 0) {
+                    for (i in 0 until nodes.length()) walkNode(i, idMat)
+                } else {
+                    for (i in 0 until meshes.length()) emitNodeMesh(i, idMat)
+                }
+            }
+
+            if (rawBatches.isEmpty() || !minX.isFinite()) return@runCatching trunkRaw ?: leavesRaw
+            val cx = (minX + maxX) * 0.5f
+            val cz = (minZ + maxZ) * 0.5f
+            val totalH = (maxY - minY).coerceAtLeast(0.01f)
+            val normScale = targetHeightMeters / totalH
+            var totalTris = 0
+            val finalPrims = rawBatches.map { (arr, triCount, matName) ->
+                var idx = 0
+                while (idx < arr.size) {
+                    arr[idx] = (arr[idx] - cx) * normScale
+                    arr[idx + 1] = (arr[idx + 1] - minY) * normScale
+                    arr[idx + 2] = (arr[idx + 2] - cz) * normScale
+                    idx += 11
+                }
+                val buf = ByteBuffer.allocateDirect(arr.size * 4)
+                    .order(ByteOrder.nativeOrder())
+                    .asFloatBuffer()
+                    .apply { put(arr); position(0) }
+                totalTris += triCount
+                GlbPrimitiveMesh(buffer = buf, vertexCount = arr.size / 11, bitmap = null, matName = matName)
+            }
+            GlbModel(
+                name = displayName,
+                primitives = finalPrims,
+                totalTriangles = totalTris,
+                boundsSize = Vec3((maxX - minX) * normScale, totalH * normScale, (maxZ - minZ) * normScale)
+            )
+        }.getOrNull()
+    }
+
     fun loadFromStream(
         stream: InputStream,
         targetHeightMeters: Float = 1.48f,

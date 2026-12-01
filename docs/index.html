@@ -972,21 +972,19 @@
       t.anisotropy = 8;
       return t;
     };
-    const ghzGroundGrassTex = loadVirtuaTex('ghz_ground_Grass_238.png', 16, 16);
-    const ghzIslandGrassTex = loadVirtuaTex('ghz_ground_Grass_238.png', 96, 96);
     const rampWoodTex = loadVirtuaTex('ghz_tn1_woodbridgewoodhold_001_dif_255.png', 2, 2);
     const toonBarkTex = loadVirtuaTex('ToonBark_237.png', 2, 2);
-    const treeCutoutTex = loadVirtuaTex('Tree_Cutout_293.png', 1, 1, false);
+    const treeCutoutTex = loadVirtuaTex('Tree_Cutout_293.png', 1, 1, true);
     const fenceTex = loadVirtuaTex('Fence_LOD_285.png', 1, 1, false);
     const pillarTex = loadVirtuaTex('qua_o_ty1_piller02_292.png', 1, 2);
     const sonicShoesTex = loadVirtuaTex('chr_sonic_shoes_dif_HD_276.png', 1, 1, false);
     const cheeseTex = loadVirtuaTex('chr_cheese_office_dif_HD_260.png', 1, 1, false);
     const dashPanelTexture = loadVirtuaTex('cmn_metal_ms_dashpanel_pow_282.png', 1, 1);
-    const goalBannerTex = loadVirtuaTex('GOAL_290.png', 1, 1, false);
-    const stageClearTex = loadVirtuaTex('StageClear_228.png', 1, 1, false);
-    const sparkleTex = loadVirtuaTex('Sparkle_283.png', 1, 1, false);
-    const grassTuftTex = loadVirtuaTex('cartoon-grass-transparent-3_BW_2_273.png', 1, 1, false);
-    const lanternTex = loadVirtuaTex('qua_b_ty1_lantern02_279.png', 1, 1, false);
+    const goalBannerTex = loadVirtuaTex('GOAL_290.png', 1, 1, true);
+    const stageClearTex = loadVirtuaTex('StageClear_228.png', 1, 1, true);
+    const sparkleTex = loadVirtuaTex('Sparkle_283.png', 1, 1, true);
+    const grassTuftTex = loadVirtuaTex('cartoon-grass-transparent-3_BW_2_273.png', 1, 1, true);
+    const lanternTex = loadVirtuaTex('qua_b_ty1_lantern02_279.png', 1, 1, true);
 
     // ---------------- SMOOTH HIGH-RES TRACK BUILDER ----------------
     function buildZone(zoneId) {
@@ -1334,15 +1332,15 @@
 
       // Sakura-specific entities: Cream NPC, Cheese rescue goal companion, and weathered broken meadow fences
       if (isSakuraZone) {
-        const creamStart = sampleAt(26);
+        const creamStart = sampleAt(28);
         entities.push({
           id: nextId++,
           type: 'npc',
           npcKind: 'cream',
-          s: 26,
-          lat: 3.2,
+          s: 28,
+          lat: 4.8,
           lift: 0,
-          pos: creamStart.pos.clone().addScaledVector(creamStart.right, 3.2),
+          pos: creamStart.pos.clone().addScaledVector(creamStart.right, 4.8),
           dead: false
         });
         const cheeseSpot = sampleAt(length - 26);
@@ -1361,9 +1359,9 @@
           type: 'npc',
           npcKind: 'cream',
           s: length - 26,
-          lat: -2.8,
+          lat: -4.2,
           lift: 0,
-          pos: creamEnd.pos.clone().addScaledVector(creamEnd.right, -2.8),
+          pos: creamEnd.pos.clone().addScaledVector(creamEnd.right, -4.2),
           dead: false
         });
         for (let fs = 65; fs < length - 80; fs += 95) {
@@ -1577,25 +1575,6 @@
     camera.add(speedLinesGroup);
 
     const boostUniforms = { uAlpha: { value: 0 }, uTime: { value: 0 } };
-    const boostAuraMat = new THREE.ShaderMaterial({
-      uniforms: boostUniforms,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      vertexShader: `varying vec2 vUv; varying vec3 vNormalV; void main() { vUv = uv; vNormalV = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `uniform float uAlpha; uniform float uTime; varying vec2 vUv; varying vec3 vNormalV;
-        void main() {
-          float rim = pow(1.0 - abs(vNormalV.z), 1.8);
-          float streak = 0.55 + 0.45 * sin(vUv.y * 24.0 + uTime * 18.0);
-          float fade = smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.1, vUv.y);
-          gl_FragColor = vec4(vec3(0.15, 0.90, 1.0), uAlpha * rim * streak * fade);
-        }`
-    });
-    const boostAuraCone = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.7, 32, 8, true), boostAuraMat);
-    boostAuraCone.rotation.x = Math.PI / 2;
-    boostAuraCone.position.set(0, -0.05, -0.95);
-    camera.add(boostAuraCone);
 
     // Smooth Glowing Fresnel Spin Ball Shell (Zero Wireframe Triangles!)
     const spinUniforms = { uAlpha: { value: 0 }, uTime: { value: 0 } };
@@ -1771,15 +1750,14 @@
     let beetonGlbTemplate = null;
     let loopHelixGlbTemplate = null;
     let rampGlbTemplate = null;
-    let railVisualGlbTemplate = null;
-    let railVisualSegLen = 2.0;
     let railColHalfWidth = 0.65;
     let railColHeight = 0.45;
     let pillarGlbTemplate = null;
     let archMossGlbTemplate = null;
     let pillarBrokenGlbTemplate = null;
-    let toonTreeGlbTemplate = null;
-    let sakuraTreeGlbTemplate = null;
+    let sakuraPineGlbTemplate = null;
+    let pineTrunkPart = null;
+    let pineLeavesPart = null;
     let fenceGlbTemplate = null;
     let rockGlbTemplate = null;
     let worldRebuildTimer = null;
@@ -2121,8 +2099,17 @@
       load('Cheese_563.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 0.44, { preRotX: -Math.PI / 2, byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: cheeseTex, roughness: 0.28, metalness: 0.12 }); });
+        normalizeGlbModel(gWrap, 0.34, { preRotX: -Math.PI / 2, byHeightOnly: true });
+        gWrap.traverse((o) => {
+          if (o.isMesh) {
+            o.material = new THREE.MeshStandardMaterial({
+              map: cheeseTex,
+              color: 0x8ae2ff,
+              roughness: 0.38,
+              metalness: 0.08
+            });
+          }
+        });
         cheeseTemplate = gWrap;
         while (cheeseHolder.children.length) cheeseHolder.remove(cheeseHolder.children[0]);
         cheeseHolder.add(gWrap.clone(true));
@@ -2147,7 +2134,7 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         normalizeGlbModel(gWrap, 1.80, { byHeightOnly: true });
-        applyMaterialStyle(gWrap, { color: 0xff4624, emissive: 0x3b0b04, emissiveIntensity: 0.16, roughness: 0.34, metalness: 0.32 });
+        applyMaterialStyle(gWrap, { color: 0xef4e2b, emissive: 0x260804, emissiveIntensity: 0.10, roughness: 0.28, metalness: 0.42 });
         eggpawnGlbTemplate = gWrap;
         scheduleWorldRebuild();
       });
@@ -2163,7 +2150,18 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         normalizeGlbModel(gWrap, 1.0, { byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: ghzGroundGrassTex, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }); });
+        gWrap.traverse((o) => {
+          if (o.isMesh) {
+            o.material = new THREE.MeshStandardMaterial({
+              map: grassForestPBR.map,
+              bumpMap: grassForestPBR.bump,
+              bumpScale: 0.22,
+              roughness: 0.72,
+              metalness: 0.08,
+              side: THREE.DoubleSide
+            });
+          }
+        });
         loopHelixGlbTemplate = gWrap;
         scheduleWorldRebuild();
       });
@@ -2171,20 +2169,8 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         normalizeGlbModel(gWrap, 1.0, { preRotY: -Math.PI / 2, byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: rampWoodTex, roughness: 0.35, metalness: 0.2, side: THREE.DoubleSide }); });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: rampWoodTex, roughness: 0.48, metalness: 0.1, side: THREE.DoubleSide }); });
         rampGlbTemplate = gWrap;
-        scheduleWorldRebuild();
-      });
-      load('Rail_Path_Visual_643.glb', (gltf) => {
-        const gWrap = new THREE.Group();
-        gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 0.32, { preRotX: -Math.PI / 2, centerY: true, byHeightOnly: true });
-        applyMaterialStyle(gWrap, { color: 0x26ebff, emissive: 0x064f6e, emissiveIntensity: 0.35, roughness: 0.20, metalness: 0.78 });
-        const box = new THREE.Box3().setFromObject(gWrap);
-        const sz = new THREE.Vector3();
-        box.getSize(sz);
-        railVisualSegLen = Math.max(0.5, sz.z);
-        railVisualGlbTemplate = gWrap;
         scheduleWorldRebuild();
       });
       load('Rail_Path_Col_622.glb', (gltf) => {
@@ -2201,7 +2187,7 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         normalizeGlbModel(gWrap, 5.8, { byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.75, metalness: 0.1 }); });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = stoneMasonryMat.clone(); });
         pillarGlbTemplate = gWrap;
         scheduleWorldRebuild();
       });
@@ -2209,63 +2195,66 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         normalizeGlbModel(gWrap, 2.8, { byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.75, metalness: 0.1 }); });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = stoneMasonryMat.clone(); });
         archMossGlbTemplate = gWrap;
         scheduleWorldRebuild();
       });
       load('SM_Prop_Pillar_Broken_02_609.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 3.6, { byHeightOnly: true });
-        gWrap.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ map: pillarTex, roughness: 0.78, metalness: 0.1 }); });
+        normalizeGlbModel(gWrap, 3.4, { byHeightOnly: true });
+        gWrap.traverse((o) => { if (o.isMesh) o.material = stoneMasonryMat.clone(); });
         pillarBrokenGlbTemplate = gWrap;
         scheduleWorldRebuild();
       });
-      load('ToonTree (UnityEngine.Material)_598.glb', (gltf) => {
-        const gWrap = new THREE.Group();
-        gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 13.5, { byMaxDim: true });
-        gWrap.traverse((o) => {
+
+      const tryBuildSakuraPineTemplate = () => {
+        if (!pineTrunkPart || !pineLeavesPart) return;
+        const composite = new THREE.Group();
+        const tClone = pineTrunkPart.clone(true);
+        const lClone = pineLeavesPart.clone(true);
+        tClone.traverse((o) => {
           if (o.isMesh) {
-            const mName = (o.material?.name || o.name || '').toLowerCase();
-            const isBark = mName.includes('bark') || mName.includes('trunk');
             o.material = new THREE.MeshStandardMaterial({
-              map: isBark ? toonBarkTex : treeCutoutTex,
-              roughness: 0.75,
-              transparent: !isBark,
-              alphaTest: isBark ? 0 : 0.4,
-              side: THREE.DoubleSide
+              map: toonBarkTex,
+              color: 0x6f4a32,
+              roughness: 0.88
             });
+            o.castShadow = true;
+            o.receiveShadow = true;
           }
         });
-        toonTreeGlbTemplate = gWrap;
-        scheduleWorldRebuild();
-      });
-      load('PolygonNature_Leaves_Pine_Pink (UnityEngine.Material) 3_593.glb', (gltf) => {
-        const gWrap = new THREE.Group();
-        gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 12.0, { byMaxDim: true });
-        gWrap.traverse((o) => {
+        lClone.traverse((o) => {
           if (o.isMesh) {
-            const mName = (o.material?.name || o.name || '').toLowerCase();
-            const isBark = mName.includes('bark') || mName.includes('trunk');
             o.material = new THREE.MeshStandardMaterial({
-              map: isBark ? toonBarkTex : treeCutoutTex,
-              color: isBark ? 0xffffff : 0xf4a6d7,
-              roughness: 0.70,
-              transparent: !isBark,
-              alphaTest: isBark ? 0 : 0.4,
+              map: sakuraLeafTex,
+              color: 0xffb8df,
+              roughness: 0.65,
               side: THREE.DoubleSide
             });
+            o.castShadow = true;
+            o.receiveShadow = true;
           }
         });
-        sakuraTreeGlbTemplate = gWrap;
+        composite.add(tClone, lClone);
+        // Native SM_Tree_Pine_02 height is ~4.59m; scale uniformly to ~12.5m tall!
+        normalizeGlbModel(composite, 12.5, { byHeightOnly: true });
+        sakuraPineGlbTemplate = composite;
         scheduleWorldRebuild();
+      };
+      load('SM_Tree_Pine_02_605.glb', (gltf) => {
+        pineTrunkPart = gltf.scene;
+        tryBuildSakuraPineTemplate();
       });
+      load('SM_Tree_Pine_02_Leaves_649.glb', (gltf) => {
+        pineLeavesPart = gltf.scene;
+        tryBuildSakuraPineTemplate();
+      });
+
       load('SM_Prop_Fence_02_615.glb', (gltf) => {
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
-        normalizeGlbModel(gWrap, 1.55, { preRotY: Math.PI / 2, byHeightOnly: true });
+        normalizeGlbModel(gWrap, 1.45, { preRotY: Math.PI / 2, byHeightOnly: true });
         gWrap.traverse((o) => {
           if (o.isMesh) {
             o.material = new THREE.MeshStandardMaterial({
@@ -2284,7 +2273,17 @@
         const gWrap = new THREE.Group();
         gWrap.add(gltf.scene);
         normalizeGlbModel(gWrap, 5.2, { byHeightOnly: true });
-        applyMaterialStyle(gWrap, { color: 0x8a7968, roughness: 0.88, metalness: 0.04 });
+        gWrap.traverse((o) => {
+          if (o.isMesh) {
+            o.material = new THREE.MeshStandardMaterial({
+              map: slopeForestPBR.map,
+              bumpMap: slopeForestPBR.bump,
+              bumpScale: 0.4,
+              color: 0x9aa896,
+              roughness: 0.90
+            });
+          }
+        });
         rockGlbTemplate = gWrap;
         scheduleWorldRebuild();
       });
@@ -2391,32 +2390,51 @@
 
     function createCreamStandIn(pos, rightVec) {
       const g = new THREE.Group();
-      const creamFur = new THREE.MeshStandardMaterial({ color: 0xfff2d6, roughness: 0.6 });
-      const orangeAccent = new THREE.MeshStandardMaterial({ color: 0xff8a3d, roughness: 0.5 });
-      const dressMat = new THREE.MeshStandardMaterial({ color: 0xff6b9d, roughness: 0.55 });
+      const creamFur = new THREE.MeshStandardMaterial({ color: 0xfff3dc, roughness: 0.52 });
+      const orangeAccent = new THREE.MeshStandardMaterial({ color: 0xff7e30, roughness: 0.45 });
+      const collarMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42 });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x2a1c14, roughness: 0.25 });
+      const tieMat = new THREE.MeshStandardMaterial({ color: 0x3898ff, roughness: 0.4 });
 
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.55, 8, 12), dressMat);
-      body.position.y = 0.55;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 16), creamFur);
-      head.position.y = 1.15;
-      const earL = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.28, 6, 8), creamFur);
-      earL.position.set(-0.18, 1.62, 0); earL.rotation.z = 0.25;
-      const earR = earL.clone(); earR.position.x = 0.18; earR.rotation.z = -0.25;
-      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), orangeAccent);
-      tuft.position.set(0, 1.42, 0.12);
-      
-      g.add(body, head, earL, earR, tuft);
+      const dress = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.62, 16), orangeAccent);
+      dress.position.y = 0.48;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.04, 8, 16), collarMat);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 0.78;
+      const tie = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), tieMat);
+      tie.position.set(0, 0.74, 0.18);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), creamFur);
+      head.position.y = 1.05;
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), eyeMat);
+      eyeL.position.set(-0.10, 1.08, 0.24);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.10;
+      const earL = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.34, 8, 10), creamFur);
+      earL.position.set(-0.19, 1.30, -0.05); earL.rotation.set(0.35, 0, 0.38);
+      const earR = earL.clone(); earR.position.x = 0.19; earR.rotation.z = -0.38;
+      const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.12, 6, 8), orangeAccent);
+      shoeL.rotation.x = Math.PI / 2; shoeL.position.set(-0.11, 0.08, 0.04);
+      const shoeR = shoeL.clone(); shoeR.position.x = 0.11;
+
+      g.add(dress, collar, tie, head, eyeL, eyeR, earL, earR, shoeL, shoeR);
       g.position.copy(pos);
-      g.lookAt(pos.clone().add(rightVec)); 
+      g.lookAt(pos.clone().sub(rightVec));
       return g;
     }
 
     function createForestTree(pos, isSakura, scale = 1.0, seed = 0) {
-      if (isSakura && sakuraTreeGlbTemplate) {
-        const tree = sakuraTreeGlbTemplate.clone(true);
+      if (isSakura && sakuraPineGlbTemplate && (seed % 3 !== 0)) {
+        const tree = sakuraPineGlbTemplate.clone(true);
         tree.position.copy(pos);
         tree.rotation.y = seed * 1.5;
-        tree.scale.multiplyScalar(scale * 1.15);
+        const tintHex = (seed % 5 === 0) ? 0xe0a6ff : (seed % 2 === 0) ? 0xffa8d8 : 0xffc6e6;
+        tree.traverse((o) => {
+          if (o.isMesh && o.material && o.material.transparent) {
+            o.material = o.material.clone();
+            o.material.color.setHex(tintHex);
+          }
+        });
+        tree.scale.multiplyScalar(scale * (0.95 + (seed % 4) * 0.1));
         return tree;
       }
       const tree = new THREE.Group();
@@ -2692,12 +2710,12 @@
 
       // 1. SKY & ATMOSPHERE
       if (isSakura) {
-        skyUniforms.topColor.value.setHex(0xa865ff);   // Vibrant purple/lavender top
-        skyUniforms.midColor.value.setHex(0xff8ab8);   // Bright pastel sakura pink middle
-        skyUniforms.botColor.value.setHex(0xffebf2);   // Soft white-pink horizon
-        scene.fog.color.setHex(0xffd1e8);              // Soft pale-pink distance fog
-        scene.fog.density = 0.00075;
-        waterMat.color.setHex(0xff66a6);               // Pink ocean
+        skyUniforms.topColor.value.setHex(0x7ca8f8);   // Soft periwinkle sky blue top
+        skyUniforms.midColor.value.setHex(0xf7b2d9);   // Dreamy pastel sakura pink mid
+        skyUniforms.botColor.value.setHex(0xffeaf4);   // Soft cream-blossom horizon
+        scene.fog.color.setHex(0xf4d6e8);              // Gentle blush mist fog
+        scene.fog.density = 0.0011;
+        waterMat.color.setHex(0x4ba5e8);               // Serene azure sky-lit water
       } else if (isHyper) {
         skyUniforms.topColor.value.setHex(0x3a105c);
         skyUniforms.midColor.value.setHex(0xe85a34);
@@ -2722,17 +2740,30 @@
       }
       refreshSkyEnv();
 
-      // 2. THE GIANT FLOATING ISLAND BASE (Wide rolling meadow valley + coastal cliffs)
+      // Precompute fast 2D distance check to track spline so valley props/trees/cliffs NEVER clip into the road!
+      const minDistToTrack = (wx, wz) => {
+        let bestSq = Infinity;
+        for (let k = 0; k < zone.samples.length; k += 4) {
+          const sp = zone.samples[k].pos;
+          const dx = wx - sp.x;
+          const dz = wz - sp.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < bestSq) bestSq = dSq;
+        }
+        return Math.sqrt(bestSq);
+      };
+
+      // 2. THE GIANT FLOATING ISLAND BASE (Lush rolling meadow valley + coastal slopes)
       const islandGeo = new THREE.PlaneGeometry(2400, 2400, 128, 128);
       islandGeo.rotateX(-Math.PI / 2);
       const vPos = islandGeo.attributes.position;
       const calcIslandH = (vx, vz) => {
         const dist = Math.hypot(vx, vz);
-        let h = -12.8 + Math.sin(vx * 0.015) * Math.cos(vz * 0.015) * 14.0 + Math.sin(vx * 0.04 + vz * 0.03) * 4.0;
-        if (dist > 400) {
-          h -= (dist - 400) * 0.15;
+        let h = -12.4 + Math.sin(vx * 0.015) * Math.cos(vz * 0.015) * 12.0 + Math.sin(vx * 0.04 + vz * 0.03) * 3.5;
+        if (dist > 440) {
+          h -= (dist - 440) * 0.14;
         } else {
-          h += Math.max(0, (dist - 200) * 0.05);
+          h += Math.max(0, (dist - 190) * 0.045);
         }
         return h;
       };
@@ -2744,7 +2775,7 @@
       islandGeo.computeVertexNormals();
 
       const islandMat = new THREE.MeshStandardMaterial({
-        map: isSakura ? ghzIslandGrassTex : isHyper ? valleyMesaPBR.map : valleyGreenPBR.map,
+        map: isForest ? valleyForestPBR.map : isHyper ? valleyMesaPBR.map : valleyGreenPBR.map,
         bumpMap: isForest ? valleyForestPBR.bump : isHyper ? valleyMesaPBR.bump : valleyGreenPBR.bump,
         bumpScale: 0.35,
         roughness: 0.88,
@@ -2754,36 +2785,55 @@
       islandMesh.receiveShadow = true;
       worldGroup.add(islandMesh);
 
-      // 3. THE MEGA SAKURA FOREST (600 Instanced Sakura Trees + Dense 3D Grass Tufts)
+      // 3. THE SAKURA VALLEY FOREST (Properly Sized 11-15m Crossed-Card Sakura Pines + 3D Pine Trees + Grounded Grass Tufts)
       if (isSakura) {
-        const treeGeo = new THREE.PlaneGeometry(14, 14);
-        treeGeo.translate(0, 7, 0);
+        // Crossed 2-plane upright Sakura Pine tree template using upright Tree_Cutout_293.png
+        const cardA = new THREE.PlaneGeometry(9.0, 13.5);
+        cardA.translate(0, 6.4, 0);
+        const cardB = cardA.clone().rotateY(Math.PI / 2);
+        const pPos = [];
+        const pNorm = [];
+        const pUv = [];
+        for (const cg of [cardA, cardB]) {
+          const gNonIdx = cg.toNonIndexed();
+          const pa = gNonIdx.attributes.position.array;
+          const na = gNonIdx.attributes.normal.array;
+          const ua = gNonIdx.attributes.uv.array;
+          for (let j = 0; j < pa.length; j++) pPos.push(pa[j]);
+          for (let j = 0; j < na.length; j++) pNorm.push(na[j]);
+          for (let j = 0; j < ua.length; j++) pUv.push(ua[j]);
+        }
+        const crossedTreeGeo = new THREE.BufferGeometry();
+        crossedTreeGeo.setAttribute('position', new THREE.Float32BufferAttribute(pPos, 3));
+        crossedTreeGeo.setAttribute('normal', new THREE.Float32BufferAttribute(pNorm, 3));
+        crossedTreeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pUv, 2));
+
         const treeMat = new THREE.MeshStandardMaterial({
-          map: sakuraLeafTex,
-          alphaTest: 0.4,
+          map: treeCutoutTex,
+          alphaTest: 0.45,
           side: THREE.DoubleSide,
-          roughness: 0.65,
-          color: 0xffb3d9
+          roughness: 0.70,
+          color: 0xffb8de
         });
-        const instancedTrees = new THREE.InstancedMesh(treeGeo, treeMat, 600);
+        const instancedTrees = new THREE.InstancedMesh(crossedTreeGeo, treeMat, 420);
         instancedTrees.castShadow = true;
         instancedTrees.receiveShadow = true;
         const dummy = new THREE.Object3D();
         let placed = 0;
         let attempts = 0;
-        while (placed < 600 && attempts < 3000) {
+        const tRng = seededRand(202612);
+        while (placed < 420 && attempts < 4500) {
           attempts++;
-          const angle = Math.random() * Math.PI * 2;
-          const radius = 36 + Math.random() * 540;
+          const angle = tRng() * Math.PI * 2;
+          const radius = 38 + tRng() * 480;
           const tx = Math.cos(angle) * radius;
           const tz = Math.sin(angle) * radius;
           const ty = calcIslandH(tx, tz);
-          if (ty > -10.0) {
-            dummy.position.set(tx, ty, tz);
-            dummy.rotation.y = Math.random() * Math.PI;
-            dummy.rotation.x = (Math.random() - 0.5) * 0.2;
-            dummy.rotation.z = (Math.random() - 0.5) * 0.2;
-            dummy.scale.setScalar(0.8 + Math.random() * 0.65);
+          // Only plant firmly on dry meadow hills (well above water at -11.5) & >= 24m clear of all track curves
+          if (ty > -7.5 && minDistToTrack(tx, tz) >= 24.0) {
+            dummy.position.set(tx, ty - 0.8, tz);
+            dummy.rotation.set(0, tRng() * Math.PI * 2, 0);
+            dummy.scale.setScalar(0.88 + tRng() * 0.42);
             dummy.updateMatrix();
             instancedTrees.setMatrixAt(placed, dummy.matrix);
             placed++;
@@ -2792,29 +2842,43 @@
         instancedTrees.count = placed;
         worldGroup.add(instancedTrees);
 
-        // Scatter dense 3D grass blades (cartoon-grass-transparent-3_BW_2_273.png) across the meadow
-        const grassTuftGeo = new THREE.PlaneGeometry(1.8, 1.4);
-        grassTuftGeo.translate(0, 0.65, 0);
+        // Upright crossed 2-plane 3D grass tufts strictly on grassy meadow shoulders (never down center dirt path!)
+        const tuftA = new THREE.PlaneGeometry(1.05, 0.82);
+        tuftA.translate(0, 0.36, 0);
+        const tuftB = tuftA.clone().rotateY(Math.PI / 2);
+        const gPosArr = [], gNormArr = [], gUvArr = [];
+        for (const tg of [tuftA, tuftB]) {
+          const gNonIdx = tg.toNonIndexed();
+          for (const v of gNonIdx.attributes.position.array) gPosArr.push(v);
+          for (const v of gNonIdx.attributes.normal.array) gNormArr.push(v);
+          for (const v of gNonIdx.attributes.uv.array) gUvArr.push(v);
+        }
+        const grassTuftGeo = new THREE.BufferGeometry();
+        grassTuftGeo.setAttribute('position', new THREE.Float32BufferAttribute(gPosArr, 3));
+        grassTuftGeo.setAttribute('normal', new THREE.Float32BufferAttribute(gNormArr, 3));
+        grassTuftGeo.setAttribute('uv', new THREE.Float32BufferAttribute(gUvArr, 2));
+
         const grassTuftMat = new THREE.MeshStandardMaterial({
           map: grassTuftTex,
-          color: 0x76e07a,
-          alphaTest: 0.35,
+          color: 0x5cc958,
+          alphaTest: 0.45,
           side: THREE.DoubleSide,
           roughness: 0.85
         });
-        const tuftMesh = new THREE.InstancedMesh(grassTuftGeo, grassTuftMat, 900);
+        const tuftMesh = new THREE.InstancedMesh(grassTuftGeo, grassTuftMat, 750);
         const tDummy = new THREE.Object3D();
         let tCount = 0;
-        for (let i = 0; i < zone.samples.length && tCount < 900; i += 2) {
+        for (let i = 0; i < zone.samples.length && tCount < 750; i += 3) {
           const sm = zone.samples[i];
           if (sm.isGap || sm.isBridge || sm.isLoop) continue;
-          for (let k = 0; k < 2 && tCount < 900; k++) {
+          for (let k = 0; k < 2 && tCount < 750; k++) {
             const side = k === 0 ? -1 : 1;
-            const latOff = side * (sm.halfWidth * 0.65 + Math.random() * 4.5);
+            const latOff = side * (sm.halfWidth * 0.72 + ((i * 7 + k * 3) % 5) * 0.65);
             const gPos = sm.pos.clone().addScaledVector(sm.right, latOff);
-            tDummy.position.copy(gPos);
-            tDummy.rotation.set(0, Math.random() * Math.PI, 0);
-            tDummy.scale.setScalar(0.8 + Math.random() * 0.7);
+            if (minDistToTrack(gPos.x, gPos.z) < 5.0) continue;
+            tDummy.position.copy(gPos).addScaledVector(sm.up, -0.05);
+            tDummy.rotation.set(0, ((i + k) * 0.9) % Math.PI, 0);
+            tDummy.scale.setScalar(0.8 + ((i % 4) * 0.14));
             tDummy.updateMatrix();
             tuftMesh.setMatrixAt(tCount++, tDummy.matrix);
           }
@@ -2823,27 +2887,9 @@
         worldGroup.add(tuftMesh);
       }
 
-      // 4. COLOSSAL FLOATING RUINS
-      if (isSakura && pillarGlbTemplate) {
-        for (let i = 0; i < 15; i++) {
-          const angle = (i / 15) * Math.PI * 2 + Math.random();
-          const radius = 160 + Math.random() * 280;
-          const rx = Math.cos(angle) * radius;
-          const rz = Math.sin(angle) * radius;
-          const ry = 28 + Math.random() * 38;
-          const pillar = pillarGlbTemplate.clone(true);
-          pillar.position.set(rx, ry, rz);
-          pillar.scale.setScalar(3.5 + Math.random() * 2.0);
-          pillar.rotation.z = (Math.random() - 0.5) * 0.4;
-          pillar.rotation.y = Math.random() * Math.PI;
-          pillar.castShadow = true;
-          worldGroup.add(pillar);
-        }
-      }
-
-      // 5. TRACK BUILDING (Wide grassy valley ribbon + wood bridges + ramps + rails)
+      // 5. TRACK BUILDING (Wide grassy valley ribbon + wood bridges + smooth curved ramps + sleek rails)
       const grassMat = new THREE.MeshStandardMaterial({
-        map: isSakura ? ghzGroundGrassTex : activeTrackPBR.map,
+        map: activeTrackPBR.map,
         bumpMap: activeTrackPBR.bump,
         bumpScale: isCitadel ? 0.14 : 0.25,
         roughness: isCitadel ? 0.35 : isHyper ? 0.45 : 0.86,
@@ -2851,7 +2897,7 @@
         side: THREE.DoubleSide
       });
       const slopeMat = new THREE.MeshStandardMaterial({
-        map: isSakura ? pillarTex : activeSlopePBR.map,
+        map: activeSlopePBR.map,
         bumpMap: activeSlopePBR.bump,
         bumpScale: 0.42,
         roughness: 0.88,
@@ -2887,8 +2933,8 @@
       const lanternMat = new THREE.MeshStandardMaterial({
         map: lanternTex,
         emissive: 0xffb347,
-        emissiveIntensity: 0.85,
-        roughness: 0.3
+        emissiveIntensity: 0.75,
+        roughness: 0.35
       });
 
       for (let i = 0; i < zone.samples.length; i++) {
@@ -2938,12 +2984,12 @@
           }
         }
 
-        // 6. TRACK DECORATIONS: Torii Gates, Mossy Arches, Cherry Blossom GLB Trees, Canyon Cliff Walls, Lantern Fences
-        if (a.isTunnel && i % 8 === 0) {
+        // 6. TRACK DECORATIONS: Torii Gates, Mossy Arches, Cherry Blossom Trees, Canyon Cliffs, Lantern Fences
+        if (a.isTunnel && i % 24 === 0) {
           if (isSakura) {
             worldGroup.add(createToriiGate(a.pos, a.forward, a.up, hw));
-            worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, -(hw + 1.4))));
-            worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, hw + 1.4)));
+            worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, -(hw + 1.8)).add(new THREE.Vector3(0, -0.25, 0))));
+            worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, hw + 1.8).add(new THREE.Vector3(0, -0.25, 0))));
           } else if (isCitadel) {
             worldGroup.add(createCitadelArch(a.pos, a.forward, a.up, hw));
           } else if (isHyper) {
@@ -2969,22 +3015,22 @@
         }
 
         if (!a.isLoop && !a.isBridge && !a.isTunnel && !a.isGap) {
-          // Distant mossy stone arches spanning the valley
-          if ((pillarGlbTemplate || archMossGlbTemplate) && (i % 78 === 34)) {
+          // Grounded mossy stone arches spanning the valley
+          if ((pillarGlbTemplate || archMossGlbTemplate) && (i % 96 === 36)) {
             const archGroup = new THREE.Group();
             const span = hw + 0.8;
             if (pillarGlbTemplate) {
               const pL = pillarGlbTemplate.clone(true);
               pL.position.set(-span, 0, 0);
-              pL.scale.set(1.5, 1.15, 1.5);
+              pL.scale.set(1.4, 1.15, 1.4);
               const pR = pillarGlbTemplate.clone(true);
               pR.position.set(span, 0, 0);
-              pR.scale.set(1.5, 1.15, 1.5);
+              pR.scale.set(1.4, 1.15, 1.4);
               archGroup.add(pL, pR);
             }
             if (archMossGlbTemplate) {
               const lintel = archMossGlbTemplate.clone(true);
-              lintel.position.set(0, 6.4, 0);
+              lintel.position.set(0, 6.2, 0);
               lintel.scale.set((span * 2.15) / 4.2, 1.2, 1.4);
               archGroup.add(lintel);
             }
@@ -2993,37 +3039,37 @@
             worldGroup.add(archGroup);
           }
 
-          // Fences along meadow edges topped with glowing lantern props (qua_b_ty1_lantern02_279.png)
-          if (fenceGlbTemplate && (i % 12 === 4)) {
-            const side = (i % 24 === 4) ? -1 : 1;
+          // Fences along meadow edges topped with lanterns
+          if (fenceGlbTemplate && (i % 14 === 4)) {
+            const side = (i % 28 === 4) ? -1 : 1;
             const fence = fenceGlbTemplate.clone(true);
-            fence.position.copy(a.pos).addScaledVector(a.right, side * (hw - 0.25));
+            fence.position.copy(a.pos).addScaledVector(a.right, side * (hw - 0.15));
             fence.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up));
-            fence.scale.set(1.0, 1.0, 1.4);
+            fence.scale.set(1.0, 1.0, 1.35);
             worldGroup.add(fence);
 
             if (isSakura) {
-              const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.20, 0.42, 8), lanternMat);
-              lantern.position.copy(fence.position).add(new THREE.Vector3(0, 1.72, 0));
+              const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 0.40, 8), lanternMat);
+              lantern.position.copy(fence.position).add(new THREE.Vector3(0, 1.62, 0));
               worldGroup.add(lantern);
             }
           }
 
-          // Cherry Blossom GLB Trees along meadow & cliff edges
+          // Cherry Blossom Trees along meadow edges (with strict track clearance so curves never collide!)
           if (isSakura) {
             if (i % 14 === 2) {
               const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
-              const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.4 + (i % 3) * 1.6)).add(new THREE.Vector3(0, -1.2, 0));
-              worldGroup.add(createForestTree(tPos, true, 1.0 + (i % 4) * 0.14, i));
+              const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 5.2 + (i % 3) * 2.0)).add(new THREE.Vector3(0, -0.9, 0));
+              if (minDistToTrack(tPos.x, tPos.z) >= hw + 3.0) {
+                worldGroup.add(createForestTree(tPos, true, 1.1 + (i % 4) * 0.12, i));
+              }
             }
-            if (toonTreeGlbTemplate && i % 26 === 10) {
-              const side = (Math.floor(i / 26) % 2 === 0) ? -1 : 1;
-              const tObj = toonTreeGlbTemplate.clone(true);
-              tObj.position.copy(a.pos).addScaledVector(a.right, side * (hw + 9.0)).add(new THREE.Vector3(0, -2.0, 0));
-              tObj.rotation.y = (i * 0.7) % (Math.PI * 2);
-              const tintHex = (i % 52 === 10) ? 0xd88cff : 0xf4a6d7;
-              tObj.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(tintHex); } });
-              worldGroup.add(tObj);
+            if (i % 28 === 16) {
+              const side = (Math.floor(i / 28) % 2 === 0) ? -1 : 1;
+              const tPos2 = a.pos.clone().addScaledVector(a.right, side * (hw + 11.5)).add(new THREE.Vector3(0, -1.8, 0));
+              if (minDistToTrack(tPos2.x, tPos2.z) >= hw + 8.5) {
+                worldGroup.add(createForestTree(tPos2, true, 1.25 + (i % 3) * 0.1, i + 7));
+              }
             }
           } else if (isCitadel && i % 14 === 2) {
             const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
@@ -3036,24 +3082,25 @@
             worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0))));
           }
 
-          // Tall Canyon Cliff Walls bordering both sides of the valley (Rock3_653.glb + qua_o_ty1_piller02_292.png)
-          if (rockGlbTemplate && (i % 18 === 6)) {
+          // Distant Mossy Canyon Cliff Walls bordering outer valley (strict >= 30m track clearance so cliffs NEVER clip the road!)
+          if (rockGlbTemplate && (i % 22 === 6)) {
             for (const side of [-1, 1]) {
+              const cliffDist = hw + 34 + ((i * 7) % 10);
+              const rkPos = a.pos.clone().addScaledVector(a.right, side * cliffDist).add(new THREE.Vector3(0, -6.5, 0));
+              if (minDistToTrack(rkPos.x, rkPos.z) < 30.0) continue;
               const rk = rockGlbTemplate.clone(true);
-              const cliffDist = hw + 22 + ((i * 7) % 8);
-              rk.position.copy(a.pos).addScaledVector(a.right, side * cliffDist).add(new THREE.Vector3(0, -14.0, 0));
+              rk.position.copy(rkPos);
               rk.rotation.y = (i * 1.1 + side) % (Math.PI * 2);
-              const cliffScale = isSakura ? (4.8 + (i % 3) * 1.4) : (1.6 + (i % 3) * 0.4);
-              rk.scale.set(cliffScale * 1.2, cliffScale * 1.5, cliffScale * 1.2);
-              rk.traverse((o) => {
-                if (o.isMesh) {
-                  o.material = new THREE.MeshStandardMaterial({
-                    map: isSakura ? pillarTex : null,
-                    color: isHyper ? 0xc45e32 : isCitadel ? 0xcce2f5 : isSakura ? 0xa3b899 : 0x8a7968,
-                    roughness: 0.88
-                  });
-                }
-              });
+              const cliffScale = isSakura ? (2.1 + (i % 3) * 0.45) : (1.5 + (i % 3) * 0.35);
+              rk.scale.set(cliffScale * 1.1, cliffScale * 1.35, cliffScale * 1.1);
+              if (isHyper || isCitadel) {
+                rk.traverse((o) => {
+                  if (o.isMesh && o.material) {
+                    o.material = o.material.clone();
+                    o.material.color.setHex(isHyper ? 0xc45e32 : 0xcce2f5);
+                  }
+                });
+              }
               worldGroup.add(rk);
             }
           }
@@ -3069,55 +3116,82 @@
         loopMesh.scale.multiplyScalar(targetDia);
         loopMesh.position.copy(entrySample.pos).addScaledVector(entrySample.right, zone.loopRange.cork * 0.5);
         loopMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), entrySample.forward, entrySample.up));
-        const loopTint = isSakura ? 0xf2b8d8 : isCitadel ? 0x99dcff : isHyper ? 0x6280ff : 0x52c468;
+        const loopTint = isSakura ? 0xbde8b8 : isCitadel ? 0x99dcff : isHyper ? 0x6280ff : 0x52c468;
         loopMesh.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(loopTint); } });
         worldGroup.add(loopMesh);
       }
 
-      // Grassy / Wooden Ramps (_degree_ramp_pCylinder1_634.glb)
+      // Smooth Curved Wooden Launch Ramps (clean sloped wedge deck flush with track)
+      const rampDeckMat = new THREE.MeshStandardMaterial({
+        map: rampWoodTex,
+        bumpMap: woodPBR.bump,
+        bumpScale: 0.25,
+        roughness: 0.65,
+        side: THREE.DoubleSide
+      });
+      const rampSideMat = new THREE.MeshStandardMaterial({
+        map: activeSlopePBR.map,
+        roughness: 0.85,
+        side: THREE.DoubleSide
+      });
       zone.ramps.forEach((ramp) => {
-        const sMid = sampleTrack((ramp.sStart + ramp.sEnd) * 0.5);
-        const len = Math.max(4, ramp.sEnd - ramp.sStart);
-        if (rampGlbTemplate) {
-          const rMesh = rampGlbTemplate.clone(true);
-          rMesh.position.copy(sMid.pos).addScaledVector(sMid.right, ramp.lat);
-          rMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), sMid.forward, sMid.up));
-          rMesh.scale.set(ramp.halfWidth * 1.85, ramp.height, len * 0.96);
-          worldGroup.add(rMesh);
-        } else {
-          const rGeo = new THREE.BoxGeometry(ramp.halfWidth * 1.9, ramp.height, len);
-          const rMesh = new THREE.Mesh(rGeo, new THREE.MeshStandardMaterial({ color: 0x10d8ff }));
-          rMesh.position.copy(sMid.pos).addScaledVector(sMid.right, ramp.lat).addScaledVector(sMid.up, ramp.height * 0.35);
-          rMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), sMid.forward, sMid.up));
-          worldGroup.add(rMesh);
+        const segs = 12;
+        const deckRows = [];
+        const sideL = [];
+        const sideR = [];
+        for (let k = 0; k <= segs; k++) {
+          const frac = k / segs;
+          const sr = THREE.MathUtils.lerp(ramp.sStart, ramp.sEnd, frac);
+          const sm = sampleTrack(sr);
+          const yLift = Math.pow(frac, 1.35) * ramp.height;
+          const center = sm.pos.clone().addScaledVector(sm.right, ramp.lat);
+          const topL = center.clone().addScaledVector(sm.right, -ramp.halfWidth).addScaledVector(sm.up, yLift);
+          const topC = center.clone().addScaledVector(sm.up, yLift);
+          const topR = center.clone().addScaledVector(sm.right, ramp.halfWidth).addScaledVector(sm.up, yLift);
+          const botL = center.clone().addScaledVector(sm.right, -ramp.halfWidth).addScaledVector(sm.up, -0.05);
+          const botR = center.clone().addScaledVector(sm.right, ramp.halfWidth).addScaledVector(sm.up, -0.05);
+          deckRows.push({ pts: [topL, topC, topR], u: [0, 0.5, 1], v: frac * 2.5 });
+          sideL.push({ pts: [botL, topL], u: [0, 1], v: frac * 2.0 });
+          sideR.push({ pts: [topR, botR], u: [0, 1], v: frac * 2.0 });
         }
+        const deckMesh = buildSmoothRibbonMesh(deckRows, rampDeckMat);
+        const sMeshL = buildSmoothRibbonMesh(sideL, rampSideMat);
+        const sMeshR = buildSmoothRibbonMesh(sideR, rampSideMat);
+        if (deckMesh) worldGroup.add(deckMesh);
+        if (sMeshL) worldGroup.add(sMeshL);
+        if (sMeshR) worldGroup.add(sMeshR);
       });
 
-      // Grind Rails (Rail_Path_Visual_643.glb)
+      // Sleek Metallic Cyan Grind Rails + Support Struts (Zero giant cyan walls!)
+      const railBarMat = new THREE.MeshStandardMaterial({
+        color: 0x3ae8ff,
+        emissive: 0x09485e,
+        emissiveIntensity: 0.35,
+        metalness: 0.82,
+        roughness: 0.22
+      });
+      const railPostMat = new THREE.MeshStandardMaterial({ color: 0x3b4458, metalness: 0.65, roughness: 0.38 });
       zone.rails.forEach((rail) => {
-        const stepR = Math.max(1.8, railVisualSegLen * 0.95);
+        const stepR = 2.5;
+        let segIdx = 0;
         for (let rs = rail.sStart; rs < rail.sEnd; rs += stepR) {
           const sA = sampleTrack(rs);
           const sB = sampleTrack(Math.min(rail.sEnd, rs + stepR));
           const pA = sA.pos.clone().addScaledVector(sA.right, rail.lat).addScaledVector(sA.up, rail.lift);
           const pB = sB.pos.clone().addScaledVector(sB.right, rail.lat).addScaledVector(sB.up, rail.lift);
           const mid = pA.clone().lerp(pB, 0.5);
-          const segLen = Math.max(0.5, pA.distanceTo(pB));
-          if (railVisualGlbTemplate) {
-            const seg = railVisualGlbTemplate.clone(true);
-            seg.position.copy(mid);
-            seg.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(pA, pB, sA.up));
-            seg.scale.z *= (segLen / Math.max(0.5, railVisualSegLen)) * 1.06;
-            worldGroup.add(seg);
-          } else {
-            const bar = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.14, 0.14, segLen * 1.04, 10),
-              new THREE.MeshStandardMaterial({ color: 0x26ebff, metalness: 0.75, roughness: 0.2 })
-            );
-            bar.position.copy(mid);
-            bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pB.clone().sub(pA).normalize());
-            worldGroup.add(bar);
+          const segLen = Math.max(0.4, pA.distanceTo(pB));
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, segLen * 1.06, 12), railBarMat);
+          bar.position.copy(mid);
+          bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pB.clone().sub(pA).normalize());
+          worldGroup.add(bar);
+          if (segIdx % 3 === 0) {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, rail.lift, 8), railPostMat);
+            post.position.copy(sA.pos).addScaledVector(sA.right, rail.lat).addScaledVector(sA.up, rail.lift * 0.5);
+            post.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sA.up);
+            worldGroup.add(post);
           }
+          segIdx++;
         }
       });
 
@@ -4189,16 +4263,16 @@
         }
       }
 
-      // Float Cheese Chao companion smoothly beside player's right shoulder
+      // Float Cheese Chao companion cleanly forward-right beside player's view
       cheeseHolder.visible = Boolean(cheeseTemplate);
       if (cheeseHolder.visible) {
         const chTarget = groundRigPos.clone()
-          .addScaledVector(smpFinal.right, 0.72)
-          .addScaledVector(trackUp, 1.38 + Math.sin(tSec * 3.6) * 0.12)
-          .addScaledVector(smpFinal.forward, 0.68);
+          .addScaledVector(smpFinal.right, 1.05)
+          .addScaledVector(trackUp, 1.32 + Math.sin(tSec * 3.6) * 0.10)
+          .addScaledVector(smpFinal.forward, 1.55);
         cheeseHolder.position.lerp(chTarget, Math.min(1, dt * 11));
         cheeseHolder.lookAt(chTarget.clone().add(smpFinal.forward));
-        cheeseHolder.rotateX(THREE.MathUtils.clamp(state.speed / 50, 0, 1) * 0.28);
+        cheeseHolder.rotateX(THREE.MathUtils.clamp(state.speed / 50, 0, 1) * 0.25);
       }
 
       if (!session) {
