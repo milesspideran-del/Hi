@@ -405,7 +405,7 @@
         <div class="g-item"><b>Pump Arms:</b> Swing L/R controllers (or W/Up) to sprint</div>
         <div class="g-item"><b>Look to Steer:</b> Turn head (or A/D) to carve wide tracks</div>
         <div class="g-item"><b>Aero-Boost:</b> Stretch hands back behind hips (or Shift / Trigger)</div>
-        <div class="g-item"><b>Jump:</b> Swing arm up, push down w/ Trigger (or Space / A)</div>
+        <div class="g-item"><b>Jump:</b> Press A / X button (or Space in 2D)</div>
         <div class="g-item"><b>Spin Dash / Roll:</b> Hold Trigger+Cross wrists (or C) • Cross fast to Roll</div>
         <div class="g-item"><b>Creative Builder:</b> Free-fly with Phone Beam to place/rotate/scale/delete props, rings, rails &amp; ramps!</div>
       </div>
@@ -1910,7 +1910,6 @@
     let spinnerGlbTemplate = null;
     let eggpawnGlbTemplate = null;
     let beetonGlbTemplate = null;
-    let loopHelixGlbTemplate = null;
     let rampGlbTemplate = null;
     let railColHalfWidth = 0.65;
     let railColHeight = 0.45;
@@ -2313,25 +2312,6 @@
         const pivot = wrapNormalizedGlb(gWrap, 1.38, { centerY: true, byHeightOnly: true });
         applyMaterialStyle(pivot, { color: 0x1e88ff, emissive: 0x092458, emissiveIntensity: 0.28, roughness: 0.26, metalness: 0.48 });
         beetonGlbTemplate = pivot;
-        scheduleWorldRebuild();
-      });
-      load('loop_pHelix1_639.glb', (gltf) => {
-        const gWrap = new THREE.Group();
-        gWrap.add(gltf.scene);
-        const pivot = wrapNormalizedGlb(gWrap, 1.0, { byHeightOnly: true });
-        pivot.traverse((o) => {
-          if (o.isMesh) {
-            o.material = new THREE.MeshStandardMaterial({
-              map: grassForestPBR.map,
-              bumpMap: grassForestPBR.bump,
-              bumpScale: 0.22,
-              roughness: 0.72,
-              metalness: 0.08,
-              side: THREE.DoubleSide
-            });
-          }
-        });
-        loopHelixGlbTemplate = pivot;
         scheduleWorldRebuild();
       });
       load('_degree_ramp_pCylinder1_634.glb', (gltf) => {
@@ -2762,7 +2742,9 @@
         for (let c = 0; c < cols; c++) {
           const p = row.pts[c];
           pos.push(p.x, p.y, p.z);
-          uv.push(row.u[c], row.v);
+          const uVal = Array.isArray(row.u) ? row.u[c] : row.u;
+          const vVal = Array.isArray(row.v) ? row.v[c] : row.v;
+          uv.push(uVal, vVal);
         }
       }
       for (let r = 0; r < rows.length - 1; r++) {
@@ -3529,30 +3511,116 @@
       }
       refreshSkyEnv();
 
-      // Precompute fast 2D distance check to track spline so valley props/trees/cliffs NEVER clip into the road!
-      const minDistToTrack = (wx, wz) => {
-        let bestSq = Infinity;
-        for (let k = 0; k < zone.samples.length; k += 4) {
-          const sp = zone.samples[k].pos;
-          const dx = wx - sp.x;
-          const dz = wz - sp.z;
-          const dSq = dx * dx + dz * dz;
-          if (dSq < bestSq) bestSq = dSq;
+      // Precompute spatial grid + open-span proximity so terrain carves cleanly beneath tracks & bridges
+      let minTrackY = Infinity;
+      const openSpanDist = new Float32Array(zone.samples.length);
+      openSpanDist.fill(999);
+      for (let k = 0; k < zone.samples.length; k++) {
+        const sm = zone.samples[k];
+        if (sm.pos.y < minTrackY) minTrackY = sm.pos.y;
+        if (sm.isBridge || sm.isGap || sm.isLoop) openSpanDist[k] = 0;
+      }
+      for (let k = 1; k < zone.samples.length; k++) {
+        openSpanDist[k] = Math.min(openSpanDist[k], openSpanDist[k - 1] + 1);
+      }
+      for (let k = zone.samples.length - 2; k >= 0; k--) {
+        openSpanDist[k] = Math.min(openSpanDist[k], openSpanDist[k + 1] + 1);
+      }
+
+      const waterY = (isHyper && minTrackY < -1.0) ? (minTrackY - 14.0) : -11.5;
+      waterMesh.position.y = waterY;
+
+      const CORRIDOR_CELL = 24;
+      const trackGrid = new Map();
+      for (let k = 0; k < zone.samples.length; k += 2) {
+        const sm = zone.samples[k];
+        const cx = Math.floor(sm.pos.x / CORRIDOR_CELL);
+        const cz = Math.floor(sm.pos.z / CORRIDOR_CELL);
+        const key = `${cx},${cz}`;
+        let bucket = trackGrid.get(key);
+        if (!bucket) { bucket = []; trackGrid.set(key, bucket); }
+        bucket.push({ idx: k, sm });
+      }
+
+      const queryTrackCorridor = (wx, wz) => {
+        const cx = Math.floor(wx / CORRIDOR_CELL);
+        const cz = Math.floor(wz / CORRIDOR_CELL);
+        let bestDistSq = Infinity;
+        let bestIdx = -1;
+        let bestSmp = null;
+        let lowestNearY = Infinity;
+        let anyOpenNear = false;
+        for (let ox = -2; ox <= 2; ox++) {
+          for (let oz = -2; oz <= 2; oz++) {
+            const bucket = trackGrid.get(`${cx + ox},${cz + oz}`);
+            if (!bucket) continue;
+            for (let b = 0; b < bucket.length; b++) {
+              const entry = bucket[b];
+              const sp = entry.sm.pos;
+              const dx = wx - sp.x;
+              const dz = wz - sp.z;
+              const dSq = dx * dx + dz * dz;
+              if (dSq < bestDistSq) {
+                bestDistSq = dSq;
+                bestIdx = entry.idx;
+                bestSmp = entry.sm;
+              }
+              if (dSq <= 900) {
+                if (sp.y < lowestNearY) lowestNearY = sp.y;
+                if (entry.sm.isBridge || entry.sm.isGap) anyOpenNear = true;
+              }
+            }
+          }
         }
-        return Math.sqrt(bestSq);
+        return {
+          minDist: bestDistSq < Infinity ? Math.sqrt(bestDistSq) : 999,
+          bestIdx,
+          bestSmp,
+          lowestNearY: lowestNearY < Infinity ? lowestNearY : (bestSmp ? bestSmp.pos.y : 0),
+          anyOpenNear
+        };
       };
 
-      // 2. THE GIANT FLOATING ISLAND BASE (Lush rolling meadow valley + coastal slopes)
-      const islandGeo = new THREE.PlaneGeometry(2400, 2400, 128, 128);
+      const minDistToTrack = (wx, wz) => queryTrackCorridor(wx, wz).minDist;
+
+      const smoothStep = (edge0, edge1, x) => {
+        const t = THREE.MathUtils.clamp((x - edge0) / Math.max(0.0001, edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      };
+
+      // 2. THE GIANT FLOATING ISLAND BASE (High-res smooth valley terrain carved strictly clear of all tracks & bridges)
+      const islandGeo = new THREE.PlaneGeometry(2000, 2000, 220, 220);
       islandGeo.rotateX(-Math.PI / 2);
       const vPos = islandGeo.attributes.position;
       const calcIslandH = (vx, vz) => {
         const dist = Math.hypot(vx, vz);
-        let h = -12.4 + Math.sin(vx * 0.015) * Math.cos(vz * 0.015) * 12.0 + Math.sin(vx * 0.04 + vz * 0.03) * 3.5;
+        let baseH = -12.4 + Math.sin(vx * 0.015) * Math.cos(vz * 0.015) * 12.0 + Math.sin(vx * 0.04 + vz * 0.03) * 3.5;
         if (dist > 440) {
-          h -= (dist - 440) * 0.14;
+          baseH -= (dist - 440) * 0.14;
         } else {
-          h += Math.max(0, (dist - 190) * 0.045);
+          baseH += Math.max(0, (dist - 190) * 0.045);
+        }
+        if (isHyper && minTrackY < -1.0) {
+          baseH += minTrackY * 0.35;
+        }
+
+        const corr = queryTrackCorridor(vx, vz);
+        if (!corr.bestSmp || corr.minDist > 54.0) return baseH;
+
+        const isOpenSpan = corr.anyOpenNear || openSpanDist[corr.bestIdx] <= 6;
+        const nearGroundFactor = smoothStep(4, 20, openSpanDist[corr.bestIdx]);
+        const clearance = isOpenSpan ? 9.5 : 2.35;
+        const ceilY = corr.lowestNearY - clearance;
+        const tCarve = smoothStep(14.5, 52.0, corr.minDist);
+
+        // Never let island terrain poke above the track ribbon, bridges, rails, or loops
+        let h = THREE.MathUtils.lerp(Math.min(baseH, ceilY), baseH, tCarve);
+
+        // Gently lift valley earth beneath elevated normal roads (never under bridges/gaps/loops) so slopes seat smoothly
+        if (!isOpenSpan && nearGroundFactor > 0.01) {
+          const ridgeTarget = Math.max(h, Math.min(ceilY - 1.2, corr.lowestNearY - 6.4));
+          const tLift = 1.0 - smoothStep(14.0, 44.0, corr.minDist);
+          h = THREE.MathUtils.lerp(h, ridgeTarget, tLift * nearGroundFactor);
         }
         return h;
       };
@@ -3618,8 +3686,8 @@
           const tx = Math.cos(angle) * radius;
           const tz = Math.sin(angle) * radius;
           const ty = calcIslandH(tx, tz);
-          // Only plant firmly on dry meadow hills (well above water at -11.5) & >= 26m clear of all track curves
-          if (ty > -7.5 && minDistToTrack(tx, tz) >= 26.0) {
+          // Only plant firmly on dry meadow hills (well above water) & >= 26m clear of all track curves
+          if (ty > waterY + 4.0 && minDistToTrack(tx, tz) >= 26.0) {
             dummy.position.set(tx, ty - 0.7, tz);
             dummy.rotation.set(0, tRng() * Math.PI * 2, 0);
             dummy.scale.setScalar(0.85 + tRng() * 0.35);
@@ -3703,7 +3771,8 @@
           });
 
       let grassRows = [];
-      let slopeRows = [];
+      let slopeLeftRows = [];
+      let slopeRightRows = [];
       let bridgeRows = [];
 
       const flushGrass = () => {
@@ -3711,8 +3780,10 @@
         grassRows = [];
       };
       const flushSlope = () => {
-        if (slopeRows.length >= 2) worldGroup.add(buildSmoothRibbonMesh(slopeRows, slopeMat));
-        slopeRows = [];
+        if (slopeLeftRows.length >= 2) worldGroup.add(buildSmoothRibbonMesh(slopeLeftRows, slopeMat));
+        if (slopeRightRows.length >= 2) worldGroup.add(buildSmoothRibbonMesh(slopeRightRows, slopeMat));
+        slopeLeftRows = [];
+        slopeRightRows = [];
       };
       const flushBridge = () => {
         if (bridgeRows.length >= 2) worldGroup.add(buildSmoothRibbonMesh(bridgeRows, bridgeMat));
@@ -3726,14 +3797,30 @@
         roughness: 0.35
       });
 
+      const addBridgeAbutment = (smp) => {
+        const abutMat = isCitadel ? new THREE.MeshStandardMaterial({ color: 0xe6f4ff, roughness: 0.25 }) : stoneMasonryMat;
+        for (const sgn of [-1, 1]) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(1.8, 12.0, 2.2), abutMat);
+          pier.position.copy(smp.pos).addScaledVector(smp.right, sgn * (smp.halfWidth * 0.92)).add(new THREE.Vector3(0, -6.1, 0));
+          pier.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), smp.forward, new THREE.Vector3(0, 1, 0)));
+          pier.castShadow = true;
+          pier.receiveShadow = true;
+          worldGroup.add(pier);
+        }
+      };
+
       for (let i = 0; i < zone.samples.length; i++) {
         const a = zone.samples[i];
+        const prevSmp = i > 0 ? zone.samples[i - 1] : null;
         const hw = a.halfWidth;
 
         if (a.isGap) {
           flushGrass(); flushSlope(); flushBridge();
         } else if (a.isBridge) {
           flushGrass(); flushSlope();
+          if (prevSmp && !prevSmp.isBridge) addBridgeAbutment(a);
+          const nextSmp = i < zone.samples.length - 1 ? zone.samples[i + 1] : null;
+          if (nextSmp && !nextSmp.isBridge) addBridgeAbutment(a);
           const p0 = a.pos.clone().addScaledVector(a.right, -hw);
           const p1 = a.pos.clone();
           const p2 = a.pos.clone().addScaledVector(a.right, hw);
@@ -3757,16 +3844,34 @@
           grassRows.push({ pts: [g0, g1, g2, g3, g4], u: [0, 0.1, 0.5, 0.9, 1], v: i * 0.25 });
 
           if (!a.isLoop && !isCitadel) {
-            const lShoulder = g0;
-            const lMid = g0.clone().addScaledVector(a.right, -5.5).add(new THREE.Vector3(0, -6.0, 0));
-            const lFoot = g0.clone().addScaledVector(a.right, -15.0).add(new THREE.Vector3(0, -16.0, 0));
-            const rShoulder = g4;
-            const rMid = g4.clone().addScaledVector(a.right, 5.5).add(new THREE.Vector3(0, -6.0, 0));
-            const rFoot = g4.clone().addScaledVector(a.right, 15.0).add(new THREE.Vector3(0, -16.0, 0));
-            slopeRows.push({
-              pts: [lFoot, lMid, lShoulder, rShoulder, rMid, rFoot],
-              u: [0, 0.18, 0.35, 0.65, 0.82, 1],
-              v: i * 0.14
+            // Taper hillside shoulders smoothly near bridges/gaps and map cliff texture horizontally along the road
+            const edgeTaper = smoothStep(0, 10, openSpanDist[i]);
+            const midReach = THREE.MathUtils.lerp(2.2, 5.8, edgeTaper);
+            const footReach = THREE.MathUtils.lerp(4.8, 13.8, edgeTaper);
+
+            const lFootXZ = g0.clone().addScaledVector(a.right, -footReach);
+            const lFootIsland = calcIslandH(lFootXZ.x, lFootXZ.z);
+            const lFootY = Math.min(g0.y - 3.4, Math.max(g0.y - 10.5, lFootIsland - 1.4));
+            const lMid = g0.clone().addScaledVector(a.right, -midReach);
+            lMid.y = THREE.MathUtils.lerp(g0.y, lFootY, 0.42);
+            const lFoot = new THREE.Vector3(lFootXZ.x, lFootY, lFootXZ.z);
+
+            const rFootXZ = g4.clone().addScaledVector(a.right, footReach);
+            const rFootIsland = calcIslandH(rFootXZ.x, rFootXZ.z);
+            const rFootY = Math.min(g4.y - 3.4, Math.max(g4.y - 10.5, rFootIsland - 1.4));
+            const rMid = g4.clone().addScaledVector(a.right, midReach);
+            rMid.y = THREE.MathUtils.lerp(g4.y, rFootY, 0.42);
+            const rFoot = new THREE.Vector3(rFootXZ.x, rFootY, rFootXZ.z);
+
+            slopeLeftRows.push({
+              pts: [lFoot, lMid, g0],
+              u: i * 0.045,
+              v: [0.05, 0.55, 0.97]
+            });
+            slopeRightRows.push({
+              pts: [g4, rMid, rFoot],
+              u: i * 0.045,
+              v: [0.97, 0.55, 0.05]
             });
           } else {
             flushSlope();
@@ -3847,19 +3952,22 @@
           const calcSlopeGroundY = (sample, absLat, wx, wz) => {
             const edge = sample.halfWidth * 1.08;
             if (absLat <= edge) return sample.pos.y - 0.35 * (absLat / Math.max(0.1, edge));
-            if (absLat <= edge + 5.5) return sample.pos.y - 0.35 - ((absLat - edge) / 5.5) * 6.0;
-            if (absLat <= edge + 15.0) return sample.pos.y - 6.35 - ((absLat - edge - 5.5) / 9.5) * 10.0;
-            return calcIslandH(wx, wz);
+            const shoulderY = sample.pos.y - 0.35;
+            const islandY = calcIslandH(wx, wz);
+            if (isCitadel) return islandY;
+            const t = THREE.MathUtils.clamp((absLat - edge) / 13.8, 0, 1);
+            const footY = Math.min(shoulderY - 3.4, Math.max(shoulderY - 10.5, islandY));
+            return THREE.MathUtils.lerp(shoulderY, footY, Math.pow(t, 0.85));
           };
 
-          // Cherry Blossom Trees grounded cleanly on hillside slopes & clear of track curves
+          // Roadside foliage & landmarks grounded cleanly on hillside slopes & clear of track curves
           if (isSakura) {
             if (i % 14 === 2) {
               const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
               const latDist = hw + 2.8 + (i % 3) * 1.4;
               const tPos = a.pos.clone().addScaledVector(a.right, side * latDist);
               tPos.y = calcSlopeGroundY(a, latDist, tPos.x, tPos.z) - 0.55;
-              if (tPos.y > -9.0 && minDistToTrack(tPos.x, tPos.z) >= hw + 2.4) {
+              if (tPos.y > waterY + 2.2 && minDistToTrack(tPos.x, tPos.z) >= hw + 2.4) {
                 worldGroup.add(createForestTree(tPos, true, 0.90 + (i % 4) * 0.10, i));
               }
             }
@@ -3868,29 +3976,44 @@
               const latDist2 = hw + 9.5 + (i % 3) * 2.2;
               const tPos2 = a.pos.clone().addScaledVector(a.right, side * latDist2);
               tPos2.y = calcSlopeGroundY(a, latDist2, tPos2.x, tPos2.z) - 0.65;
-              if (tPos2.y > -8.5 && minDistToTrack(tPos2.x, tPos2.z) >= hw + 8.0) {
+              if (tPos2.y > waterY + 2.5 && minDistToTrack(tPos2.x, tPos2.z) >= hw + 8.0) {
                 worldGroup.add(createForestTree(tPos2, true, 1.0 + (i % 3) * 0.10, i + 7));
               }
             }
           } else if (isCitadel && i % 14 === 2) {
             const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
-            worldGroup.add(createCrystalSpire(a.pos.clone().addScaledVector(a.right, side * (hw + 2.8)).add(new THREE.Vector3(0, -0.3, 0)), 1.0));
+            const latDist = hw + 2.6;
+            const cPos = a.pos.clone().addScaledVector(a.right, side * latDist);
+            cPos.y = a.pos.y - 0.3;
+            if (minDistToTrack(cPos.x, cPos.z) >= hw + 2.0) {
+              worldGroup.add(createCrystalSpire(cPos, 1.0));
+            }
           } else if (isHyper && i % 14 === 2) {
             const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
-            worldGroup.add(createDesertCactus(a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0)), 1.0));
+            const latDist = hw + 2.8 + (i % 3) * 0.9;
+            const dPos = a.pos.clone().addScaledVector(a.right, side * latDist);
+            dPos.y = calcSlopeGroundY(a, latDist, dPos.x, dPos.z) - 0.35;
+            if (dPos.y > waterY + 1.5 && minDistToTrack(dPos.x, dPos.z) >= hw + 2.2) {
+              worldGroup.add(createDesertCactus(dPos, 1.0));
+            }
           } else if (!isSakura && i % 12 === 2) {
             const side = (Math.floor(i / 12) % 2 === 0) ? 1 : -1;
-            worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0))));
+            const latDist = hw + 2.8 + (i % 3) * 1.1;
+            const pPos = a.pos.clone().addScaledVector(a.right, side * latDist);
+            pPos.y = calcSlopeGroundY(a, latDist, pPos.x, pPos.z) - 0.45;
+            if (pPos.y > waterY + 1.5 && minDistToTrack(pPos.x, pPos.z) >= hw + 2.2) {
+              worldGroup.add(createPalmTree(pPos));
+            }
           }
 
-          // Distant Mossy Canyon Cliff Walls bordering outer valley (grounded on terrain, >= 32m clear of road)
-          if (rockGlbTemplate && (i % 22 === 6)) {
+          // Distant Mossy Canyon Cliff Walls bordering outer valley (grounded on carved terrain, >= 34m clear of road)
+          if (rockGlbTemplate && (i % 24 === 6)) {
             for (const side of [-1, 1]) {
-              const cliffDist = hw + 34 + ((i * 7) % 10);
+              const cliffDist = hw + 35 + ((i * 7) % 10);
               const rkPos = a.pos.clone().addScaledVector(a.right, side * cliffDist);
               const islandY = calcIslandH(rkPos.x, rkPos.z);
-              if (islandY < -11.0 || minDistToTrack(rkPos.x, rkPos.z) < 32.0) continue;
-              rkPos.y = Math.min(a.pos.y - 4.5, islandY) - 1.5;
+              if (islandY < waterY + 1.0 || minDistToTrack(rkPos.x, rkPos.z) < 34.0) continue;
+              rkPos.y = islandY - 1.8;
               const rk = rockGlbTemplate.clone(true);
               rk.position.copy(rkPos);
               rk.rotation.y = (i * 1.1 + side) % (Math.PI * 2);
@@ -3910,19 +4033,6 @@
         }
       }
       flushGrass(); flushSlope(); flushBridge();
-
-      // 360° Helix Loop GLB Shell
-      if (loopHelixGlbTemplate && zone.loopRange) {
-        const entrySample = sampleTrack(zone.loopRange.s0);
-        const loopMesh = loopHelixGlbTemplate.clone(true);
-        const targetDia = zone.loopRange.radius * 2.18;
-        loopMesh.scale.multiplyScalar(targetDia);
-        loopMesh.position.copy(entrySample.pos).addScaledVector(entrySample.right, zone.loopRange.cork * 0.5);
-        loopMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), entrySample.forward, entrySample.up));
-        const loopTint = isSakura ? 0xbde8b8 : isCitadel ? 0x99dcff : isHyper ? 0x6280ff : 0x52c468;
-        loopMesh.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(loopTint); } });
-        worldGroup.add(loopMesh);
-      }
 
       // Smooth Curved Wooden Launch Ramps (clean sloped wedge deck flush with track)
       const rampDeckMat = new THREE.MeshStandardMaterial({
@@ -4530,7 +4640,7 @@
       hctx.strokeStyle = 'rgba(255,255,255,0.18)';
       hctx.lineWidth = 10;
       hctx.beginPath(); hctx.arc(cx, cy, rad - 8, 0, Math.PI * 2); hctx.stroke();
-      const frac = THREE.MathUtils.clamp(kmh / 195, 0, 1);
+      const frac = THREE.MathUtils.clamp(kmh / 245, 0, 1);
       hctx.strokeStyle = state.isBoosting ? '#00f0ff' : '#ffd600';
       hctx.beginPath();
       hctx.arc(cx, cy, rad - 8, -Math.PI * 0.5, -Math.PI * 0.5 + frac * Math.PI * 2);
@@ -5200,9 +5310,9 @@
       } else if (state.timeSinceSwap > 0.45) {
         state.cadenceHz = Math.max(0, state.cadenceHz * (1 - dt * 2.5));
       }
-      const antiPhase = Math.abs(leftVel.y - rightVel.y) * 0.6 + Math.abs(leftVel.z - rightVel.z) * 0.4;
-      const targetPump = (!wristsCrossed && !aeroPose) ? THREE.MathUtils.clamp((antiPhase - 0.35) * 0.45 + state.cadenceHz * 0.28, 0, 1.4) : 0;
-      state.pumpDrive = THREE.MathUtils.lerp(state.pumpDrive, targetPump, Math.min(1, dt * 7));
+      const antiPhase = Math.abs(leftVel.y - rightVel.y) * 0.72 + Math.abs(leftVel.z - rightVel.z) * 0.5;
+      const targetPump = (!wristsCrossed && !aeroPose) ? THREE.MathUtils.clamp((antiPhase - 0.25) * 0.58 + state.cadenceHz * 0.34, 0, 1.65) : 0;
+      state.pumpDrive = THREE.MathUtils.lerp(state.pumpDrive, targetPump, Math.min(1, dt * 11));
 
       const smpCur = sampleTrack(state.s);
       const pWorld = smpCur.pos.clone().addScaledVector(smpCur.right, state.lat).addScaledVector(smpCur.up, state.heightAbove + 0.9);
@@ -5254,7 +5364,7 @@
         pulseGamepad(leftSrc, 0.22, 22); pulseGamepad(rightSrc, 0.22, 22);
       }
       if (spinRelease > 0 && state.grounded) {
-        state.speed = Math.max(state.speed, 28 + spinRelease * 22);
+        state.speed = Math.max(state.speed, 36 + spinRelease * 28);
         state.forceRollT = 0.85;
         state.isRolling = true;
         sfx.spinDash();
@@ -5269,31 +5379,28 @@
       }
       state.isBoosting = wantBoost;
 
-      const maxSpd = (state.isBoosting || state.boostPadT > 0) ? 54 : 34;
+      const maxSpd = (state.isBoosting || state.boostPadT > 0) ? 68 : 44;
       if (wantBrake) {
-        state.speed = Math.max(0, state.speed - 44 * dt);
+        state.speed = Math.max(0, state.speed - 52 * dt);
       } else if (state.isBoosting) {
-        state.speed += 38 * dt;
-        state.boostEnergy = Math.max(0, state.boostEnergy - 0.22 * dt);
+        state.speed += 58 * dt;
+        state.boostEnergy = Math.max(0, state.boostEnergy - 0.20 * dt);
       } else {
-        state.speed += state.pumpDrive * 29 * dt;
-        const slopeBoost = (-smpCur.forward.y) * (state.isRolling ? 22 : 10);
+        state.speed += state.pumpDrive * 44 * dt;
+        const slopeBoost = (-smpCur.forward.y) * (state.isRolling ? 28 : 14);
         state.speed += slopeBoost * dt;
-        const drag = state.isGrinding ? 0.04 : state.isRolling ? 0.16 : state.pumpDrive > 0.18 ? 0.36 : 1.15;
+        const drag = state.isGrinding ? 0.03 : state.isRolling ? 0.12 : state.pumpDrive > 0.14 ? 0.22 : 0.75;
         state.speed -= state.speed * drag * dt;
         boostEnergyUpdate();
       }
-      function boostEnergyUpdate() { state.boostEnergy = Math.min(1, state.boostEnergy + 0.06 * dt); }
-      if (state.boostPadT > 0) state.speed = Math.max(state.speed, 44);
-      if (state.isGrinding) state.speed = Math.max(state.speed, 32);
-      if (smpCur.isLoop && state.speed > 18) state.speed = Math.max(state.speed, 28);
+      function boostEnergyUpdate() { state.boostEnergy = Math.min(1, state.boostEnergy + 0.08 * dt); }
+      if (state.boostPadT > 0) state.speed = Math.max(state.speed, 56);
+      if (state.isGrinding) state.speed = Math.max(state.speed, 40);
+      if (smpCur.isLoop && state.speed > 18) state.speed = Math.max(state.speed, 36);
       state.speed = THREE.MathUtils.clamp(state.speed, 0, maxSpd);
 
-      // Jump: Swing up OR Downward push-off with Trigger OR A/Space button
-      const maxUpVel = Math.max(leftVel.y, rightVel.y);
-      const maxDownPush = Math.max(-leftVel.y, -rightVel.y);
-      const pushJump = (leftTriggerHeld || rightTriggerHeld) && maxDownPush > 1.75;
-      if ((state.grounded || state.coyote > 0 || state.isGrinding) && state.jumpCooldown <= 0 && !wristsCrossed && (maxUpVel > 1.75 || pushJump || btnJump)) {
+      // Jump: A / X button or Space only (arm pumping no longer triggers accidental jumps)
+      if ((state.grounded || state.coyote > 0 || state.isGrinding) && state.jumpCooldown <= 0 && !wristsCrossed && btnJump) {
         state.vVel = 13.2;
         state.grounded = false;
         state.isGrinding = false;
@@ -5317,7 +5424,7 @@
         // Air Dash (1 per jump when no homing target)
         state.airDashUsed = true;
         state.homingCooldown = 0.35;
-        state.speed = Math.max(state.speed, 38);
+        state.speed = Math.max(state.speed, 46);
         state.vVel = Math.max(state.vVel, 3.8);
         sfx.homing();
         spawnBurst(pWorld, 0x00e5ff, 8);
@@ -5653,15 +5760,15 @@
 
       const jerk = Math.abs(state.speed - state.prevSpeed) / dt;
       state.prevSpeed = state.speed;
-      const targetVig = useVignette ? THREE.MathUtils.clamp((jerk / 28) * 0.55 + Math.max(0, (state.speed - 22) / 36) * 0.45, 0, 0.82) : 0;
+      const targetVig = useVignette ? THREE.MathUtils.clamp((jerk / 38) * 0.40 + Math.max(0, (state.speed - 36) / 38) * 0.32, 0, 0.70) : 0;
       state.vignette = THREE.MathUtils.lerp(state.vignette, targetVig, Math.min(1, dt * 7));
       vigMat.opacity = state.vignette;
 
-      const speedAlpha = THREE.MathUtils.clamp((state.speed - 19) / 30, 0, 0.75);
+      const speedAlpha = THREE.MathUtils.clamp((state.speed - 13) / 28, 0, 0.88);
       speedLineMat.opacity = speedAlpha;
-      if (speedAlpha > 0.05) {
+      if (speedAlpha > 0.04) {
         speedLinesGroup.children.forEach((l) => {
-          l.position.z += dt * (8 + state.speed * 0.28);
+          l.position.z += dt * (14 + state.speed * 0.52);
           if (l.position.z > -0.15) l.position.z = -1.4;
         });
       }
@@ -5714,7 +5821,7 @@
 
       // Running stride cycle + footstep audio
       if (state.speed > 1.2 && state.grounded && !state.isRolling) {
-        state.stridePhase += dt * (4.5 + state.speed * 0.65);
+        state.stridePhase += dt * (6.0 + state.speed * 0.85);
         const curHalf = Math.floor(state.stridePhase / Math.PI);
         if (curHalf !== state.lastStepHalf) {
           state.lastStepHalf = curHalf;
@@ -5796,13 +5903,13 @@
           camera.position.set(0, 2.05, 3.15);
           camera.rotation.set(-0.14, THREE.MathUtils.degToRad(-headYawDeg * 0.55), 0);
         } else {
-          const strideFreq = 16.0 + state.speed * 0.75;
-          const fpBob = (state.speed > 2 && state.grounded && !state.isRolling) ? Math.sin(tSec * strideFreq) * (0.022 + state.speed * 0.0007) : 0;
-          const fpRoll = (state.speed > 2 && state.grounded) ? Math.cos(tSec * strideFreq * 0.5) * 0.012 : 0;
+          const strideFreq = 18.0 + state.speed * 0.90;
+          const fpBob = (state.speed > 2 && state.grounded && !state.isRolling) ? Math.sin(tSec * strideFreq) * (0.025 + state.speed * 0.0008) : 0;
+          const fpRoll = (state.speed > 2 && state.grounded) ? Math.cos(tSec * strideFreq * 0.5) * 0.014 : 0;
           camera.position.set(0, 1.48 + fpBob, 0.04);
           camera.rotation.set(-0.12, THREE.MathUtils.degToRad(-headYawDeg * 0.6), fpRoll);
         }
-        camera.fov = THREE.MathUtils.lerp(camera.fov, boostingNow ? 102 : 78 + (state.speed / 45) * 20, Math.min(1, dt * 8));
+        camera.fov = THREE.MathUtils.lerp(camera.fov, boostingNow ? 108 : 80 + (state.speed / 50) * 24, Math.min(1, dt * 10));
         camera.updateProjectionMatrix();
       }
 
