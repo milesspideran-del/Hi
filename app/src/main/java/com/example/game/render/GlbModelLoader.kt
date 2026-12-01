@@ -411,7 +411,8 @@ object GlbModelLoader {
                     val tx = (f[tIdx] + f[tIdx + 11] + f[tIdx + 22]) / 3f
                     val ty = (f[tIdx + 1] + f[tIdx + 12] + f[tIdx + 23]) / 3f
                     val tz = (f[tIdx + 2] + f[tIdx + 13] + f[tIdx + 24]) / 3f
-                    if (ty in 0.26f..0.85f) {
+                    val minTriY = minOf(f[tIdx + 1], f[tIdx + 12], f[tIdx + 23])
+                    if (ty in 0.36f..0.85f && minTriY >= 0.34f) {
                         if (tx > 0f) {
                             lGlvSumX += tx; lGlvSumY += ty; lGlvSumZ += tz; lGlvN++
                         } else {
@@ -462,9 +463,10 @@ object GlbModelLoader {
                 while (tIdx + 32 < f.size) {
                     val tx = (f[tIdx] + f[tIdx + 11] + f[tIdx + 22]) / 3f
                     val ty = (f[tIdx + 1] + f[tIdx + 12] + f[tIdx + 23]) / 3f
+                    val minTriY = minOf(f[tIdx + 1], f[tIdx + 12], f[tIdx + 23])
                     val maxTriY = max(f[tIdx + 1], max(f[tIdx + 12], f[tIdx + 23]))
 
-                    if (isClothGlove && ty in 0.26f..0.85f) {
+                    if (isClothGlove && ty in 0.36f..0.85f && minTriY >= 0.34f) {
                         val isLeft = tx > 0f
                         val gcX = if (isLeft) lCx else rCx
                         val gcY = if (isLeft) lCy else rCy
@@ -475,10 +477,10 @@ object GlbModelLoader {
                             val dx = f[base] - gcX
                             val dy = f[base + 1] - gcY
                             val dz = f[base + 2] - gcZ
-                            // Pure rotation: cuff (+Y) -> +Z wrist, fingers (-Y) -> -Z forward, thumb (+Z) -> +Y up
-                            dst.add(-dx * 0.85f)
-                            dst.add(dz * 0.85f)
-                            dst.add(dy * 0.85f)
+                            // Pure rotation: cuff (+Y) -> +Z wrist, knuckles (-Y) -> -Z forward, thumb (+Z) -> +Y up
+                            dst.add(-dx * 0.94f)
+                            dst.add(dz * 0.94f)
+                            dst.add(dy * 0.94f)
                             dst.add(-f[base + 3])
                             dst.add(f[base + 5])
                             dst.add(f[base + 4])
@@ -486,8 +488,8 @@ object GlbModelLoader {
                             dst.add(f[base + 9]); dst.add(f[base + 10])
                         }
                     } else {
-                        val legMaxY = if (isClothGlove) 0.245f else 0.58f
-                        if (ty <= legMaxY && maxTriY <= legMaxY + 0.04f) {
+                        val legMaxY = if (isClothGlove) 0.35f else 0.58f
+                        if (ty <= legMaxY && maxTriY <= legMaxY + 0.03f) {
                             for (k in 0 until 33) fpAllLegs.add(f[tIdx + k])
                             val isLeft = tx >= 0f
                             val pivX = if (isLeft) 0.105f else -0.105f

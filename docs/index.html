@@ -1682,13 +1682,16 @@
           getV(i0, vA); getV(i1, vB); getV(i2, vC);
           getN(i0, nA); getN(i1, nB); getN(i2, nC);
 
+          const minTriY = Math.min(vA.y, vB.y, vC.y);
+          const maxTriY = Math.max(vA.y, vB.y, vC.y);
           const cx = (vA.x + vB.x + vC.x) / 3;
           const cy = (vA.y + vB.y + vC.y) / 3;
           const cz = (vA.z + vB.z + vC.z) / 3;
 
-          if (isClothGloveMat && cy > 0.26 && cy < 0.85) {
-            // Wait: in +Z-facing Sonic model rotated by PI around Y in 1st person,
-            // cx > 0 is Sonic's LEFT hip (player LEFT), cx < 0 is Sonic's RIGHT hip (player RIGHT)!
+          // Clean Y-gap in sonic_character.glb: sock cuffs top out at 0.321, glove bottoms start at 0.401
+          if (isClothGloveMat && cy >= 0.36 && minTriY >= 0.34 && cy <= 0.85) {
+            // In +Z-facing Sonic model rotated by PI around Y in 1st person,
+            // cx > 0 is Sonic's LEFT hand (player LEFT), cx < 0 is Sonic's RIGHT hand (player RIGHT).
             if (cx > 0) {
               gloveLVerts.push(cx, cy, cz);
               pushTri(lGlvP, lGlvN, lGlvU, i0, i1, i2, 0, 0, 0);
@@ -1697,14 +1700,9 @@
               pushTri(rGlvP, rGlvN, rGlvU, i0, i1, i2, 0, 0, 0);
             }
           } else {
-            // Keep ONLY legs & shoes (y <= 0.58; skip chest/torso/arms/head; skip hip gloves in cloth)
-            const legMaxY = isClothGloveMat ? 0.245 : 0.58;
-            if (cy <= legMaxY && Math.max(vA.y, vB.y, vC.y) <= legMaxY + 0.04) {
-              // Flip X,Z by Math.PI around Y? No, fpLegRig lives inside sonicAvatarHolder which already rotates Y=PI in 1st person!
-              // Inside sonicAvatarHolder, model +X sits at (-0.105) under Y=PI -> Wait: fpLeftLegGroup is placed at (-0.105) in fpLegRig,
-              // OR keep exact model coords so fpLegRig matches sonicAvatarSpin! Let's check:
-              // Under sonicAvatarHolder (rotated PI in 1st person), model X > 0 ends up at -X (screen LEFT)!
-              // Pivot at (+0.105, 0.58, 0) for model X >= 0 (Sonic's Left Leg -> screen LEFT) and (-0.105, 0.58, 0) for model X < 0 (Sonic's Right Leg -> screen RIGHT)!
+            // Keep ONLY legs, full white sock cuffs, and red sneakers (y <= 0.35 for cloth soles+socks, y <= 0.58 for blue legs)
+            const legMaxY = isClothGloveMat ? 0.35 : 0.58;
+            if (cy <= legMaxY && maxTriY <= legMaxY + 0.03) {
               if (cx >= 0) {
                 pushTri(lLegP, lLegN, lLegU, i0, i1, i2, 0.105, 0.58, 0);
               } else {
@@ -1757,10 +1755,11 @@
             if (!pArr.length) return;
             const outP = new Float32Array(pArr.length);
             const outN = new Float32Array(nArr.length);
-            // Center & apply pure rotation (x' = -dx, y' = dz, z' = dy) -> cuff toward +Z wrist, fingers -Z forward, thumb +Y up!
+            // Center & apply pure rotation (x' = -dx, y' = dz, z' = dy) -> cuff toward +Z wrist, knuckles -Z forward, thumb +Y up
+            const s = 0.94;
             for (let i = 0; i < pArr.length; i += 3) {
               const dx = pArr[i] - cx, dy = pArr[i + 1] - cy, dz = pArr[i + 2] - cz;
-              outP[i] = -dx * 0.85; outP[i + 1] = dz * 0.85; outP[i + 2] = dy * 0.85;
+              outP[i] = -dx * s; outP[i + 1] = dz * s; outP[i + 2] = dy * s;
               outN[i] = -nArr[i]; outN[i + 1] = nArr[i + 2]; outN[i + 2] = nArr[i + 1];
             }
             const geo = new THREE.BufferGeometry();
@@ -2574,7 +2573,7 @@
     const state = {
       playing: false,
       zoneId: 'emerald',
-      s: 4,
+      s: 16,
       lat: 0,
       heightAbove: 0,
       speed: 0,
@@ -2603,13 +2602,14 @@
       score: 0,
       elapsed: 0,
       completed: false,
-      lastSafeS: 4,
+      lastSafeS: 16,
       invuln: 0,
       boostPadT: 0,
       prevSpeed: 0,
       vignette: 0,
       gestureLabel: 'PUMP ARMS TO RUN',
       baseYaw: null,
+      vrYawCalib: null,
       flatYawDeg: 0,
       lastPumpSign: 0,
       timeSinceSwap: 0.5,
@@ -2626,15 +2626,15 @@
     function resetRun(zoneId) {
       state.zoneId = zoneId;
       populateWorld(zoneId);
-      state.s = 4; state.lat = 0; state.heightAbove = 0; state.speed = 0; state.vVel = 0;
+      state.s = 16; state.lat = 0; state.heightAbove = 0; state.speed = 0; state.vVel = 0;
       state.grounded = true; state.coyote = 0; state.boostEnergy = 0.85;
       state.isBoosting = false; state.isRolling = false; state.isStomping = false; state.isHoming = false;
       state.homingTarget = null; state.spinCharge = 0; state.wasCrossed = false;
       state.forceRollT = 0; state.airDashUsed = false; state.isLightDashing = false; state.lightDashTarget = null;
       state.stridePhase = 0; state.lastStepHalf = 0; state.spinChargeSfxT = 0; state.rollHapticT = 0;
       state.rings = 0; state.score = 0; state.elapsed = 0; state.completed = false;
-      state.lastSafeS = 4; state.invuln = 0; state.boostPadT = 0; state.vignette = 0;
-      state.baseYaw = null; state.flatYawDeg = 0;
+      state.lastSafeS = 16; state.invuln = 0; state.boostPadT = 0; state.vignette = 0;
+      state.baseYaw = null; state.vrYawCalib = null; state.flatYawDeg = 0;
       state.prevL = null; state.prevR = null;
       state.gestureLabel = 'PUMP ARMS TO RUN';
       sfx.updateWind(0, false);
@@ -2852,6 +2852,7 @@
           const o = viewerPose.transform.orientation;
           const q = new THREE.Quaternion(o.x, o.y, o.z, o.w);
           const euler = new THREE.Euler().setFromQuaternion(q, 'YXZ');
+          if (state.vrYawCalib === null) state.vrYawCalib = euler.y;
           if (state.baseYaw === null) state.baseYaw = euler.y;
           let dy = euler.y - state.baseYaw;
           while (dy > Math.PI) dy -= Math.PI * 2;
@@ -2897,7 +2898,10 @@
               if (gp.buttons[4]?.pressed) btnJump = true;
               if (gp.buttons[5]?.pressed) {
                 btnAirAction = true;
-                if (src.handedness === 'left') state.baseYaw = euler.y;
+                if (src.handedness === 'left') {
+                  state.baseYaw = euler.y;
+                  state.vrYawCalib = euler.y;
+                }
               }
             }
           }
@@ -3314,11 +3318,14 @@
         spinRingMesh.rotation.x += dt * 9;
       }
 
-      const rigPos = state.isLightDashing
+      const vrFloorLift = (session && headPosRef.y < 0.72) ? (1.35 - headPosRef.y) : 0;
+      const rigPos = (state.isLightDashing
         ? state.lightDashPos
         : state.isHoming
         ? state.homingPos
-        : smpFinal.pos.clone().addScaledVector(smpFinal.right, state.lat).addScaledVector(smpFinal.up, state.heightAbove);
+        : smpFinal.pos.clone().addScaledVector(smpFinal.right, state.lat).addScaledVector(smpFinal.up, state.heightAbove)).clone();
+      const groundRigPos = rigPos.clone();
+      rigPos.addScaledVector(smpFinal.up, vrFloorLift);
 
       playerRig.position.lerp(rigPos, Math.min(1, dt * 18));
 
@@ -3332,7 +3339,19 @@
       const lookFwd = smpFinal.forward.clone();
       const mRot = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), lookFwd, trackUp);
       const targetQuat = new THREE.Quaternion().setFromRotationMatrix(mRot);
+      if (session && state.vrYawCalib !== null) {
+        targetQuat.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -state.vrYawCalib));
+      }
       playerRig.quaternion.slerp(targetQuat, Math.min(1, dt * 14));
+
+      // Ergonomic Quest Touch Plus gripSpace alignment (pitch forward ~20° & slightly inward)
+      if (hasGlbGloves) {
+        const pitchX = session ? -0.36 : -0.08;
+        fpLeftGloveHolder.position.set(0, 0, -0.02);
+        fpRightGloveHolder.position.set(0, 0, -0.02);
+        fpLeftGloveHolder.rotation.set(pitchX, -0.10, 0.14);
+        fpRightGloveHolder.rotation.set(pitchX, 0.10, -0.14);
+      }
 
       // Running stride cycle + footstep audio
       if (state.speed > 1.2 && state.grounded && !state.isRolling) {
@@ -3349,7 +3368,7 @@
         : 0;
 
       // Fallback procedural shoes (used only if no custom/bundled GLB loaded)
-      const shoeAnchor = new THREE.Vector3(headPosRef.x, 0, headPosRef.z);
+      const shoeAnchor = new THREE.Vector3(headPosRef.x, -vrFloorLift, headPosRef.z);
       const shoeZBase = session ? -0.10 : -0.22;
       const shoeStepZ = strideSwing * 0.18;
       const lShoePos = new THREE.Vector3(-0.14, 0.065 + Math.max(0, shoeStepZ * 0.35), shoeZBase + shoeStepZ).applyQuaternion(bodyYawQuat).add(shoeAnchor);
@@ -3367,8 +3386,8 @@
             const mAhead = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), ahead.forward.clone().negate(), ahead.up);
             sonicAvatarHolder.quaternion.setFromRotationMatrix(mAhead);
           } else {
-            sonicAvatarHolder.position.copy(playerRig.position);
-            sonicAvatarHolder.quaternion.copy(playerRig.quaternion);
+            sonicAvatarHolder.position.copy(groundRigPos);
+            sonicAvatarHolder.quaternion.copy(mRot ? new THREE.Quaternion().setFromRotationMatrix(mRot) : playerRig.quaternion);
             sonicAvatarHolder.rotateY(Math.PI);
           }
           const runBob = (state.speed > 2 && state.grounded) ? Math.abs(Math.sin(tSec * 14)) * 0.08 : 0;
@@ -3379,10 +3398,9 @@
             sonicAvatarSpin.rotation.x = THREE.MathUtils.lerp(sonicAvatarSpin.rotation.x, THREE.MathUtils.clamp(state.speed / 46, 0, 1) * 0.45, Math.min(1, dt * 10));
           }
         } else {
-          // 1ST PERSON: Only animated GLB running legs under viewer + controller-tracked GLB white gloves
-          const legZOffset = session ? headPosRef.z + 0.12 : 0.14;
-          const localLegPos = new THREE.Vector3(session ? headPosRef.x : 0, 0, legZOffset);
-          sonicAvatarHolder.position.copy(playerRig.localToWorld(localLegPos));
+          // 1ST PERSON: Only animated GLB running legs grounded on track under viewer + controller-tracked GLB white gloves
+          const legLocalOffset = new THREE.Vector3(session ? headPosRef.x : 0, -vrFloorLift, session ? headPosRef.z + 0.04 : 0.12);
+          sonicAvatarHolder.position.copy(playerRig.localToWorld(legLocalOffset));
           sonicAvatarHolder.quaternion.copy(playerRig.quaternion)
             .multiply(bodyYawQuat)
             .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
@@ -3478,6 +3496,7 @@
         state.playing = false;
         overlay.style.display = 'flex';
       });
+      renderer.xr.setReferenceSpaceType('local-floor');
       renderer.xr.setSession(session);
     });
 
