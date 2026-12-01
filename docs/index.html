@@ -213,13 +213,13 @@
       <div id="xr-status">Checking Quest WebXR support...</div>
 
       <div class="zones" id="zone-list">
-        <button class="zone-btn active" data-zone="emerald">
+        <button class="zone-btn active" data-zone="sakura">
+          <strong>CHERRY BLOSSOM VALLEY</strong>
+          <span>1550m • Sakura Island, Canyon Cliffs, Lanterns, Cream &amp; Cheese</span>
+        </button>
+        <button class="zone-btn" data-zone="emerald">
           <strong>VIOLET VISTA</strong>
           <span>1450m • Sunlit Cliffs, Palms, Sunflowers &amp; 360° Loop</span>
-        </button>
-        <button class="zone-btn" data-zone="forest">
-          <strong>SAKURA FOREST SANCTUARY</strong>
-          <span>1550m • Torii Gates, Cherry Blossoms, Lanterns &amp; Loop</span>
         </button>
         <button class="zone-btn" data-zone="citadel">
           <strong>SKY WATERFALL CITADEL</strong>
@@ -972,7 +972,8 @@
       t.anisotropy = 8;
       return t;
     };
-    const ghzGroundGrassTex = loadVirtuaTex('ghz_ground_Grass_238.png', 32, 32);
+    const ghzGroundGrassTex = loadVirtuaTex('ghz_ground_Grass_238.png', 16, 16);
+    const ghzIslandGrassTex = loadVirtuaTex('ghz_ground_Grass_238.png', 96, 96);
     const rampWoodTex = loadVirtuaTex('ghz_tn1_woodbridgewoodhold_001_dif_255.png', 2, 2);
     const toonBarkTex = loadVirtuaTex('ToonBark_237.png', 2, 2);
     const treeCutoutTex = loadVirtuaTex('Tree_Cutout_293.png', 1, 1, false);
@@ -984,10 +985,13 @@
     const goalBannerTex = loadVirtuaTex('GOAL_290.png', 1, 1, false);
     const stageClearTex = loadVirtuaTex('StageClear_228.png', 1, 1, false);
     const sparkleTex = loadVirtuaTex('Sparkle_283.png', 1, 1, false);
+    const grassTuftTex = loadVirtuaTex('cartoon-grass-transparent-3_BW_2_273.png', 1, 1, false);
+    const lanternTex = loadVirtuaTex('qua_b_ty1_lantern02_279.png', 1, 1, false);
 
     // ---------------- SMOOTH HIGH-RES TRACK BUILDER ----------------
     function buildZone(zoneId) {
-      const length = zoneId === 'emerald' ? 1450 : zoneId === 'citadel' ? 1500 : zoneId === 'forest' ? 1550 : 1700;
+      const isSakuraZone = zoneId === 'forest' || zoneId === 'sakura';
+      const length = zoneId === 'emerald' ? 1450 : zoneId === 'citadel' ? 1500 : isSakuraZone ? 1550 : 1700;
       const step = 1.0; // Fine 1m spline sampling for buttery-smooth loops and curves!
       const count = Math.floor(length / step) + 1;
       const rawPos = [];
@@ -1050,7 +1054,7 @@
           isBridge = (s >= 100 && s <= 140) || (s >= 596 && s <= 632);
           isTunnel = (s >= 186 && s <= 222) || (s >= 410 && s <= 445);
           width = 12.5;
-        } else if (zoneId === 'forest') {
+        } else if (isSakuraZone) {
           if (s >= 460 && s <= 590) {
             isLoop = true;
             const frac = (s - 460) / 130;
@@ -1066,7 +1070,7 @@
             up = new THREE.Vector3(-fwd.x * Math.sin(theta), Math.cos(theta), -fwd.z * Math.sin(theta)).normalize();
             rawPos.push(p); rawUp.push(up); rawGap.push(false); rawLoop.push(true);
             rawBoost.push(s <= 470); rawBridge.push(false); rawTunnel.push(false);
-            rawBank.push(0); rawWidth.push(12.2);
+            rawBank.push(0); rawWidth.push(13.5);
             continue;
           }
           if (s > 590 && s < 590 + step * 1.1) {
@@ -1086,7 +1090,7 @@
           isBoost = (s >= 42 && s <= 58) || (s >= 432 && s <= 450) || (s >= 705 && s <= 720);
           isBridge = (s >= 120 && s <= 170) || (s >= 630 && s <= 682);
           isTunnel = (s >= 224 && s <= 265) || (s >= 818 && s <= 858);
-          width = 13.5;
+          width = 16.5;
         } else if (zoneId === 'citadel') {
           if (s >= 620 && s <= 740) {
             isLoop = true;
@@ -1215,7 +1219,7 @@
 
       const bots = zoneId === 'emerald'
         ? [118, 130, 195, 415, 496, 504, 650, 710, 820, 960, 1120]
-        : zoneId === 'forest'
+        : isSakuraZone
         ? [105, 190, 332, 340, 410, 650, 742, 750, 885, 1040, 1190]
         : zoneId === 'citadel'
         ? [115, 174, 182, 248, 318, 326, 428, 518, 528, 825, 1010, 1180]
@@ -1239,7 +1243,7 @@
       });
 
       const spinners = zoneId === 'emerald' ? [92, 218, 462, 682, 910]
-        : zoneId === 'forest' ? [98, 285, 622, 792, 1010]
+        : isSakuraZone ? [98, 285, 622, 792, 1010]
         : zoneId === 'citadel' ? [95, 290, 488, 765, 980]
         : [96, 212, 592, 760, 1080];
       spinners.forEach((ss, idx) => {
@@ -1251,7 +1255,7 @@
       });
 
       const monitors = zoneId === 'emerald' ? [82, 204, 465, 608]
-        : zoneId === 'forest' ? [88, 242, 652, 834]
+        : isSakuraZone ? [88, 242, 652, 834]
         : zoneId === 'citadel' ? [78, 236, 455, 785]
         : [80, 355, 635, 790];
       monitors.forEach((ms, idx) => {
@@ -1262,7 +1266,7 @@
       });
 
       const springs = zoneId === 'emerald' ? [484, 638]
-        : zoneId === 'forest' ? [318, 728]
+        : isSakuraZone ? [318, 728]
         : zoneId === 'citadel' ? [158, 304, 504]
         : [224, 704, 894];
       springs.forEach((ss) => {
@@ -1272,7 +1276,7 @@
       });
 
       const spikes = zoneId === 'emerald' ? [170, 455]
-        : zoneId === 'forest' ? [205, 615, 795]
+        : isSakuraZone ? [205, 615, 795]
         : zoneId === 'citadel' ? [280, 470, 800]
         : [155, 370, 645, 870];
       spikes.forEach((ks, idx) => {
@@ -1288,7 +1292,7 @@
             { sStart: 525, sEnd: 590, lat: 2.0, lift: 1.7 },
             { sStart: 780, sEnd: 880, lat: 0.0, lift: 1.8 }
           ]
-        : zoneId === 'forest'
+        : isSakuraZone
         ? [
             { sStart: 170, sEnd: 235, lat: 2.2, lift: 1.6 },
             { sStart: 360, sEnd: 430, lat: -2.0, lift: 1.6 },
@@ -1312,10 +1316,11 @@
             { sStart: 472, sEnd: 486, lat: 0.0, halfWidth: 3.4, height: 3.0, launchVy: 15.5 },
             { sStart: 626, sEnd: 640, lat: 0.0, halfWidth: 3.4, height: 3.0, launchVy: 15.5 }
           ]
-        : zoneId === 'forest'
+        : isSakuraZone
         ? [
-            { sStart: 306, sEnd: 320, lat: 0.0, halfWidth: 3.4, height: 3.0, launchVy: 15.5 },
-            { sStart: 716, sEnd: 730, lat: 0.0, halfWidth: 3.4, height: 3.0, launchVy: 15.5 }
+            { sStart: 306, sEnd: 320, lat: 0.0, halfWidth: 3.8, height: 3.2, launchVy: 15.5 },
+            { sStart: 716, sEnd: 730, lat: 0.0, halfWidth: 3.8, height: 3.2, launchVy: 15.5 },
+            { sStart: 1080, sEnd: 1094, lat: -2.2, halfWidth: 3.6, height: 3.0, launchVy: 14.5 }
           ]
         : zoneId === 'citadel'
         ? [
@@ -1327,6 +1332,57 @@
             { sStart: 882, sEnd: 896, lat: 0.0, halfWidth: 3.4, height: 3.2, launchVy: 16.5 }
           ];
 
+      // Sakura-specific entities: Cream NPC, Cheese rescue goal companion, and weathered broken meadow fences
+      if (isSakuraZone) {
+        const creamStart = sampleAt(26);
+        entities.push({
+          id: nextId++,
+          type: 'npc',
+          npcKind: 'cream',
+          s: 26,
+          lat: 3.2,
+          lift: 0,
+          pos: creamStart.pos.clone().addScaledVector(creamStart.right, 3.2),
+          dead: false
+        });
+        const cheeseSpot = sampleAt(length - 26);
+        entities.push({
+          id: nextId++,
+          type: 'cheese',
+          s: length - 26,
+          lat: 0,
+          lift: 1.5,
+          pos: cheeseSpot.pos.clone().addScaledVector(cheeseSpot.up, 1.5),
+          dead: false
+        });
+        const creamEnd = sampleAt(length - 26);
+        entities.push({
+          id: nextId++,
+          type: 'npc',
+          npcKind: 'cream',
+          s: length - 26,
+          lat: -2.8,
+          lift: 0,
+          pos: creamEnd.pos.clone().addScaledVector(creamEnd.right, -2.8),
+          dead: false
+        });
+        for (let fs = 65; fs < length - 80; fs += 95) {
+          const sf = sampleAt(fs);
+          if (sf.isGap || sf.isBridge) continue;
+          const side = (Math.floor(fs / 95) % 2 === 0) ? 1 : -1;
+          entities.push({
+            id: nextId++,
+            type: 'prop',
+            propKind: 'brokenFence',
+            s: fs,
+            lat: side * (sf.halfWidth + 0.9),
+            lift: 0,
+            pos: sf.pos.clone().addScaledVector(sf.right, side * (sf.halfWidth + 0.9)),
+            dead: false
+          });
+        }
+      }
+
       // Add extra rings & floating Beetons along grind rails & ramp arcs!
       rails.forEach((rail) => {
         for (let s = rail.sStart + 6; s < rail.sEnd - 4; s += 8) {
@@ -1337,7 +1393,7 @@
       });
 
       const loopRange = zoneId === 'emerald' ? { s0: 250, s1: 375, radius: 21.0, cork: 11.0 }
-        : zoneId === 'forest' ? { s0: 460, s1: 590, radius: 22.0, cork: 12.0 }
+        : isSakuraZone ? { s0: 460, s1: 590, radius: 22.0, cork: 12.0 }
         : zoneId === 'citadel' ? { s0: 620, s1: 740, radius: 19.5, cork: 10.0 }
         : { s0: 420, s1: 555, radius: 23.0, cork: 12.0 };
 
@@ -2333,6 +2389,28 @@
       return tree;
     }
 
+    function createCreamStandIn(pos, rightVec) {
+      const g = new THREE.Group();
+      const creamFur = new THREE.MeshStandardMaterial({ color: 0xfff2d6, roughness: 0.6 });
+      const orangeAccent = new THREE.MeshStandardMaterial({ color: 0xff8a3d, roughness: 0.5 });
+      const dressMat = new THREE.MeshStandardMaterial({ color: 0xff6b9d, roughness: 0.55 });
+
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.55, 8, 12), dressMat);
+      body.position.y = 0.55;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 16), creamFur);
+      head.position.y = 1.15;
+      const earL = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.28, 6, 8), creamFur);
+      earL.position.set(-0.18, 1.62, 0); earL.rotation.z = 0.25;
+      const earR = earL.clone(); earR.position.x = 0.18; earR.rotation.z = -0.25;
+      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), orangeAccent);
+      tuft.position.set(0, 1.42, 0.12);
+      
+      g.add(body, head, earL, earR, tuft);
+      g.position.copy(pos);
+      g.lookAt(pos.clone().add(rightVec)); 
+      return g;
+    }
+
     function createForestTree(pos, isSakura, scale = 1.0, seed = 0) {
       if (isSakura && sakuraTreeGlbTemplate) {
         const tree = sakuraTreeGlbTemplate.clone(true);
@@ -2598,63 +2676,174 @@
       while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
       entityMeshes.clear();
       animatedProps.length = 0;
+      window.__cheeseEntityId = null;
       zone = buildZone(zoneId);
 
-      const isForest = zoneId === 'forest';
+      const isForest = zoneId === 'forest' || zoneId === 'sakura';
+      const isSakura = zoneId === 'sakura' || zoneId === 'forest';
       const isCitadel = zoneId === 'citadel';
       const isHyper = zoneId === 'hyper';
+
       const activeTrackPBR = isForest ? grassForestPBR : isCitadel ? citadelMarblePBR : isHyper ? hyperSpeedwayPBR : grassGreenPBR;
       const activeSlopePBR = isForest ? slopeForestPBR : isHyper ? mesaSandstonePBR : slopeGreenPBR;
       petalGroup.visible = isForest;
+      valleyMesh.visible = false;
+      horizonHills.visible = false;
 
-      if (isForest) {
-        skyUniforms.topColor.value.setHex(0x8b5cf6);
-        skyUniforms.midColor.value.setHex(0xec4899);
-        skyUniforms.botColor.value.setHex(0xfbcfe8);
-        scene.fog.color.setHex(0xfce7f3);
-        waterMat.color.setHex(0xdb2777);
-        hillMat.map = hillForestPBR.map;
-        hillMat.bumpMap = hillForestPBR.bump;
-        valleyMat.map = valleyForestPBR.map;
-        valleyMat.bumpMap = valleyForestPBR.bump;
+      // 1. SKY & ATMOSPHERE
+      if (isSakura) {
+        skyUniforms.topColor.value.setHex(0xa865ff);   // Vibrant purple/lavender top
+        skyUniforms.midColor.value.setHex(0xff8ab8);   // Bright pastel sakura pink middle
+        skyUniforms.botColor.value.setHex(0xffebf2);   // Soft white-pink horizon
+        scene.fog.color.setHex(0xffd1e8);              // Soft pale-pink distance fog
+        scene.fog.density = 0.00075;
+        waterMat.color.setHex(0xff66a6);               // Pink ocean
       } else if (isHyper) {
         skyUniforms.topColor.value.setHex(0x3a105c);
         skyUniforms.midColor.value.setHex(0xe85a34);
         skyUniforms.botColor.value.setHex(0xffcb78);
         scene.fog.color.setHex(0xffa670);
+        scene.fog.density = 0.0020;
         waterMat.color.setHex(0x223b7a);
-        hillMat.map = mesaSandstonePBR.map;
-        hillMat.bumpMap = mesaSandstonePBR.bump;
-        valleyMat.map = valleyMesaPBR.map;
-        valleyMat.bumpMap = valleyMesaPBR.bump;
       } else if (isCitadel) {
         skyUniforms.topColor.value.setHex(0x0b43ad);
         skyUniforms.midColor.value.setHex(0x3ca0f0);
         skyUniforms.botColor.value.setHex(0xdaf6ff);
         scene.fog.color.setHex(0xa8e4ff);
+        scene.fog.density = 0.0020;
         waterMat.color.setHex(0x0a86eb);
-        hillMat.map = citadelMarblePBR.map;
-        hillMat.bumpMap = citadelMarblePBR.bump;
-        valleyMat.map = valleyGreenPBR.map;
-        valleyMat.bumpMap = valleyGreenPBR.bump;
       } else {
-        // Violet Vista — lush sunlit coastal valley & violet-tinted distant atmosphere
         skyUniforms.topColor.value.setHex(0x1652c2);
         skyUniforms.midColor.value.setHex(0x52b6f7);
         skyUniforms.botColor.value.setHex(0xdfdcff);
         scene.fog.color.setHex(0xb3d9fa);
+        scene.fog.density = 0.0020;
         waterMat.color.setHex(0x0e7be0);
-        hillMat.map = hillGreenPBR.map;
-        hillMat.bumpMap = hillGreenPBR.bump;
-        valleyMat.map = valleyGreenPBR.map;
-        valleyMat.bumpMap = valleyGreenPBR.bump;
       }
-      hillMat.needsUpdate = true;
-      valleyMat.needsUpdate = true;
       refreshSkyEnv();
 
+      // 2. THE GIANT FLOATING ISLAND BASE (Wide rolling meadow valley + coastal cliffs)
+      const islandGeo = new THREE.PlaneGeometry(2400, 2400, 128, 128);
+      islandGeo.rotateX(-Math.PI / 2);
+      const vPos = islandGeo.attributes.position;
+      const calcIslandH = (vx, vz) => {
+        const dist = Math.hypot(vx, vz);
+        let h = -12.8 + Math.sin(vx * 0.015) * Math.cos(vz * 0.015) * 14.0 + Math.sin(vx * 0.04 + vz * 0.03) * 4.0;
+        if (dist > 400) {
+          h -= (dist - 400) * 0.15;
+        } else {
+          h += Math.max(0, (dist - 200) * 0.05);
+        }
+        return h;
+      };
+      for (let i = 0; i < vPos.count; i++) {
+        const vx = vPos.getX(i);
+        const vz = vPos.getZ(i);
+        vPos.setY(i, calcIslandH(vx, vz));
+      }
+      islandGeo.computeVertexNormals();
+
+      const islandMat = new THREE.MeshStandardMaterial({
+        map: isSakura ? ghzIslandGrassTex : isHyper ? valleyMesaPBR.map : valleyGreenPBR.map,
+        bumpMap: isForest ? valleyForestPBR.bump : isHyper ? valleyMesaPBR.bump : valleyGreenPBR.bump,
+        bumpScale: 0.35,
+        roughness: 0.88,
+        side: THREE.DoubleSide
+      });
+      const islandMesh = new THREE.Mesh(islandGeo, islandMat);
+      islandMesh.receiveShadow = true;
+      worldGroup.add(islandMesh);
+
+      // 3. THE MEGA SAKURA FOREST (600 Instanced Sakura Trees + Dense 3D Grass Tufts)
+      if (isSakura) {
+        const treeGeo = new THREE.PlaneGeometry(14, 14);
+        treeGeo.translate(0, 7, 0);
+        const treeMat = new THREE.MeshStandardMaterial({
+          map: sakuraLeafTex,
+          alphaTest: 0.4,
+          side: THREE.DoubleSide,
+          roughness: 0.65,
+          color: 0xffb3d9
+        });
+        const instancedTrees = new THREE.InstancedMesh(treeGeo, treeMat, 600);
+        instancedTrees.castShadow = true;
+        instancedTrees.receiveShadow = true;
+        const dummy = new THREE.Object3D();
+        let placed = 0;
+        let attempts = 0;
+        while (placed < 600 && attempts < 3000) {
+          attempts++;
+          const angle = Math.random() * Math.PI * 2;
+          const radius = 36 + Math.random() * 540;
+          const tx = Math.cos(angle) * radius;
+          const tz = Math.sin(angle) * radius;
+          const ty = calcIslandH(tx, tz);
+          if (ty > -10.0) {
+            dummy.position.set(tx, ty, tz);
+            dummy.rotation.y = Math.random() * Math.PI;
+            dummy.rotation.x = (Math.random() - 0.5) * 0.2;
+            dummy.rotation.z = (Math.random() - 0.5) * 0.2;
+            dummy.scale.setScalar(0.8 + Math.random() * 0.65);
+            dummy.updateMatrix();
+            instancedTrees.setMatrixAt(placed, dummy.matrix);
+            placed++;
+          }
+        }
+        instancedTrees.count = placed;
+        worldGroup.add(instancedTrees);
+
+        // Scatter dense 3D grass blades (cartoon-grass-transparent-3_BW_2_273.png) across the meadow
+        const grassTuftGeo = new THREE.PlaneGeometry(1.8, 1.4);
+        grassTuftGeo.translate(0, 0.65, 0);
+        const grassTuftMat = new THREE.MeshStandardMaterial({
+          map: grassTuftTex,
+          color: 0x76e07a,
+          alphaTest: 0.35,
+          side: THREE.DoubleSide,
+          roughness: 0.85
+        });
+        const tuftMesh = new THREE.InstancedMesh(grassTuftGeo, grassTuftMat, 900);
+        const tDummy = new THREE.Object3D();
+        let tCount = 0;
+        for (let i = 0; i < zone.samples.length && tCount < 900; i += 2) {
+          const sm = zone.samples[i];
+          if (sm.isGap || sm.isBridge || sm.isLoop) continue;
+          for (let k = 0; k < 2 && tCount < 900; k++) {
+            const side = k === 0 ? -1 : 1;
+            const latOff = side * (sm.halfWidth * 0.65 + Math.random() * 4.5);
+            const gPos = sm.pos.clone().addScaledVector(sm.right, latOff);
+            tDummy.position.copy(gPos);
+            tDummy.rotation.set(0, Math.random() * Math.PI, 0);
+            tDummy.scale.setScalar(0.8 + Math.random() * 0.7);
+            tDummy.updateMatrix();
+            tuftMesh.setMatrixAt(tCount++, tDummy.matrix);
+          }
+        }
+        tuftMesh.count = tCount;
+        worldGroup.add(tuftMesh);
+      }
+
+      // 4. COLOSSAL FLOATING RUINS
+      if (isSakura && pillarGlbTemplate) {
+        for (let i = 0; i < 15; i++) {
+          const angle = (i / 15) * Math.PI * 2 + Math.random();
+          const radius = 160 + Math.random() * 280;
+          const rx = Math.cos(angle) * radius;
+          const rz = Math.sin(angle) * radius;
+          const ry = 28 + Math.random() * 38;
+          const pillar = pillarGlbTemplate.clone(true);
+          pillar.position.set(rx, ry, rz);
+          pillar.scale.setScalar(3.5 + Math.random() * 2.0);
+          pillar.rotation.z = (Math.random() - 0.5) * 0.4;
+          pillar.rotation.y = Math.random() * Math.PI;
+          pillar.castShadow = true;
+          worldGroup.add(pillar);
+        }
+      }
+
+      // 5. TRACK BUILDING (Wide grassy valley ribbon + wood bridges + ramps + rails)
       const grassMat = new THREE.MeshStandardMaterial({
-        map: activeTrackPBR.map,
+        map: isSakura ? ghzGroundGrassTex : activeTrackPBR.map,
         bumpMap: activeTrackPBR.bump,
         bumpScale: isCitadel ? 0.14 : 0.25,
         roughness: isCitadel ? 0.35 : isHyper ? 0.45 : 0.86,
@@ -2662,7 +2851,7 @@
         side: THREE.DoubleSide
       });
       const slopeMat = new THREE.MeshStandardMaterial({
-        map: activeSlopePBR.map,
+        map: isSakura ? pillarTex : activeSlopePBR.map,
         bumpMap: activeSlopePBR.bump,
         bumpScale: 0.42,
         roughness: 0.88,
@@ -2671,7 +2860,7 @@
       const bridgeMat = isCitadel
         ? new THREE.MeshStandardMaterial({ color: 0x5ae8ff, transparent: true, opacity: 0.68, roughness: 0.12, metalness: 0.2, side: THREE.DoubleSide })
         : new THREE.MeshStandardMaterial({
-            map: woodPBR.map,
+            map: isSakura ? rampWoodTex : woodPBR.map,
             bumpMap: woodPBR.bump,
             bumpScale: 0.28,
             roughness: 0.82,
@@ -2695,17 +2884,21 @@
         bridgeRows = [];
       };
 
+      const lanternMat = new THREE.MeshStandardMaterial({
+        map: lanternTex,
+        emissive: 0xffb347,
+        emissiveIntensity: 0.85,
+        roughness: 0.3
+      });
+
       for (let i = 0; i < zone.samples.length; i++) {
         const a = zone.samples[i];
         const hw = a.halfWidth;
 
         if (a.isGap) {
-          flushGrass();
-          flushSlope();
-          flushBridge();
+          flushGrass(); flushSlope(); flushBridge();
         } else if (a.isBridge) {
-          flushGrass();
-          flushSlope();
+          flushGrass(); flushSlope();
           const p0 = a.pos.clone().addScaledVector(a.right, -hw);
           const p1 = a.pos.clone();
           const p2 = a.pos.clone().addScaledVector(a.right, hw);
@@ -2726,15 +2919,15 @@
           const g2 = a.pos.clone();
           const g3 = a.pos.clone().addScaledVector(a.right, hw * 0.92).addScaledVector(a.up, 0.04);
           const g4 = a.pos.clone().addScaledVector(a.right, hw * 1.08).addScaledVector(a.up, -0.35);
-          grassRows.push({ pts: [g0, g1, g2, g3, g4], u: [0, 0.12, 0.5, 0.88, 1], v: i * 0.22 });
+          grassRows.push({ pts: [g0, g1, g2, g3, g4], u: [0, 0.1, 0.5, 0.9, 1], v: i * 0.25 });
 
           if (!a.isLoop && !isCitadel) {
             const lShoulder = g0;
-            const lMid = g0.clone().addScaledVector(a.right, -4.5).add(new THREE.Vector3(0, -5.0, 0));
-            const lFoot = g0.clone().addScaledVector(a.right, -12.0).add(new THREE.Vector3(0, -14.0, 0));
+            const lMid = g0.clone().addScaledVector(a.right, -5.5).add(new THREE.Vector3(0, -6.0, 0));
+            const lFoot = g0.clone().addScaledVector(a.right, -15.0).add(new THREE.Vector3(0, -16.0, 0));
             const rShoulder = g4;
-            const rMid = g4.clone().addScaledVector(a.right, 4.5).add(new THREE.Vector3(0, -5.0, 0));
-            const rFoot = g4.clone().addScaledVector(a.right, 12.0).add(new THREE.Vector3(0, -14.0, 0));
+            const rMid = g4.clone().addScaledVector(a.right, 5.5).add(new THREE.Vector3(0, -6.0, 0));
+            const rFoot = g4.clone().addScaledVector(a.right, 15.0).add(new THREE.Vector3(0, -16.0, 0));
             slopeRows.push({
               pts: [lFoot, lMid, lShoulder, rShoulder, rMid, rFoot],
               u: [0, 0.18, 0.35, 0.65, 0.82, 1],
@@ -2745,9 +2938,9 @@
           }
         }
 
-        // Distinct Per-Map Tunnels & Arches
+        // 6. TRACK DECORATIONS: Torii Gates, Mossy Arches, Cherry Blossom GLB Trees, Canyon Cliff Walls, Lantern Fences
         if (a.isTunnel && i % 8 === 0) {
-          if (isForest) {
+          if (isSakura) {
             worldGroup.add(createToriiGate(a.pos, a.forward, a.up, hw));
             worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, -(hw + 1.4))));
             worldGroup.add(createStoneLantern(a.pos.clone().addScaledVector(a.right, hw + 1.4)));
@@ -2756,24 +2949,18 @@
           } else if (isHyper) {
             worldGroup.add(createNeonBoostHoop(a.pos, a.forward, a.up, hw));
           } else {
-            const arch = new THREE.Mesh(
-              new THREE.TorusGeometry(hw + 0.6, 0.78, 14, 28, Math.PI),
-              stoneMasonryMat
-            );
+            const arch = new THREE.Mesh(new THREE.TorusGeometry(hw + 0.6, 0.78, 14, 28, Math.PI), stoneMasonryMat);
             arch.position.copy(a.pos);
-            arch.castShadow = true;
-            const mRot = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up);
-            arch.quaternion.setFromRotationMatrix(mRot);
+            arch.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up));
             worldGroup.add(arch);
           }
         }
 
-        // Dash Panel Chevrons
         if (a.isBoost && i % 4 === 0 && i < zone.samples.length - 1) {
           const b = zone.samples[i + 1];
           const pad = new THREE.Mesh(
             new THREE.PlaneGeometry(3.4, 3.8),
-            new THREE.MeshBasicMaterial({ map: dashTex, side: THREE.DoubleSide })
+            new THREE.MeshBasicMaterial({ map: dashPanelTexture || dashTex, side: THREE.DoubleSide })
           );
           pad.position.copy(a.pos).addScaledVector(a.up, 0.08);
           pad.lookAt(b.pos);
@@ -2781,13 +2968,8 @@
           worldGroup.add(pad);
         }
 
-        // Distinct Per-Map Flora, Ruins Arches, Fences, Rocks & Landmarks
         if (!a.isLoop && !a.isBridge && !a.isTunnel && !a.isGap) {
-          if (zoneId === 'emerald' && i === 2) {
-            worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, -(hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0))));
-            worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, hw + 3.0).add(new THREE.Vector3(0, -0.4, 0))));
-          }
-          // Modular Pillar + Mossy Stone Archways spanning the course
+          // Distant mossy stone arches spanning the valley
           if ((pillarGlbTemplate || archMossGlbTemplate) && (i % 78 === 34)) {
             const archGroup = new THREE.Group();
             const span = hw + 0.8;
@@ -2811,147 +2993,75 @@
             worldGroup.add(archGroup);
           }
 
-          // Fences bordering high curves & shoulders
-          if (fenceGlbTemplate && (i % 10 === 4)) {
-            const side = (i % 20 === 4) ? -1 : 1;
+          // Fences along meadow edges topped with glowing lantern props (qua_b_ty1_lantern02_279.png)
+          if (fenceGlbTemplate && (i % 12 === 4)) {
+            const side = (i % 24 === 4) ? -1 : 1;
             const fence = fenceGlbTemplate.clone(true);
-            fence.position.copy(a.pos).addScaledVector(a.right, side * (hw - 0.15));
+            fence.position.copy(a.pos).addScaledVector(a.right, side * (hw - 0.25));
             fence.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), a.forward, a.up));
             fence.scale.set(1.0, 1.0, 1.4);
             worldGroup.add(fence);
-          }
 
-          // Stylized ToonTrees along grass & forest zones
-          if (toonTreeGlbTemplate && !isCitadel && (i % 24 === 12)) {
-            const side = (Math.floor(i / 24) % 2 === 0) ? -1 : 1;
-            const tObj = toonTreeGlbTemplate.clone(true);
-            tObj.position.copy(a.pos).addScaledVector(a.right, side * (hw + 7.5)).add(new THREE.Vector3(0, -1.6, 0));
-            tObj.rotation.y = (i * 0.7) % (Math.PI * 2);
-            const tintCol = isForest ? 0xff9cd0 : isHyper ? 0xd98a36 : 0x2ec44a;
-            tObj.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(tintCol); } });
-            worldGroup.add(tObj);
-          }
-
-          // Boulders & Broken Ruins along cliff shoulders
-          if (rockGlbTemplate && (i % 26 === 9)) {
-            const side = (i % 52 === 9) ? 1 : -1;
-            const rk = rockGlbTemplate.clone(true);
-            rk.position.copy(a.pos).addScaledVector(a.right, side * (hw + 6.8 + (i % 4))).add(new THREE.Vector3(0, -1.4, 0));
-            rk.rotation.y = (i * 1.1) % (Math.PI * 2);
-            rk.scale.multiplyScalar(0.85 + (i % 3) * 0.25);
-            const rCol = isHyper ? 0xc45e32 : isCitadel ? 0xcce2f5 : 0x8a7968;
-            rk.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(rCol); } });
-            worldGroup.add(rk);
-          } else if (pillarBrokenGlbTemplate && (i % 44 === 19)) {
-            const side = (i % 88 === 19) ? -1 : 1;
-            const pb = pillarBrokenGlbTemplate.clone(true);
-            pb.position.copy(a.pos).addScaledVector(a.right, side * (hw + 4.2)).add(new THREE.Vector3(0, -0.4, 0));
-            pb.rotation.y = i * 0.6;
-            worldGroup.add(pb);
-          }
-
-          if (isForest) {
-            if (i % 12 === 2) {
-              const side = (Math.floor(i / 12) % 2 === 0) ? 1 : -1;
-              const isSakura = (i % 24 === 2);
-              const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.2 + (i % 3) * 1.4)).add(new THREE.Vector3(0, -1.3, 0));
-              worldGroup.add(createForestTree(tPos, isSakura, 1.0 + (i % 4) * 0.14, i));
+            if (isSakura) {
+              const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.20, 0.42, 8), lanternMat);
+              lantern.position.copy(fence.position).add(new THREE.Vector3(0, 1.72, 0));
+              worldGroup.add(lantern);
             }
-            if (i % 20 === 8) {
-              const side = (i % 2 === 0) ? -1 : 1;
-              const farPos = a.pos.clone().addScaledVector(a.right, side * (hw + 12 + (i % 5) * 2)).add(new THREE.Vector3(0, -4.5, 0));
-              worldGroup.add(createForestTree(farPos, (i % 3 === 0), 1.45, i));
-            }
-          } else if (isCitadel) {
+          }
+
+          // Cherry Blossom GLB Trees along meadow & cliff edges
+          if (isSakura) {
             if (i % 14 === 2) {
               const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
-              const cPos = a.pos.clone().addScaledVector(a.right, side * (hw + 2.8)).add(new THREE.Vector3(0, -0.3, 0));
-              worldGroup.add(createCrystalSpire(cPos, 0.9 + (i % 3) * 0.25));
+              const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.4 + (i % 3) * 1.6)).add(new THREE.Vector3(0, -1.2, 0));
+              worldGroup.add(createForestTree(tPos, true, 1.0 + (i % 4) * 0.14, i));
             }
-          } else if (isHyper) {
-            if (i % 14 === 2) {
-              const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
-              const cPos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0));
-              worldGroup.add(createDesertCactus(cPos, 0.95 + (i % 3) * 0.2));
+            if (toonTreeGlbTemplate && i % 26 === 10) {
+              const side = (Math.floor(i / 26) % 2 === 0) ? -1 : 1;
+              const tObj = toonTreeGlbTemplate.clone(true);
+              tObj.position.copy(a.pos).addScaledVector(a.right, side * (hw + 9.0)).add(new THREE.Vector3(0, -2.0, 0));
+              tObj.rotation.y = (i * 0.7) % (Math.PI * 2);
+              const tintHex = (i % 52 === 10) ? 0xd88cff : 0xf4a6d7;
+              tObj.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(tintHex); } });
+              worldGroup.add(tObj);
             }
-          } else {
-            if (i % 12 === 2) {
-              const side = (Math.floor(i / 12) % 2 === 0) ? 1 : -1;
-              const treePos = a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0));
-              worldGroup.add(createPalmTree(treePos));
-            }
-            if (i % 18 === 8) {
-              const side = (Math.floor(i / 18) % 2 === 0) ? -1 : 1;
-              const grovePos = a.pos.clone().addScaledVector(a.right, side * (hw + 7.2)).add(new THREE.Vector3(0, -1.4, 0));
-              worldGroup.add(createPalmTree(grovePos));
-            }
+          } else if (isCitadel && i % 14 === 2) {
+            const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
+            worldGroup.add(createCrystalSpire(a.pos.clone().addScaledVector(a.right, side * (hw + 2.8)).add(new THREE.Vector3(0, -0.3, 0)), 1.0));
+          } else if (isHyper && i % 14 === 2) {
+            const side = (Math.floor(i / 14) % 2 === 0) ? 1 : -1;
+            worldGroup.add(createDesertCactus(a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0)), 1.0));
+          } else if (!isSakura && i % 12 === 2) {
+            const side = (Math.floor(i / 12) % 2 === 0) ? 1 : -1;
+            worldGroup.add(createPalmTree(a.pos.clone().addScaledVector(a.right, side * (hw + 3.0)).add(new THREE.Vector3(0, -0.4, 0))));
           }
 
-          if (i % 22 === 4 && zoneId === 'emerald') {
-            const side = (Math.floor(i / 22) % 2 === 0) ? -1 : 1;
-            const flPos = a.pos.clone().addScaledVector(a.right, side * (hw + 1.5));
-            const fl = createSunflower(flPos);
-            fl.lookAt(a.pos.x, flPos.y, a.pos.z);
-            worldGroup.add(fl);
-          }
-          if (i % 56 === 28) {
-            const side = (Math.floor(i / 56) % 2 === 0) ? 1 : -1;
-            const tPos = a.pos.clone().addScaledVector(a.right, side * (hw + 2.8)).add(new THREE.Vector3(0, -0.8, 0));
-            if (isForest) {
-              worldGroup.add(createStoneLantern(tPos));
-            } else if (isCitadel) {
-              worldGroup.add(createCrystalSpire(tPos, 1.4));
-            } else if (isHyper) {
-              worldGroup.add(createNeonBoostHoop(a.pos, a.forward, a.up, hw));
-            } else {
-              const totem = createTotemPole(tPos, false);
-              totem.lookAt(a.pos.x, tPos.y, a.pos.z);
-              worldGroup.add(totem);
+          // Tall Canyon Cliff Walls bordering both sides of the valley (Rock3_653.glb + qua_o_ty1_piller02_292.png)
+          if (rockGlbTemplate && (i % 18 === 6)) {
+            for (const side of [-1, 1]) {
+              const rk = rockGlbTemplate.clone(true);
+              const cliffDist = hw + 22 + ((i * 7) % 8);
+              rk.position.copy(a.pos).addScaledVector(a.right, side * cliffDist).add(new THREE.Vector3(0, -14.0, 0));
+              rk.rotation.y = (i * 1.1 + side) % (Math.PI * 2);
+              const cliffScale = isSakura ? (4.8 + (i % 3) * 1.4) : (1.6 + (i % 3) * 0.4);
+              rk.scale.set(cliffScale * 1.2, cliffScale * 1.5, cliffScale * 1.2);
+              rk.traverse((o) => {
+                if (o.isMesh) {
+                  o.material = new THREE.MeshStandardMaterial({
+                    map: isSakura ? pillarTex : null,
+                    color: isHyper ? 0xc45e32 : isCitadel ? 0xcce2f5 : isSakura ? 0xa3b899 : 0x8a7968,
+                    roughness: 0.88
+                  });
+                }
+              });
+              worldGroup.add(rk);
             }
           }
-        }
-
-        // Natural Sculpted Cliff Mounds / Mesas + Waterfalls
-        if (i % 48 === 16) {
-          const side = (Math.floor(i / 48) % 2 === 0) ? -1 : 1;
-          const cliffPos = a.pos.clone().addScaledVector(a.right, side * (hw + 24)).add(new THREE.Vector3(0, -16, 0));
-          const mound = new THREE.Mesh(smoothHillGeo, hillMat);
-          mound.scale.set(17, isHyper ? 32 : 26, 17);
-          mound.position.copy(cliffPos);
-          mound.receiveShadow = true;
-          worldGroup.add(mound);
-
-          if (!isHyper) {
-            const wf = new THREE.Mesh(
-              new THREE.CylinderGeometry(2.4, 3.6, 21, 14, 1, true, -0.55, 1.1),
-              horizonWfMat
-            );
-            wf.position.copy(cliffPos).add(new THREE.Vector3(0, 11.5, 0)).addScaledVector(a.right, -side * 10.5);
-            wf.lookAt(a.pos.x, wf.position.y, a.pos.z);
-            worldGroup.add(wf);
-          }
-        }
-
-        if (i % 52 === 6) {
-          const cloud = new THREE.Group();
-          const cCol = isForest ? 0xfff0f8 : isHyper ? 0xffb38a : 0xffffff;
-          const cMat = new THREE.MeshStandardMaterial({ color: cCol, roughness: 0.95 });
-          const c1 = new THREE.Mesh(new THREE.SphereGeometry(4.5, 16, 12), cMat);
-          const c2 = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 10), cMat);
-          c2.position.set(3.6, -0.5, 0.5);
-          const c3 = new THREE.Mesh(new THREE.SphereGeometry(3.2, 14, 10), cMat);
-          c3.position.set(-3.5, -0.6, -0.4);
-          cloud.add(c1, c2, c3);
-          cloud.scale.set(1.8, 0.62, 1.2);
-          cloud.position.copy(a.pos).addScaledVector(a.right, (i % 2 === 0 ? 1 : -1) * 36).add(new THREE.Vector3(0, 29, 0));
-          worldGroup.add(cloud);
         }
       }
-      flushGrass();
-      flushSlope();
-      flushBridge();
+      flushGrass(); flushSlope(); flushBridge();
 
-      // 360° Helix Loop GLB Shell anchored cleanly around the zone's loop section
+      // 360° Helix Loop GLB Shell
       if (loopHelixGlbTemplate && zone.loopRange) {
         const entrySample = sampleTrack(zone.loopRange.s0);
         const loopMesh = loopHelixGlbTemplate.clone(true);
@@ -2959,12 +3069,12 @@
         loopMesh.scale.multiplyScalar(targetDia);
         loopMesh.position.copy(entrySample.pos).addScaledVector(entrySample.right, zone.loopRange.cork * 0.5);
         loopMesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0, 0), entrySample.forward, entrySample.up));
-        const loopTint = isForest ? 0xd992a8 : isCitadel ? 0x99dcff : isHyper ? 0x6280ff : 0x52c468;
+        const loopTint = isSakura ? 0xf2b8d8 : isCitadel ? 0x99dcff : isHyper ? 0x6280ff : 0x52c468;
         loopMesh.traverse((o) => { if (o.isMesh && o.material) { o.material = o.material.clone(); o.material.color.setHex(loopTint); } });
         worldGroup.add(loopMesh);
       }
 
-      // Curved Launch Ramps (_degree_ramp_pCylinder1_634.glb)
+      // Grassy / Wooden Ramps (_degree_ramp_pCylinder1_634.glb)
       zone.ramps.forEach((ramp) => {
         const sMid = sampleTrack((ramp.sStart + ramp.sEnd) * 0.5);
         const len = Math.max(4, ramp.sEnd - ramp.sStart);
@@ -2983,7 +3093,7 @@
         }
       });
 
-      // Grind Rails (Rail_Path_Visual_643.glb tiled along each spline segment)
+      // Grind Rails (Rail_Path_Visual_643.glb)
       zone.rails.forEach((rail) => {
         const stepR = Math.max(1.8, railVisualSegLen * 0.95);
         for (let rs = rail.sStart; rs < rail.sEnd; rs += stepR) {
@@ -3008,19 +3118,10 @@
             bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pB.clone().sub(pA).normalize());
             worldGroup.add(bar);
           }
-          if (Math.round(rs / stepR) % 4 === 0) {
-            const strutH = rail.lift;
-            const strut = new THREE.Mesh(
-              new THREE.CylinderGeometry(0.08, 0.10, strutH, 8),
-              new THREE.MeshStandardMaterial({ color: 0x3b4861, metalness: 0.6, roughness: 0.35 })
-            );
-            strut.position.copy(sA.pos).addScaledVector(sA.right, rail.lat).addScaledVector(sA.up, strutH * 0.5);
-            worldGroup.add(strut);
-          }
         }
       });
 
-      // Giant Goal Ring + Victory .GLB Podium
+      // Goal Ring + GOAL_290.png Banner + Victory Podium
       const endS = zone.samples[zone.samples.length - 1];
       const goalMesh = ringGlbTemplate
         ? ringGlbTemplate.clone(true)
@@ -3034,51 +3135,69 @@
       animatedProps.push({ kind: 'goal', obj: goalMesh });
       worldGroup.add(goalMesh);
 
+      const goalSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.2, 2.2),
+        new THREE.MeshBasicMaterial({ map: goalBannerTex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide })
+      );
+      goalSign.position.copy(endS.pos).add(new THREE.Vector3(0, 7.6, 0));
+      goalSign.lookAt(endS.pos.clone().sub(endS.forward).add(new THREE.Vector3(0, 7.6, 0)));
+      worldGroup.add(goalSign);
+
       podiumAvatarHolder.position.copy(endS.pos).addScaledVector(endS.right, 3.4);
       animatedProps.push({ kind: 'goal', obj: podiumAvatarHolder });
       worldGroup.add(podiumAvatarHolder);
 
-      // Entities: Ring_608.glb, Spinner_618.glb, enm_eggpawn_HD_638.glb, enm_beeton_HD.001_624.glb, Monitors, Springs, Spikes
+      // 7. ENTITY PLACEMENT (Rings, Badniks, Spinners, Monitors, Springs, Spikes, Cream, Cheese, Broken Fences)
       const ringGeo = new THREE.TorusGeometry(0.72, 0.17, 16, 32);
       const ringMat = new THREE.MeshStandardMaterial({ color: 0xffd600, emissive: 0xb37b00, emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.5 });
       const spikeGeo = new THREE.ConeGeometry(0.68, 1.45, 24);
       const spikeMat = new THREE.MeshStandardMaterial({ color: 0xd9dce6, metalness: 0.65, roughness: 0.20 });
 
-      zone.entities.forEach((e) => {
-        let mesh;
-        if (e.type === 'ring') {
+      for (const ent of zone.entities) {
+        if (ent.dead) continue;
+        let mesh = null;
+        if (ent.type === 'ring') {
           mesh = ringGlbTemplate ? ringGlbTemplate.clone(true) : new THREE.Mesh(ringGeo, ringMat);
-        } else if (e.type === 'spinner') {
-          if (spinnerGlbTemplate) {
-            mesh = spinnerGlbTemplate.clone(true);
-          } else {
-            mesh = new THREE.Mesh(new THREE.SphereGeometry(0.9, 18, 14), new THREE.MeshStandardMaterial({ color: 0xff2e54, emissive: 0x550818, roughness: 0.25 }));
+          mesh.position.copy(ent.pos);
+        } else if (ent.type === 'eggpawn') {
+          mesh = eggpawnGlbTemplate ? eggpawnGlbTemplate.clone(true)
+            : motobotGlbTemplate ? motobotGlbTemplate.clone(true)
+            : new THREE.Mesh(new THREE.SphereGeometry(0.9, 18, 14), new THREE.MeshStandardMaterial({ color: 0xff4624 }));
+          mesh.position.copy(ent.pos);
+          if (eggpawnGlbTemplate) mesh.position.y -= 0.9;
+          mesh.lookAt(ent.pos.clone().add(sampleTrack(ent.s).forward));
+        } else if (ent.type === 'beeton') {
+          mesh = beetonGlbTemplate ? beetonGlbTemplate.clone(true)
+            : new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.85, 10, 14), new THREE.MeshStandardMaterial({ color: 0x1680ff }));
+          mesh.position.copy(ent.pos);
+          mesh.lookAt(ent.pos.clone().sub(sampleTrack(ent.s).forward));
+          animatedProps.push({ kind: 'beeton', obj: mesh, entity: ent, baseY: ent.pos.y });
+        } else if (ent.type === 'spinner') {
+          mesh = spinnerGlbTemplate ? spinnerGlbTemplate.clone(true)
+            : new THREE.Mesh(new THREE.SphereGeometry(0.9, 18, 14), new THREE.MeshStandardMaterial({ color: 0xff2e54, emissive: 0x550818, roughness: 0.25 }));
+          mesh.position.copy(ent.pos);
+          animatedProps.push({ kind: 'spinner', obj: mesh, entity: ent });
+        } else if (ent.type === 'npc' && ent.npcKind === 'cream') {
+          mesh = createCreamStandIn(ent.pos, sampleTrack(ent.s).forward);
+        } else if (ent.type === 'cheese') {
+          if (cheeseTemplate) {
+            mesh = cheeseTemplate.clone(true);
+            mesh.position.copy(ent.pos);
+            mesh.userData.baseY = mesh.position.y;
+            window.__cheeseEntityId = ent.id;
           }
-          animatedProps.push({ kind: 'spinner', obj: mesh, entity: e });
-        } else if (e.type === 'eggpawn') {
-          if (eggpawnGlbTemplate) {
-            mesh = eggpawnGlbTemplate.clone(true);
-            mesh.position.y -= 0.9;
-          } else if (motobotGlbTemplate) {
-            mesh = motobotGlbTemplate.clone(true);
-          } else {
-            mesh = new THREE.Mesh(new THREE.SphereGeometry(0.9, 18, 14), new THREE.MeshStandardMaterial({ color: 0xff4624 }));
-          }
-          const sm = sampleTrack(e.s);
-          mesh.lookAt(e.pos.clone().sub(sm.forward));
-        } else if (e.type === 'beeton') {
-          if (beetonGlbTemplate) {
-            mesh = beetonGlbTemplate.clone(true);
-          } else {
-            mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.85, 10, 14), new THREE.MeshStandardMaterial({ color: 0x1680ff }));
-          }
-          const sm = sampleTrack(e.s);
-          mesh.lookAt(e.pos.clone().sub(sm.forward));
-          animatedProps.push({ kind: 'beeton', obj: mesh, entity: e, baseY: e.pos.y });
-        } else if (e.type === 'monitor') {
+        } else if (ent.type === 'prop' && ent.propKind === 'brokenFence' && fenceGlbTemplate) {
+          const f = fenceGlbTemplate.clone(true);
+          f.position.copy(ent.pos);
+          f.position.y -= 0.35;
+          f.rotation.y = Math.random() * Math.PI * 2;
+          f.rotation.z = (Math.random() - 0.5) * 0.6;
+          worldGroup.add(f);
+          continue;
+        } else if (ent.type === 'monitor') {
           mesh = new THREE.Group();
           const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 1.35, 24), new THREE.MeshStandardMaterial({ color: 0x7c879c, metalness: 0.5, roughness: 0.25 }));
-          const screen = new THREE.Mesh(new THREE.CircleGeometry(0.56, 28), new THREE.MeshBasicMaterial({ map: e.kind === 'boost' ? monBoostTex : monRingTex }));
+          const screen = new THREE.Mesh(new THREE.CircleGeometry(0.56, 28), new THREE.MeshBasicMaterial({ map: ent.kind === 'boost' ? monBoostTex : monRingTex }));
           screen.position.z = 0.94;
           const screenBack = screen.clone();
           screenBack.position.z = -0.94;
@@ -3086,7 +3205,8 @@
           const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 0.5, 18), new THREE.MeshStandardMaterial({ color: 0x263147 }));
           ped.position.y = -0.85;
           mesh.add(pod, screen, screenBack, ped);
-        } else if (e.type === 'spring') {
+          mesh.position.copy(ent.pos);
+        } else if (ent.type === 'spring') {
           mesh = new THREE.Group();
           const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.32, 28), new THREE.MeshStandardMaterial({ color: 0xff2233 }));
           pad.position.y = 0.25;
@@ -3096,20 +3216,22 @@
           coil.rotation.x = Math.PI / 2;
           coil.position.y = -0.05;
           mesh.add(pad, star, coil);
-        } else {
+          mesh.position.copy(ent.pos);
+        } else if (ent.type === 'spike') {
           mesh = new THREE.Mesh(spikeGeo, spikeMat);
+          mesh.position.copy(ent.pos);
         }
-        mesh.position.copy(e.pos);
-        if (e.type === 'eggpawn' && eggpawnGlbTemplate) mesh.position.y -= 0.9;
-        worldGroup.add(mesh);
-        entityMeshes.set(e.id, mesh);
-      });
+        if (mesh) {
+          worldGroup.add(mesh);
+          entityMeshes.set(ent.id, mesh);
+        }
+      }
     }
 
     // ---------------- GAMEPLAY & 6DOF GESTURE ENGINE ----------------
     const state = {
       playing: false,
-      zoneId: 'emerald',
+      zoneId: 'sakura',
       s: 16,
       lat: 0,
       heightAbove: 0,
@@ -3142,6 +3264,7 @@
       score: 0,
       elapsed: 0,
       completed: false,
+      cheeseRescued: false,
       lastSafeS: 16,
       invuln: 0,
       boostPadT: 0,
@@ -3163,6 +3286,15 @@
       keys: {}
     };
 
+    function triggerStageClear(stageName = 'SAKURA SANCTUARY') {
+      if (state.completed) return;
+      state.completed = true;
+      state.score += 1000 + state.rings * 100;
+      state.gestureLabel = stageName + ' CLEAR!';
+      sfx.goal();
+      sfx.updateWind(0, false);
+    }
+
     function resetRun(zoneId) {
       state.zoneId = zoneId;
       populateWorld(zoneId);
@@ -3173,7 +3305,7 @@
       state.forceRollT = 0; state.airDashUsed = false; state.isGrinding = false; state.activeRail = null; state.grindSfxT = 0;
       state.isLightDashing = false; state.lightDashTarget = null;
       state.stridePhase = 0; state.lastStepHalf = 0; state.spinChargeSfxT = 0; state.rollHapticT = 0;
-      state.rings = 0; state.score = 0; state.elapsed = 0; state.completed = false;
+      state.rings = 0; state.score = 0; state.elapsed = 0; state.completed = false; state.cheeseRescued = false;
       state.lastSafeS = 16; state.invuln = 0; state.boostPadT = 0; state.vignette = 0;
       state.baseYaw = null; state.vrYawCalib = null; state.flatYawDeg = 0;
       state.prevL = null; state.prevR = null;
@@ -3900,11 +4032,21 @@
         }
       }
 
+      // Cheese Rescue Trigger for Sakura Island / Cherry Blossom Valley
+      if ((state.zoneId === 'sakura' || state.zoneId === 'forest') && !state.cheeseRescued && window.__cheeseEntityId) {
+        const cheeseMesh = entityMeshes.get(window.__cheeseEntityId);
+        if (cheeseMesh) {
+          cheeseMesh.position.y = (cheeseMesh.userData.baseY || cheeseMesh.position.y) + Math.sin(tSec * 3.0) * 0.15;
+          if (playerRig.position.distanceTo(cheeseMesh.position) < 3.2) {
+            state.cheeseRescued = true;
+            spawnBurst(cheeseMesh.position, 0x00e5ff, 32);
+            triggerStageClear('SAKURA SANCTUARY');
+          }
+        }
+      }
+
       if (state.s >= zone.length - 8) {
-        state.completed = true;
-        state.score += state.rings * 100;
-        sfx.goal();
-        sfx.updateWind(0, false);
+        triggerStageClear(state.zoneId.toUpperCase());
       } else {
         sfx.updateWind(state.speed, true);
       }
@@ -4201,7 +4343,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    resetRun('emerald');
+    resetRun('sakura');
   </script>
 </body>
 </html>

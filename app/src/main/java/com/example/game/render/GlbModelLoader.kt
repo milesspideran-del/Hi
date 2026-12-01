@@ -30,7 +30,8 @@ data class GlbPrimitiveMesh(
     val fpLeftGloveBuffer: FloatBuffer? = null,
     val fpLeftGloveVertexCount: Int = 0,
     val fpRightGloveBuffer: FloatBuffer? = null,
-    val fpRightGloveVertexCount: Int = 0
+    val fpRightGloveVertexCount: Int = 0,
+    val matName: String = ""
 )
 
 class GlbModel(
@@ -64,6 +65,13 @@ class GlbModel(
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
             GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
             prim.textureId = id
+        }
+    }
+
+    fun uploadTreeTextures(barkTexId: Int, leafTexId: Int) {
+        for (prim in primitives) {
+            val isBark = prim.matName.contains("bark") || prim.matName.contains("trunk")
+            prim.textureId = if (isBark) barkTexId else leafTexId
         }
     }
 }
@@ -597,7 +605,8 @@ object GlbModelLoader {
                 fpLeftGloveBuffer = toDirectFloatBuffer(fpLeftGlv),
                 fpLeftGloveVertexCount = fpLeftGlv.size / 11,
                 fpRightGloveBuffer = toDirectFloatBuffer(fpRightGlv),
-                fpRightGloveVertexCount = fpRightGlv.size / 11
+                fpRightGloveVertexCount = fpRightGlv.size / 11,
+                matName = batch.matName
             )
         }
 

@@ -199,6 +199,8 @@ class SonicGlRenderer(
     private var grassTuftVertexCount = 0
     private var canyonCliffBuffer: FloatBuffer? = null
     private var canyonCliffVertexCount = 0
+    private var lanternBuffer: FloatBuffer? = null
+    private var lanternVertexCount = 0
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0.24f, 0.72f, 1.0f, 1f)
@@ -250,7 +252,7 @@ class SonicGlRenderer(
             context, "models/Cheese_563.glb", 0.44f, "Cheese_563",
             preRotateXDeg = -90f, normalizeByHeightOnly = true,
             defaultTintRgb = Triple(0.42f, 0.85f, 1.0f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+        )?.also { it.uploadTextures(texCheese) }
         ringGlb = GlbModelLoader.loadFromAsset(
             context, "models/Ring_608.glb", 1.18f, "Ring_608",
             centerY = true, normalizeByHeightOnly = true,
@@ -275,12 +277,12 @@ class SonicGlRenderer(
             context, "models/loop_pHelix1_639.glb", 1.0f, "loop_pHelix1_639",
             preRotateYDeg = 180f, normalizeByHeightOnly = true,
             defaultTintRgb = Triple(0.42f, 0.82f, 0.52f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+        )?.also { it.uploadTextures(texGhGr) }
         rampGlb = GlbModelLoader.loadFromAsset(
             context, "models/_degree_ramp_pCylinder1_634.glb", 1.0f, "_degree_ramp_pCylinder1_634",
             preRotateYDeg = 90f, normalizeByHeightOnly = true,
-            defaultTintRgb = Triple(0.08f, 0.85f, 1.0f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+            defaultTintRgb = Triple(0.95f, 0.88f, 0.78f), extractFirstPersonParts = false
+        )?.also { it.uploadTextures(texRampWood) }
         railVisualGlb = GlbModelLoader.loadFromAsset(
             context, "models/Rail_Path_Visual_643.glb", 0.32f, "Rail_Path_Visual_643",
             preRotateXDeg = -90f, centerY = true, normalizeByHeightOnly = true,
@@ -298,38 +300,38 @@ class SonicGlRenderer(
         pillarGlb = GlbModelLoader.loadFromAsset(
             context, "models/SM_Prop_Pillar_01_635.glb", 5.8f, "SM_Prop_Pillar_01_635",
             normalizeByHeightOnly = true,
-            defaultTintRgb = Triple(0.76f, 0.78f, 0.72f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+            defaultTintRgb = Triple(0.82f, 0.84f, 0.78f), extractFirstPersonParts = false
+        )?.also { it.uploadTextures(texPillarStone) }
         archMossGlb = GlbModelLoader.loadFromAsset(
             context, "models/SM_Prop_Pillar_Arch_Moss_01_620.glb", 2.8f, "SM_Prop_Pillar_Arch_Moss_01_620",
             normalizeByHeightOnly = true,
-            defaultTintRgb = Triple(0.56f, 0.66f, 0.49f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+            defaultTintRgb = Triple(0.76f, 0.86f, 0.70f), extractFirstPersonParts = false
+        )?.also { it.uploadTextures(texPillarStone) }
         pillarBrokenGlb = GlbModelLoader.loadFromAsset(
             context, "models/SM_Prop_Pillar_Broken_02_609.glb", 3.6f, "SM_Prop_Pillar_Broken_02_609",
             normalizeByHeightOnly = true,
-            defaultTintRgb = Triple(0.72f, 0.73f, 0.67f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+            defaultTintRgb = Triple(0.80f, 0.82f, 0.76f), extractFirstPersonParts = false
+        )?.also { it.uploadTextures(texPillarStone) }
         toonTreeGlb = GlbModelLoader.loadFromAsset(
             context, "models/ToonTree (UnityEngine.Material)_598.glb", 13.5f, "ToonTree_598",
             normalizeByMaxDim = true,
-            defaultTintRgb = Triple(0.20f, 0.78f, 0.30f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+            defaultTintRgb = Triple(0.96f, 0.65f, 0.84f), extractFirstPersonParts = false
+        )?.also { it.uploadTreeTextures(texToonBark, texTreeCutout) }
         fenceGlb = GlbModelLoader.loadFromAsset(
             context, "models/SM_Prop_Fence_02_615.glb", 1.55f, "SM_Prop_Fence_02_615",
             preRotateYDeg = 90f, normalizeByHeightOnly = true,
-            defaultTintRgb = Triple(0.58f, 0.35f, 0.18f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+            defaultTintRgb = Triple(0.86f, 0.74f, 0.62f), extractFirstPersonParts = false
+        )?.also { it.uploadTextures(texFenceLod) }
         rockGlb = GlbModelLoader.loadFromAsset(
             context, "models/Rock3_653.glb", 5.2f, "Rock3_653",
             normalizeByHeightOnly = true,
-            defaultTintRgb = Triple(0.55f, 0.48f, 0.41f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+            defaultTintRgb = Triple(0.76f, 0.86f, 0.72f), extractFirstPersonParts = false
+        )?.also { it.uploadTextures(texPillarStone) }
         sakuraTreeGlb = GlbModelLoader.loadFromAsset(
             context, "models/PolygonNature_Leaves_Pine_Pink (UnityEngine.Material) 3_593.glb", 12.0f, "Pine_Pink_593",
             normalizeByMaxDim = true,
             defaultTintRgb = Triple(0.96f, 0.65f, 0.84f), extractFirstPersonParts = false
-        )?.also { it.uploadTextures(texWhite) }
+        )?.also { it.uploadTreeTextures(texToonBark, texTreeCutout) }
         loadedCustomGlbVersion = -1
     }
 
@@ -398,10 +400,12 @@ class SonicGlRenderer(
         val isHyper = zoneId == "mach_hypertunnel"
         val (skyTex, fogCol) = when (zoneId) {
             "mach_hypertunnel" -> texSkyHyper to Vec3(0.96f, 0.62f, 0.38f)
-            "sakura_forest" -> texSkyForest to Vec3(0.76f, 0.88f, 0.82f)
+            "sakura_forest" -> texSkyForest to Vec3(1.0f, 0.82f, 0.91f)
             "sky_citadel" -> texSkyCitadel to Vec3(0.55f, 0.82f, 0.98f)
             else -> texSkyViolet to Vec3(0.68f, 0.84f, 0.98f)
         }
+        val fogNear = if (isForest) 88f else 140f
+        val fogFar = if (isForest) 340f else 420f
         GLES20.glClearColor(fogCol.x, fogCol.y, fogCol.z, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
@@ -421,7 +425,7 @@ class SonicGlRenderer(
         GLES20.glUseProgram(program3D)
         GLES20.glUniform3f(uLightDirLoc, 0.45f, 0.85f, 0.32f)
         GLES20.glUniform3f(uFogColorLoc, fogCol.x, fogCol.y, fogCol.z)
-        GLES20.glUniform2f(uFogRangeLoc, 140f, 420f)
+        GLES20.glUniform2f(uFogRangeLoc, fogNear, fogFar)
 
         // 1. Gradient Sky Dome centered on player
         skyDomeBuffer?.let { buf ->
@@ -436,7 +440,7 @@ class SonicGlRenderer(
             bindTex(skyTex)
             drawTrianglesBuffer(buf, skyDomeVertexCount)
             GLES20.glDepthMask(true)
-            GLES20.glUniform2f(uFogRangeLoc, 140f, 420f)
+            GLES20.glUniform2f(uFogRangeLoc, fogNear, fogFar)
         }
 
         // 2. Grounded Biome Valley + Ocean / Cloud Sea
@@ -450,6 +454,8 @@ class SonicGlRenderer(
                 GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
                 if (isCitadel) {
                     GLES20.glUniform4f(uColorLoc, 0.88f, 0.96f, 1.0f, 0.92f)
+                } else if (isForest) {
+                    GLES20.glUniform4f(uColorLoc, 1.0f, 0.45f, 0.68f, 1f)
                 } else {
                     GLES20.glUniform4f(uColorLoc, 0.95f, 0.98f, 1.0f, 1f)
                 }
@@ -469,7 +475,7 @@ class SonicGlRenderer(
                 bindTex(
                     when {
                         isHyper -> texMesaCliff
-                        isForest -> texForestGrass
+                        isForest -> texGhGr
                         else -> texGrass
                     }
                 )
@@ -489,7 +495,7 @@ class SonicGlRenderer(
                 when {
                     isHyper -> texMesaCliff
                     isCitadel -> texMarble
-                    isForest -> texForestGrass
+                    isForest -> texGhGr
                     else -> texGrass
                 }
             )
@@ -500,17 +506,22 @@ class SonicGlRenderer(
                 when {
                     isHyper -> texMesaCliff
                     isCitadel -> texMarble
+                    isForest -> texPillarStone
                     else -> texCliff
                 }
             )
             drawTrianglesBuffer(buf, railVertexCount)
+        }
+        canyonCliffBuffer?.let { buf ->
+            bindTex(texPillarStone)
+            drawTrianglesBuffer(buf, canyonCliffVertexCount)
         }
         trackBuffer?.let { buf ->
             bindTex(
                 when {
                     isHyper -> texHyperTrack
                     isCitadel -> texMarble
-                    isForest -> texForestGrass
+                    isForest -> texGhGr
                     else -> texGrass
                 }
             )
@@ -523,6 +534,9 @@ class SonicGlRenderer(
             } else if (isHyper) {
                 GLES20.glUniform4f(uColorLoc, 0.92f, 0.98f, 1.0f, 1f)
                 bindTex(texHyperTrack)
+            } else if (isForest) {
+                GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+                bindTex(texRampWood)
             } else {
                 GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
                 bindTex(texWood)
@@ -531,12 +545,26 @@ class SonicGlRenderer(
             GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
         }
         barkBuffer?.let { buf ->
-            bindTex(if (isCitadel) texMarble else texBark)
+            bindTex(if (isCitadel) texMarble else if (isForest) texToonBark else texBark)
             drawTrianglesBuffer(buf, barkVertexCount)
         }
         canopyBuffer?.let { buf ->
             bindTex(if (isForest) texLeafSakura else texLeafGreen)
             drawTrianglesBuffer(buf, canopyVertexCount)
+        }
+        grassTuftBuffer?.let { buf ->
+            GLES20.glUniform4f(uColorLoc, 0.56f, 0.92f, 0.58f, 1f)
+            bindTex(texGrassTuft)
+            drawTrianglesBuffer(buf, grassTuftVertexCount)
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+        }
+        lanternBuffer?.let { buf ->
+            GLES20.glUniform1f(uUseLightingLoc, 0f)
+            GLES20.glUniform4f(uColorLoc, 1.0f, 0.92f, 0.70f, 1f)
+            bindTex(texLantern)
+            drawTrianglesBuffer(buf, lanternVertexCount)
+            GLES20.glUniform1f(uUseLightingLoc, 1f)
+            GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
         }
         propBuffer?.let { buf ->
             bindTex(texWhite)
@@ -766,6 +794,55 @@ class SonicGlRenderer(
                         GLES20.glUniform4f(uColorLoc, 0.88f, 0.90f, 0.95f, 1f)
                         GLES20.glUniform1f(uUseLightingLoc, 1f)
                         drawTrianglesBuffer(buf, coneVertexCount)
+                    }
+                }
+                EntityType.CREAM_NPC -> {
+                    coneBuffer?.let { buf ->
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + 0.55f, entity.pos.z)
+                        Matrix.scaleM(modelMatrix, 0, 0.34f, 0.60f, 0.34f)
+                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.42f, 0.62f, 1f)
+                        GLES20.glUniform1f(uUseLightingLoc, 1f)
+                        drawTrianglesBuffer(buf, coneVertexCount)
+                    }
+                    sphereBuffer?.let { buf ->
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + 1.15f, entity.pos.z)
+                        Matrix.scaleM(modelMatrix, 0, 0.34f, 0.34f, 0.34f)
+                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        GLES20.glUniform4f(uColorLoc, 1.0f, 0.95f, 0.84f, 1f)
+                        GLES20.glUniform1f(uUseLightingLoc, 1f)
+                        drawTrianglesBuffer(buf, sphereVertexCount)
+                    }
+                }
+                EntityType.CHEESE_RESCUE -> {
+                    val bob = sin(snap.timeSec * 4.0f) * 0.25f
+                    val ch = cheeseGlb
+                    if (ch != null) {
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + bob, entity.pos.z)
+                        Matrix.rotateM(modelMatrix, 0, snap.timeSec * 120f, 0f, 1f, 0f)
+                        Matrix.scaleM(modelMatrix, 0, 1.6f, 1.6f, 1.6f)
+                        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                        GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                        GLES20.glUniform4f(uColorLoc, 1f, 1f, 1f, 1f)
+                        GLES20.glUniform1f(uUseLightingLoc, 1f)
+                        drawGlbModel(ch)
+                        bindTex(texWhite)
+                    } else {
+                        sphereBuffer?.let { buf ->
+                            Matrix.setIdentityM(modelMatrix, 0)
+                            Matrix.translateM(modelMatrix, 0, entity.pos.x, entity.pos.y + bob, entity.pos.z)
+                            Matrix.scaleM(modelMatrix, 0, 0.5f, 0.5f, 0.5f)
+                            Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+                            GLES20.glUniformMatrix4fv(uMvpLoc, 1, false, mvpMatrix, 0)
+                            GLES20.glUniform4f(uColorLoc, 0.42f, 0.85f, 1.0f, 1f)
+                            GLES20.glUniform1f(uUseLightingLoc, 1f)
+                            drawTrianglesBuffer(buf, sphereVertexCount)
+                        }
                     }
                 }
             }
@@ -1180,6 +1257,9 @@ class SonicGlRenderer(
         val wfFloats = ArrayList<Float>()
         val hillFloats = ArrayList<Float>()
         val propFloats = ArrayList<Float>()
+        val grassTuftFloats = ArrayList<Float>()
+        val canyonCliffFloats = ArrayList<Float>()
+        val lanternFloats = ArrayList<Float>()
         palmTreeInstances.clear()
         zoneGlbInstances.clear()
 
@@ -1259,10 +1339,10 @@ class SonicGlRenderer(
                 pushTriUv(trackFloats, ra, nRa, tintR, tintG, tintB, 0.9f, v0, rb, nRb, tintR, tintG, tintB, 0.9f, v1, rbOuter, nRbOuter, 0.86f, 0.92f, 0.86f, 1f, v1)
 
                 if (!a.isLoop && !b.isLoop && !isCitadel) {
-                    val dropMid = 4.2f
-                    val flareMid = 3.2f
-                    val dropBot = 12.2f
-                    val flareBot = 8.4f
+                    val dropMid = if (isForest) 4.6f else 4.2f
+                    val flareMid = if (isForest) 7.4f else 3.2f
+                    val dropBot = if (isForest) 14.5f else 12.2f
+                    val flareBot = if (isForest) 22.0f else 8.4f
 
                     val laM = laOuter - Vec3(0f, dropMid, 0f) - a.right * flareMid
                     val lbM = lbOuter - Vec3(0f, dropMid, 0f) - b.right * flareMid
@@ -1330,18 +1410,54 @@ class SonicGlRenderer(
 
             // Distinct Roadside Props per Biome
             if (!a.isLoop && !isBridge && !isTunnel) {
+                if (isForest && i % 2 == 0) {
+                    // Dense 3D crossed grass tufts across the open meadow
+                    for (side in listOf(-1f, 1f)) {
+                        val latOff = side * (a.halfWidth * 0.65f + ((i * 13 + (if (side > 0) 5 else 2)) % 11) * 0.9f)
+                        val gBase = a.pos + a.right * latOff
+                        val w = 0.85f + ((i % 3) * 0.25f)
+                        val h = 0.95f + ((i % 4) * 0.18f)
+                        val nUp = a.up
+                        val gR = a.right * w
+                        val gF = a.forward * w
+                        val gH = a.up * h
+                        val p00 = gBase - gR
+                        val p10 = gBase + gR
+                        val p11 = gBase + gR + gH
+                        val p01 = gBase - gR + gH
+                        pushTriUv(grassTuftFloats, p00, nUp, 1f, 1f, 1f, 0f, 1f, p10, nUp, 1f, 1f, 1f, 1f, 1f, p11, nUp, 1f, 1f, 1f, 1f, 0f)
+                        pushTriUv(grassTuftFloats, p00, nUp, 1f, 1f, 1f, 0f, 1f, p11, nUp, 1f, 1f, 1f, 1f, 0f, p01, nUp, 1f, 1f, 1f, 0f, 0f)
+                        val q00 = gBase - gF
+                        val q10 = gBase + gF
+                        val q11 = gBase + gF + gH
+                        val q01 = gBase - gF + gH
+                        pushTriUv(grassTuftFloats, q00, nUp, 1f, 1f, 1f, 0f, 1f, q10, nUp, 1f, 1f, 1f, 1f, 1f, q11, nUp, 1f, 1f, 1f, 1f, 0f)
+                        pushTriUv(grassTuftFloats, q00, nUp, 1f, 1f, 1f, 0f, 1f, q11, nUp, 1f, 1f, 1f, 1f, 0f, q01, nUp, 1f, 1f, 1f, 0f, 0f)
+                    }
+                }
                 when {
-                    isForest && i % 6 == 1 -> {
-                        val sideSign = if ((i / 6) % 2 == 0) 1f else -1f
-                        val base = a.pos + a.right * (sideSign * (a.halfWidth + 2.6f))
-                        val sakura = (i % 12 == 1)
-                        addCylinder(barkFloats, base + Vec3(0f, 3.6f, 0f), 0.42f, 0.78f, 7.2f, 12, 1f, 1f, 1f)
-                        val cr = if (sakura) 1.0f else 0.72f
-                        val cg = if (sakura) 0.90f else 0.95f
-                        val cb = if (sakura) 0.96f else 0.74f
-                        addSmoothSphere(canopyFloats, base + Vec3(0f, 8.2f, 0f), 3.4f, 2.3f, 3.4f, cr, cg, cb)
-                        addSmoothSphere(canopyFloats, base + Vec3(-1.9f, 7.0f, 1.2f), 2.5f, 1.7f, 2.5f, cr * 0.94f, cg * 0.94f, cb * 0.94f)
-                        addSmoothSphere(canopyFloats, base + Vec3(1.9f, 7.2f, -1.0f), 2.6f, 1.8f, 2.6f, cr, cg, cb)
+                    isForest && i % 5 == 1 -> {
+                        val sideSign = if ((i / 5) % 2 == 0) 1f else -1f
+                        val distOff = a.halfWidth + 2.8f + (i % 4) * 2.2f
+                        val base = a.pos + a.right * (sideSign * distOff) - Vec3(0f, 1.0f, 0f)
+                        val sakura = (i % 10 != 1)
+                        val sTree = sakuraTreeGlb
+                        if (sTree != null) {
+                            val mat = FloatArray(16)
+                            Matrix.setIdentityM(mat, 0)
+                            Matrix.translateM(mat, 0, base.x, base.y, base.z)
+                            Matrix.rotateM(mat, 0, (i * 47f) % 360f, 0f, 1f, 0f)
+                            val sc = 0.92f + (i % 4) * 0.16f
+                            Matrix.scaleM(mat, 0, sc, sc, sc)
+                            val (tr, tg, tb) = if (sakura) Triple(1.0f, 0.72f, 0.88f) else Triple(0.85f, 0.55f, 1.0f)
+                            zoneGlbInstances.add(GlbInstance(a.s, sTree, mat, tr, tg, tb))
+                        } else {
+                            addCylinder(barkFloats, base + Vec3(0f, 3.6f, 0f), 0.42f, 0.78f, 7.2f, 12, 1f, 1f, 1f)
+                            val cr = if (sakura) 1.0f else 0.85f
+                            val cg = if (sakura) 0.72f else 0.55f
+                            val cb = if (sakura) 0.88f else 1.0f
+                            addSmoothSphere(canopyFloats, base + Vec3(0f, 8.2f, 0f), 3.4f, 2.3f, 3.4f, cr, cg, cb)
+                        }
                     }
                     isCitadel && i % 9 == 2 -> {
                         // Floating Marble Columns & Cyan Crystal Spires
@@ -1459,19 +1575,24 @@ class SonicGlRenderer(
                         val fBasis = buildBasisMatrix(fPos, a.forward, a.up)
                         Matrix.scaleM(fBasis, 0, 1.0f, 1.0f, 1.4f)
                         zoneGlbInstances.add(GlbInstance(a.s, fModel, fBasis))
+                        if (isForest) {
+                            val lPos = fPos + a.up * 1.72f
+                            addCylinder(lanternFloats, lPos, 0.24f, 0.20f, 0.44f, 8, 1.0f, 0.94f, 0.72f)
+                        }
                     }
                 }
 
-                if (!isCitadel && i % 12 == 6) {
+                if (!isCitadel && i % 10 == 6) {
                     toonTreeGlb?.let { tModel ->
-                        val side = if ((i / 12) % 2 == 0) -1f else 1f
-                        val tPos = a.pos + a.right * (side * (a.halfWidth + 7.5f)) - Vec3(0f, 1.6f, 0f)
+                        val side = if ((i / 10) % 2 == 0) -1f else 1f
+                        val distOff = if (isForest) a.halfWidth + 9.0f else a.halfWidth + 7.5f
+                        val tPos = a.pos + a.right * (side * distOff) - Vec3(0f, 1.8f, 0f)
                         val mat = FloatArray(16)
                         Matrix.setIdentityM(mat, 0)
                         Matrix.translateM(mat, 0, tPos.x, tPos.y, tPos.z)
                         Matrix.rotateM(mat, 0, (i * 41f) % 360f, 0f, 1f, 0f)
                         val (tr, tg, tb) = when {
-                            isForest -> Triple(1.0f, 0.72f, 0.88f)
+                            isForest -> if (i % 20 == 6) Triple(0.85f, 0.55f, 1.0f) else Triple(1.0f, 0.72f, 0.88f)
                             isHyper -> Triple(1.0f, 0.66f, 0.28f)
                             else -> Triple(1.0f, 1.0f, 1.0f)
                         }
@@ -1479,22 +1600,29 @@ class SonicGlRenderer(
                     }
                 }
 
-                if (i % 13 == 4 && rockGlb != null) {
+                if (i % 9 == 4 && rockGlb != null) {
                     val rModel = rockGlb!!
-                    val side = if (i % 26 == 4) 1f else -1f
-                    val rkPos = a.pos + a.right * (side * (a.halfWidth + 6.8f + (i % 4))) - Vec3(0f, 1.4f, 0f)
-                    val mat = FloatArray(16)
-                    Matrix.setIdentityM(mat, 0)
-                    Matrix.translateM(mat, 0, rkPos.x, rkPos.y, rkPos.z)
-                    Matrix.rotateM(mat, 0, (i * 63f) % 360f, 0f, 1f, 0f)
-                    val sc = 0.85f + (i % 3) * 0.25f
-                    Matrix.scaleM(mat, 0, sc, sc, sc)
-                    val (rr, rg, rb) = when {
-                        isHyper -> Triple(1.0f, 0.68f, 0.42f)
-                        isCitadel -> Triple(0.95f, 1.0f, 1.0f)
-                        else -> Triple(1.0f, 1.0f, 1.0f)
+                    val sides = if (isForest) listOf(-1f, 1f) else listOf(if (i % 18 == 4) 1f else -1f)
+                    for (side in sides) {
+                        val cliffDist = if (isForest) a.halfWidth + 21.5f + ((i * 3) % 6) else a.halfWidth + 6.8f + (i % 4)
+                        val rkPos = a.pos + a.right * (side * cliffDist) - Vec3(0f, if (isForest) 14.0f else 1.4f, 0f)
+                        val mat = FloatArray(16)
+                        Matrix.setIdentityM(mat, 0)
+                        Matrix.translateM(mat, 0, rkPos.x, rkPos.y, rkPos.z)
+                        Matrix.rotateM(mat, 0, (i * 63f + side * 40f) % 360f, 0f, 1f, 0f)
+                        val sc = if (isForest) 4.8f + (i % 3) * 1.4f else 0.85f + (i % 3) * 0.25f
+                        Matrix.scaleM(mat, 0, sc * 1.2f, sc * 1.55f, sc * 1.2f)
+                        val (rr, rg, rb) = when {
+                            isForest -> Triple(0.76f, 0.86f, 0.72f)
+                            isHyper -> Triple(1.0f, 0.68f, 0.42f)
+                            isCitadel -> Triple(0.95f, 1.0f, 1.0f)
+                            else -> Triple(1.0f, 1.0f, 1.0f)
+                        }
+                        zoneGlbInstances.add(GlbInstance(a.s, rModel, mat, rr, rg, rb, cullHalfSpan = if (isForest) 28f else 6f))
+                        if (isForest && i % 18 == 4) {
+                            addCylinder(canyonCliffFloats, rkPos + Vec3(0f, 18f, 0f), 5.5f, 8.8f, 38f, 8, 0.78f, 0.86f, 0.72f)
+                        }
                     }
-                    zoneGlbInstances.add(GlbInstance(a.s, rModel, mat, rr, rg, rb))
                 } else if (i % 22 == 9 && pillarBrokenGlb != null) {
                     val pbModel = pillarBrokenGlb!!
                     val side = if (i % 44 == 9) -1f else 1f
@@ -1604,6 +1732,25 @@ class SonicGlRenderer(
             }
         }
 
+        // Colossal Floating Ruins in Sakura Valley sky
+        if (isForest && pillarGlb != null) {
+            val pModel = pillarGlb!!
+            for (k in 0 until 12) {
+                val anchorS = (k.toFloat() / 12f) * zone.totalLength
+                val sm = sampleAtS(anchorS)
+                val side = if (k % 2 == 0) 1f else -1f
+                val fPos = sm.pos + sm.right * (side * (65f + (k % 3) * 28f)) + Vec3(0f, 26f + (k % 4) * 9f, 0f)
+                val mat = FloatArray(16)
+                Matrix.setIdentityM(mat, 0)
+                Matrix.translateM(mat, 0, fPos.x, fPos.y, fPos.z)
+                Matrix.rotateM(mat, 0, (k * 52f) % 360f, 0f, 1f, 0f)
+                Matrix.rotateM(mat, 0, ((k % 3) - 1) * 14f, 0f, 0f, 1f)
+                val sc = 3.5f + (k % 3) * 0.8f
+                Matrix.scaleM(mat, 0, sc, sc, sc)
+                zoneGlbInstances.add(GlbInstance(anchorS, pModel, mat, 0.85f, 0.88f, 0.84f, cullHalfSpan = 130f))
+            }
+        }
+
         trackBuffer = toFloatBuffer(trackFloats); trackVertexCount = trackFloats.size / 11
         bridgeBuffer = toFloatBuffer(bridgeFloats); bridgeVertexCount = bridgeFloats.size / 11
         railBuffer = toFloatBuffer(wallFloats); railVertexCount = wallFloats.size / 11
@@ -1612,6 +1759,9 @@ class SonicGlRenderer(
         waterfallBuffer = toFloatBuffer(wfFloats); waterfallVertexCount = wfFloats.size / 11
         hillBuffer = toFloatBuffer(hillFloats); hillVertexCount = hillFloats.size / 11
         propBuffer = toFloatBuffer(propFloats); propVertexCount = propFloats.size / 11
+        grassTuftBuffer = toFloatBuffer(grassTuftFloats); grassTuftVertexCount = grassTuftFloats.size / 11
+        canyonCliffBuffer = toFloatBuffer(canyonCliffFloats); canyonCliffVertexCount = canyonCliffFloats.size / 11
+        lanternBuffer = toFloatBuffer(lanternFloats); lanternVertexCount = lanternFloats.size / 11
     }
 
     private fun addHorizontalBeam(
@@ -1944,7 +2094,7 @@ class SonicGlRenderer(
         texHyperTrack = uploadHyperTrackTexture()
         texMesaCliff = uploadMesaCliffTexture()
         texSkyViolet = uploadSkyTexture(Color.rgb(24, 92, 208), Color.rgb(104, 178, 248), Color.rgb(220, 232, 255))
-        texSkyForest = uploadSkyTexture(Color.rgb(38, 104, 146), Color.rgb(122, 184, 210), Color.rgb(238, 224, 206))
+        texSkyForest = uploadSkyTexture(Color.rgb(142, 168, 248), Color.rgb(248, 166, 215), Color.rgb(255, 228, 242))
         texSkyHyper = uploadSkyTexture(Color.rgb(82, 28, 108), Color.rgb(198, 92, 114), Color.rgb(252, 168, 96))
         texSkyCitadel = uploadSkyTexture(Color.rgb(16, 76, 194), Color.rgb(90, 176, 246), Color.rgb(196, 236, 255))
 

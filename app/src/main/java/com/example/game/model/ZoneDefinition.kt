@@ -12,7 +12,9 @@ enum class EntityType {
     SPINNER,
     SPRING,
     SPIKE_GATE,
-    STOMP_PAD
+    STOMP_PAD,
+    CREAM_NPC,
+    CHEESE_RESCUE
 }
 
 data class WorldEntity(
@@ -246,7 +248,7 @@ object ZoneBuilder {
                         rawGaps.add(false)
                         rawLoops.add(true)
                         rawBoosts.add(s in 446f..470f)
-                        rawWidths.add(12.2f)
+                        rawWidths.add(13.5f)
                         continue
                     }
                     if (s > 590f && s < 590f + step * 1.1f) {
@@ -274,7 +276,7 @@ object ZoneBuilder {
                     y += slopeY * step
                     isGap = (s in 325f..348f) || (s in 735f..760f)
                     isBoostPad = (s in 42f..58f) || (s in 432f..450f) || (s in 705f..720f)
-                    width = 13.5f
+                    width = 16.5f
                 }
 
                 "sky_citadel" -> {
@@ -607,8 +609,9 @@ object ZoneBuilder {
                 RampSegment(629f, 643f, 0.0f, 3.4f, 3.0f, 15.5f)
             )
             "sakura_forest" -> listOf(
-                RampSegment(309f, 323f, 0.0f, 3.4f, 3.0f, 15.5f),
-                RampSegment(719f, 733f, 0.0f, 3.4f, 3.0f, 15.5f)
+                RampSegment(306f, 320f, 0.0f, 3.8f, 3.2f, 15.5f),
+                RampSegment(716f, 730f, 0.0f, 3.8f, 3.2f, 15.5f),
+                RampSegment(1080f, 1094f, -2.2f, 3.6f, 3.0f, 14.5f)
             )
             "sky_citadel" -> listOf(
                 RampSegment(149f, 163f, 0.0f, 3.4f, 3.2f, 16.5f),
@@ -625,6 +628,42 @@ object ZoneBuilder {
             "sakura_forest" -> LoopRange(460f, 590f, 22.0f, 12.0f)
             "sky_citadel" -> LoopRange(620f, 740f, 19.5f, 10.0f)
             else -> LoopRange(420f, 555f, 23.0f, 12.0f)
+        }
+
+        if (info.id == "sakura_forest") {
+            val creamStart = sampleAt(26f)
+            entities.add(
+                WorldEntity(
+                    id = nextId++,
+                    type = EntityType.CREAM_NPC,
+                    trackS = 26f,
+                    lateralOffset = 3.2f,
+                    heightOffset = 0f,
+                    pos = creamStart.pos + creamStart.right * 3.2f
+                )
+            )
+            val cheeseSpot = sampleAt(totalLength - 26f)
+            entities.add(
+                WorldEntity(
+                    id = nextId++,
+                    type = EntityType.CHEESE_RESCUE,
+                    trackS = totalLength - 26f,
+                    lateralOffset = 0f,
+                    heightOffset = 1.5f,
+                    pos = cheeseSpot.pos + cheeseSpot.up * 1.5f
+                )
+            )
+            val creamEnd = sampleAt(totalLength - 26f)
+            entities.add(
+                WorldEntity(
+                    id = nextId++,
+                    type = EntityType.CREAM_NPC,
+                    trackS = totalLength - 26f,
+                    lateralOffset = -2.8f,
+                    heightOffset = 0f,
+                    pos = creamEnd.pos - creamEnd.right * 2.8f
+                )
+            )
         }
 
         return BuiltZone(

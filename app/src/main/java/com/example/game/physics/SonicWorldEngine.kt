@@ -48,7 +48,7 @@ data class RenderSnapshot(
     val stridePhase: Float = 0f
 )
 
-class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
+class SonicWorldEngine(initialZoneId: String = "sakura_forest") {
 
     private val recognizer = GestureRecognizer()
     private var zone: BuiltZone = ZoneBuilder.buildZone(initialZoneId)
@@ -640,6 +640,16 @@ class SonicWorldEngine(initialZoneId: String = "emerald_loopway") {
                         forwardSpeed *= 0.4f
                         combo = 0
                         hazardHit = true
+                    }
+                }
+                EntityType.CREAM_NPC -> Unit
+                EntityType.CHEESE_RESCUE -> {
+                    if (d < 4.5f && !runCompleted) {
+                        entity.collectedOrDestroyed = true
+                        rings += 25
+                        score += 2000
+                        runCompleted = true
+                        goalReached = true
                     }
                 }
             }
