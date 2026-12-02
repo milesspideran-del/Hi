@@ -390,6 +390,10 @@
           <strong>SUNSET HYPER-HILL</strong>
           <span>1700m • Twilight Canyon, Neon Speedway &amp; Boost Hoops</span>
         </button>
+        <button class="zone-btn" data-zone="greenhill">
+          <strong>FREEROAM GREEN HILL</strong>
+          <span>3000m • Massive Open World, 360° Steering, Giant Loops &amp; Sky Rails</span>
+        </button>
       </div>
 
       <div class="cta-row">
@@ -1191,7 +1195,8 @@
     // ---------------- SMOOTH HIGH-RES TRACK BUILDER ----------------
     function buildZone(zoneId) {
       const isSakuraZone = zoneId === 'forest' || zoneId === 'sakura';
-      const length = zoneId === 'emerald' ? 1450 : zoneId === 'citadel' ? 1500 : isSakuraZone ? 1550 : 1700;
+      const isGreenHill = zoneId === 'greenhill' || zoneId === 'green_hill';
+      const length = isGreenHill ? 3000 : zoneId === 'emerald' ? 1450 : zoneId === 'citadel' ? 1500 : isSakuraZone ? 1550 : 1700;
       const step = 1.0; // Fine 1m spline sampling for buttery-smooth loops and curves!
       const count = Math.floor(length / step) + 1;
       const rawPos = [];

@@ -88,6 +88,15 @@ object ZoneCatalog {
             lengthMeters = 1700,
             accentHex = 0xFFFFD600,
             highlightMechanics = "Arms-Back Aero-Boost • Cross-Arm Spin Dash"
+        ),
+        ZoneInfo(
+            id = "green_hill_freeroam",
+            title = "FREEROAM GREEN HILL",
+            subtitle = "3000m • Massive Open World, 360° Steering, Giant Loops & Sky Rails",
+            difficulty = "OPEN WORLD",
+            lengthMeters = 3000,
+            accentHex = 0xFF14E066,
+            highlightMechanics = "360° Freeroam • Centrifugal Loops • Sky Rails • Multiple Spawn Landmarks"
         )
     )
 }
@@ -329,49 +338,95 @@ object ZoneBuilder {
                     width = 12.0f
                 }
 
-                else -> { // mach_hypertunnel
-                    if (s in 420f..555f) {
-                        isLoop = true
-                        val loopFrac = (s - 420f) / 135f
-                        val theta = loopFrac * (2f * PI.toFloat())
-                        val radius = 23.0f
-                        val forwardDir = Vec3(sin(heading), 0f, -cos(heading))
-                        val rightDir = Vec3(cos(heading), 0f, sin(heading))
-                        val p = Vec3(
-                            x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 12.0f),
-                            y + (radius - radius * cos(theta)),
-                            z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 12.0f)
-                        )
-                        up = Vec3(
-                            -forwardDir.x * sin(theta),
-                            cos(theta),
-                            -forwardDir.z * sin(theta)
-                        ).normalized()
-                        rawPositions.add(p)
-                        rawUps.add(up)
-                        rawBanks.add(0f)
-                        rawGaps.add(false)
-                        rawLoops.add(true)
-                        rawBoosts.add(false)
-                        rawWidths.add(12.0f)
-                        continue
+                else -> { // mach_hypertunnel or green_hill_freeroam
+                    if (info.id == "green_hill_freeroam") {
+                        if ((s in 350f..475f) || (s in 1200f..1325f) || (s in 2100f..2225f)) {
+                            isLoop = true
+                            val loopStart = if (s < 900f) 350f else if (s < 1800f) 1200f else 2100f
+                            val loopFrac = (s - loopStart) / 125f
+                            val theta = loopFrac * (2f * PI.toFloat())
+                            val radius = 23.0f
+                            val forwardDir = Vec3(sin(heading), 0f, -cos(heading))
+                            val rightDir = Vec3(cos(heading), 0f, sin(heading))
+                            val p = Vec3(
+                                x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 12.0f),
+                                y + (radius - radius * cos(theta.toDouble())).toFloat(),
+                                z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 12.0f)
+                            )
+                            up = Vec3(
+                                -forwardDir.x * sin(theta),
+                                cos(theta),
+                                -forwardDir.z * sin(theta)
+                            ).normalized()
+                            rawPositions.add(p)
+                            rawUps.add(up)
+                            rawBanks.add(0f)
+                            rawGaps.add(false)
+                            rawLoops.add(true)
+                            rawBoosts.add(s <= loopStart + 12f)
+                            rawWidths.add(16.0f)
+                            continue
+                        }
+                        if ((s > 475f && s < 480f) || (s > 1325f && s < 1330f) || (s > 2225f && s < 2230f)) {
+                            val prev = rawPositions.last()
+                            x = prev.x
+                            y = prev.y
+                            z = prev.z
+                        }
+                        val turnRate = 0.015f * sin(s * 0.012f) + 0.008f * cos(s * 0.006f)
+                        heading += turnRate
+                        bankDeg = (turnRate * 2800f).coerceIn(-28f, 28f)
+                        val slopeY = 0.22f * sin(s * 0.014f) * cos(s * 0.009f)
+                        x += sin(heading) * step
+                        z -= cos(heading) * step
+                        y += slopeY * step
+                        isGap = (s in 600f..630f) || (s in 1600f..1635f) || (s in 2500f..2535f)
+                        isBoostPad = (s in 40f..60f) || (s in 500f..520f) || (s in 1400f..1420f) || (s in 2300f..2320f)
+                        width = 16.0f
+                    } else {
+                        if (s in 420f..555f) {
+                            isLoop = true
+                            val loopFrac = (s - 420f) / 135f
+                            val theta = loopFrac * (2f * PI.toFloat())
+                            val radius = 23.0f
+                            val forwardDir = Vec3(sin(heading), 0f, -cos(heading))
+                            val rightDir = Vec3(cos(heading), 0f, sin(heading))
+                            val p = Vec3(
+                                x + forwardDir.x * (radius * sin(theta)) + rightDir.x * (loopFrac * 12.0f),
+                                y + (radius - radius * cos(theta)),
+                                z + forwardDir.z * (radius * sin(theta)) + rightDir.z * (loopFrac * 12.0f)
+                            )
+                            up = Vec3(
+                                -forwardDir.x * sin(theta),
+                                cos(theta),
+                                -forwardDir.z * sin(theta)
+                            ).normalized()
+                            rawPositions.add(p)
+                            rawUps.add(up)
+                            rawBanks.add(0f)
+                            rawGaps.add(false)
+                            rawLoops.add(true)
+                            rawBoosts.add(false)
+                            rawWidths.add(12.0f)
+                            continue
+                        }
+                        if (s > 555f && s < 555f + step * 1.1f) {
+                            val prev = rawPositions.last()
+                            x = prev.x
+                            y = prev.y
+                            z = prev.z
+                        }
+                        val turnRate = 0.02f * sin(s * 0.019f)
+                        heading += turnRate
+                        bankDeg = (turnRate * 3200f).coerceIn(-32f, 32f)
+                        val slopeY = -0.05f + 0.20f * sin(s * 0.016f)
+                        x += sin(heading) * step
+                        z -= cos(heading) * step
+                        y += slopeY * step
+                        isGap = (s in 230f..255f) || (s in 710f..738f) || (s in 900f..926f)
+                        isBoostPad = (s in 36f..50f) || (s in 180f..196f) || (s in 398f..416f) || (s in 670f..686f) || (s in 840f..858f)
+                        width = 13.0f
                     }
-                    if (s > 555f && s < 555f + step * 1.1f) {
-                        val prev = rawPositions.last()
-                        x = prev.x
-                        y = prev.y
-                        z = prev.z
-                    }
-                    val turnRate = 0.02f * sin(s * 0.019f)
-                    heading += turnRate
-                    bankDeg = (turnRate * 3200f).coerceIn(-32f, 32f)
-                    val slopeY = -0.05f + 0.20f * sin(s * 0.016f)
-                    x += sin(heading) * step
-                    z -= cos(heading) * step
-                    y += slopeY * step
-                    isGap = (s in 230f..255f) || (s in 710f..738f) || (s in 900f..926f)
-                    isBoostPad = (s in 36f..50f) || (s in 180f..196f) || (s in 398f..416f) || (s in 670f..686f) || (s in 840f..858f)
-                    width = 13.0f
                 }
             }
 
@@ -558,6 +613,14 @@ object ZoneBuilder {
 
         // Grind Rails (Rail_Path_Visual_643.glb + Rail_Path_Col_622.glb)
         val rails = when (info.id) {
+            "green_hill_freeroam" -> listOf(
+                RailSegment(180f, 320f, -3.2f, 2.5f),
+                RailSegment(550f, 720f, 3.0f, 3.0f),
+                RailSegment(980f, 1150f, -2.5f, 2.8f),
+                RailSegment(1450f, 1680f, 0.0f, 3.5f),
+                RailSegment(1900f, 2080f, 2.8f, 2.6f),
+                RailSegment(2400f, 2650f, -3.0f, 3.2f)
+            )
             "emerald_loopway" -> listOf(
                 RailSegment(145f, 205f, -2.2f, 1.5f),
                 RailSegment(525f, 590f, 2.0f, 1.7f),
@@ -604,6 +667,12 @@ object ZoneBuilder {
 
         // Curved Launch Ramps (_degree_ramp_pCylinder1_634.glb)
         val ramps = when (info.id) {
+            "green_hill_freeroam" -> listOf(
+                RampSegment(325f, 345f, 0.0f, 4.2f, 3.5f, 18.0f),
+                RampSegment(745f, 765f, 0.0f, 4.2f, 3.5f, 18.0f),
+                RampSegment(1350f, 1370f, 0.0f, 4.5f, 4.0f, 20.0f),
+                RampSegment(2250f, 2270f, 0.0f, 4.2f, 3.5f, 18.0f)
+            )
             "emerald_loopway" -> listOf(
                 RampSegment(474f, 488f, 0.0f, 3.4f, 3.0f, 15.5f),
                 RampSegment(629f, 643f, 0.0f, 3.4f, 3.0f, 15.5f)
@@ -624,6 +693,7 @@ object ZoneBuilder {
         }
 
         val loopRange = when (info.id) {
+            "green_hill_freeroam" -> LoopRange(350f, 475f, 23.0f, 12.0f)
             "emerald_loopway" -> LoopRange(280f, 405f, 21.0f, 11.0f)
             "sakura_forest" -> LoopRange(460f, 590f, 22.0f, 12.0f)
             "sky_citadel" -> LoopRange(620f, 740f, 19.5f, 10.0f)
