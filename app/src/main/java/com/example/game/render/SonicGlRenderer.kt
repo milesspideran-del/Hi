@@ -484,12 +484,12 @@ class SonicGlRenderer(
         val isHyper = zoneId == "mach_hypertunnel"
         val (skyTex, fogCol) = when (zoneId) {
             "mach_hypertunnel" -> texSkyHyper to Vec3(0.96f, 0.62f, 0.38f)
-            "sakura_forest" -> texSkyForest to Vec3(0.96f, 0.84f, 0.91f)
+            "sakura_forest" -> texSkyForest to Vec3(0.80f, 0.91f, 1.0f)
             "sky_citadel" -> texSkyCitadel to Vec3(0.55f, 0.82f, 0.98f)
             else -> texSkyViolet to Vec3(0.68f, 0.84f, 0.98f)
         }
-        val fogNear = if (isForest) 115f else 145f
-        val fogFar = if (isForest) 390f else 430f
+        val fogNear = if (isForest) 160f else 145f
+        val fogFar = if (isForest) 460f else 430f
         GLES20.glClearColor(fogCol.x, fogCol.y, fogCol.z, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
@@ -520,8 +520,8 @@ class SonicGlRenderer(
 
         when {
             isForest -> {
-                GLES20.glUniform3f(uAmbientSkyLoc, 0.96f, 0.84f, 0.94f)
-                GLES20.glUniform3f(uAmbientGroundLoc, 0.34f, 0.38f, 0.28f)
+                GLES20.glUniform3f(uAmbientSkyLoc, 0.88f, 0.94f, 1.0f)
+                GLES20.glUniform3f(uAmbientGroundLoc, 0.25f, 0.48f, 0.22f)
             }
             isCitadel -> {
                 GLES20.glUniform3f(uAmbientSkyLoc, 0.76f, 0.94f, 1.0f)

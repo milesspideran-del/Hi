@@ -114,16 +114,11 @@ class GestureRecognizer {
         }
         smoothedPumpDrive = smoothedPumpDrive * (1f - safeDt * 6f) + targetPump * (safeDt * 6f)
 
-        // 4. Arm Swing Up OR Downward Push-Off w/ Trigger -> Jump
+        // 4. Jump: ONLY via explicit button / trigger press (never accidental arm-swing up during arm pumping!)
         var jumpStrength = 0f
-        if (isGrounded && jumpCooldown <= 0f && !armsCrossed) {
-            val maxUpVy = max(left.vy, right.vy)
-            val maxDownPush = if (jumpTriggerHeld) max(-left.vy, -right.vy) else 0f
-            val bestVel = max(maxUpVy, maxDownPush)
-            if (bestVel > 1.75f || (left.y > 0.55f && left.vy > 1.25f) || (right.y > 0.55f && right.vy > 1.25f)) {
-                jumpStrength = ((bestVel - 1.1f) / 2.2f).coerceIn(0.65f, 1.15f)
-                jumpCooldown = 0.28f
-            }
+        if (isGrounded && jumpCooldown <= 0f && !armsCrossed && jumpTriggerHeld) {
+            jumpStrength = 1.0f
+            jumpCooldown = 0.28f
         }
 
         // 5. Mid-Air Backward Thrust -> Homing Attack (w/ target) OR Air Dash (no target)

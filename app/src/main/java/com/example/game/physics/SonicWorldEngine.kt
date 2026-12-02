@@ -283,29 +283,29 @@ class SonicWorldEngine(initialZoneId: String = "sakura_forest") {
         }
         isBoosting = wantBoost
 
-        val baseMaxRunSpeed = 34f
-        val boostMaxSpeed = 54f
+        val baseMaxRunSpeed = 42f
+        val boostMaxSpeed = 64f
         val targetMax = if (isBoosting || boostPadTimer > 0f || isLightDashing) boostMaxSpeed else baseMaxRunSpeed
 
         if (brakingNow) {
-            forwardSpeed = (forwardSpeed - 44f * safeDt).coerceAtLeast(0f)
+            forwardSpeed = (forwardSpeed - 48f * safeDt).coerceAtLeast(0f)
         } else if (isBoosting) {
-            forwardSpeed += 38f * safeDt
-            boostEnergy = (boostEnergy - 0.24f * safeDt).coerceAtLeast(0f)
+            forwardSpeed += 46f * safeDt
+            boostEnergy = (boostEnergy - 0.22f * safeDt).coerceAtLeast(0f)
         } else {
-            val pumpAccel = gesture.pumpDrive * 29f
+            val pumpAccel = gesture.pumpDrive * 45f
             forwardSpeed += pumpAccel * safeDt
             val slopeDot = currentSample.forward.y
-            val slopeFactor = if (isRolling) -slopeDot * 22f else -slopeDot * 10f
+            val slopeFactor = if (isRolling) -slopeDot * 26f else -slopeDot * 12f
             forwardSpeed += slopeFactor * safeDt
 
             val dragRate = when {
-                isRolling -> 0.16f
-                gesture.pumpDrive > 0.18f -> 0.36f
-                else -> 1.15f
+                isRolling -> 0.12f
+                gesture.pumpDrive > 0.18f -> 0.22f
+                else -> 0.85f
             }
             forwardSpeed -= forwardSpeed * dragRate * safeDt
-            boostEnergy = (boostEnergy + 0.06f * safeDt).coerceAtMost(1f)
+            boostEnergy = (boostEnergy + 0.08f * safeDt).coerceAtMost(1f)
         }
 
         if (boostPadTimer > 0f) {

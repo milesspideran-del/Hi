@@ -2871,7 +2871,7 @@
             o.material.color.setHex(tintHex);
           }
         });
-        tree.scale.multiplyScalar(scale * (0.95 + (seed % 4) * 0.1));
+        tree.scale.multiplyScalar(scale * 0.46 * (0.95 + (seed % 4) * 0.1));
         return tree;
       }
       const tree = new THREE.Group();
@@ -2920,7 +2920,7 @@
           tree.add(card);
         }
       }
-      tree.scale.setScalar(scale);
+      tree.scale.setScalar(scale * 0.55);
       tree.position.copy(pos);
       return tree;
     }
@@ -3490,16 +3490,19 @@
 
       if (isGhost) {
         animatedProps.length = prevAnimLen;
-        const holoMat = new THREE.MeshBasicMaterial({
-          color: ghostColor,
-          wireframe: false,
-          transparent: true,
-          opacity: 0.55,
-          depthWrite: false
-        });
         root.traverse((o) => {
           if (o.isMesh) {
-            o.material = holoMat;
+            const origMat = o.material;
+            const hasTex = Boolean(origMat && origMat.map);
+            o.material = new THREE.MeshBasicMaterial({
+              color: ghostColor,
+              map: hasTex ? origMat.map : null,
+              alphaTest: (origMat && origMat.alphaTest) ? origMat.alphaTest : (hasTex ? 0.35 : 0),
+              transparent: true,
+              opacity: hasTex ? 0.85 : 0.55,
+              depthWrite: false,
+              side: THREE.DoubleSide
+            });
             o.castShadow = false;
             o.receiveShadow = false;
           }
@@ -3770,20 +3773,20 @@
       valleyMesh.visible = false;
       horizonHills.visible = false;
 
-      // 1. SKY & ATMOSPHERE (Sky Dome + Epic_GloriousPink + Sun Corona + Soft Hemisphere Fill)
+      // 1. SKY & ATMOSPHERE (Clear Sunny Sky + Crystal Water + Warm Sun Fill)
       if (isSakura) {
-        skyUniforms.topColor.value.setHex(0x6d9ef8);
-        skyUniforms.midColor.value.setHex(0xf9a8d4);
-        skyUniforms.botColor.value.setHex(0xffeaf4);
-        skyUniforms.skyTexMix.value = 0.56;
-        skyUniforms.skyTint.value.setHex(0xffe6f5);
+        skyUniforms.topColor.value.setHex(0x186ce8);
+        skyUniforms.midColor.value.setHex(0x56bbf8);
+        skyUniforms.botColor.value.setHex(0xd6f0ff);
+        skyUniforms.skyTexMix.value = 0.36;
+        skyUniforms.skyTint.value.setHex(0xf4eaff);
         skyUniforms.sunDir.value.set(0.45, 0.70, 0.35).normalize();
-        scene.fog.color.setHex(0xf4d6e8);
-        scene.fog.density = 0.00105;
-        waterMat.color.setHex(0x4ba5e8);
-        hemiLight.color.setHex(0xffe9f7);
-        hemiLight.groundColor.setHex(0x2f4f2b);
-        dirLight.color.setHex(0xfff0dd);
+        scene.fog.color.setHex(0xcbe6ff);
+        scene.fog.density = 0.00045;
+        waterMat.color.setHex(0x1288e8);
+        hemiLight.color.setHex(0xedf6ff);
+        hemiLight.groundColor.setHex(0x286326);
+        dirLight.color.setHex(0xfff5e4);
         sunCoreMat.color.setHex(0xfff2da);
       } else if (isHyper) {
         skyUniforms.topColor.value.setHex(0x3a105c);
@@ -3935,10 +3938,10 @@
         // Never let island terrain poke above the track ribbon, bridges, rails, or loops
         let h = THREE.MathUtils.lerp(Math.min(baseH, ceilY), baseH, tCarve);
 
-        // Gently lift valley earth beneath elevated normal roads (never under bridges/gaps/loops) so slopes seat smoothly
+        // Gently contour valley earth up to the road shoulders so terrain flows seamlessly across rolling meadows
         if (!isOpenSpan && nearGroundFactor > 0.01) {
-          const ridgeTarget = Math.max(h, Math.min(ceilY - 1.2, corr.lowestNearY - 6.4));
-          const tLift = 1.0 - smoothStep(14.0, 44.0, corr.minDist);
+          const ridgeTarget = corr.lowestNearY - 0.40;
+          const tLift = 1.0 - smoothStep(corr.bestSmp.halfWidth * 0.9, corr.bestSmp.halfWidth + 24.0, corr.minDist);
           h = THREE.MathUtils.lerp(h, ridgeTarget, tLift * nearGroundFactor);
         }
         return h;
@@ -3951,21 +3954,21 @@
       islandGeo.computeVertexNormals();
 
       const islandMat = new THREE.MeshStandardMaterial({
-        map: isForest ? valleyForestPBR.map : isHyper ? valleyMesaPBR.map : valleyGreenPBR.map,
-        bumpMap: isForest ? valleyForestPBR.bump : isHyper ? valleyMesaPBR.bump : valleyGreenPBR.bump,
-        bumpScale: 0.35,
-        roughness: 0.88,
+        map: isHyper ? valleyMesaPBR.map : valleyGreenPBR.map,
+        bumpMap: isHyper ? valleyMesaPBR.bump : valleyGreenPBR.bump,
+        bumpScale: 0.32,
+        roughness: 0.85,
         side: THREE.DoubleSide
       });
       const islandMesh = new THREE.Mesh(islandGeo, islandMat);
       islandMesh.receiveShadow = true;
       worldGroup.add(islandMesh);
 
-      // 3. THE SAKURA VALLEY FOREST (Properly Sized 11-15m Crossed-Card Sakura Pines + 3D Pine Trees + Grounded Grass Tufts)
+      // 3. THE SAKURA VALLEY FOREST (Properly Sized 4.5-5.5m Crossed-Card Sakura Pines + Grounded Grass Tufts)
       if (isSakura) {
         // Crossed 2-plane upright Sakura Pine tree template using upright Tree_Cutout_293.png
-        const cardA = new THREE.PlaneGeometry(9.0, 13.5);
-        cardA.translate(0, 6.4, 0);
+        const cardA = new THREE.PlaneGeometry(4.2, 5.6);
+        cardA.translate(0, 2.7, 0);
         const cardB = cardA.clone().rotateY(Math.PI / 2);
         const pPos = [];
         const pNorm = [];
@@ -4243,16 +4246,16 @@
 
             const lFootXZ = g0.clone().addScaledVector(a.right, -footReach);
             const lFootIsland = calcIslandH(lFootXZ.x, lFootXZ.z);
-            const lFootY = Math.min(g0.y - 3.4, Math.max(g0.y - 10.5, lFootIsland - 1.4));
+            const lFootY = Math.min(g0.y - 0.25, lFootIsland);
             const lMid = g0.clone().addScaledVector(a.right, -midReach);
-            lMid.y = THREE.MathUtils.lerp(g0.y, lFootY, 0.42);
+            lMid.y = THREE.MathUtils.lerp(g0.y, lFootY, 0.45);
             const lFoot = new THREE.Vector3(lFootXZ.x, lFootY, lFootXZ.z);
 
             const rFootXZ = g4.clone().addScaledVector(a.right, footReach);
             const rFootIsland = calcIslandH(rFootXZ.x, rFootXZ.z);
-            const rFootY = Math.min(g4.y - 3.4, Math.max(g4.y - 10.5, rFootIsland - 1.4));
+            const rFootY = Math.min(g4.y - 0.25, rFootIsland);
             const rMid = g4.clone().addScaledVector(a.right, midReach);
-            rMid.y = THREE.MathUtils.lerp(g4.y, rFootY, 0.42);
+            rMid.y = THREE.MathUtils.lerp(g4.y, rFootY, 0.45);
             const rFoot = new THREE.Vector3(rFootXZ.x, rFootY, rFootXZ.z);
 
             slopeLeftRows.push({
@@ -4453,7 +4456,7 @@
           }
 
           // Distant Mossy Canyon Cliff Walls bordering outer valley (batched into InstancedMesh)
-          if (rockGlbTemplate && (i % 24 === 6)) {
+          if (rockGlbTemplate && !isSakura && (i % 24 === 6)) {
             for (const side of [-1, 1]) {
               const cliffDist = hw + 35 + ((i * 7) % 10);
               const rkPos = a.pos.clone().addScaledVector(a.right, side * cliffDist);
@@ -5569,15 +5572,48 @@
           const worldHits = creativeRaycaster.intersectObjects([worldGroup, customWorldGroup], true);
           const pf = getCreativePrefab(creative.selectedPrefab);
           let basePos = null;
+
+          const getTerrainH = (gx, gz) => {
+            let h = -11.0;
+            if (typeof calcIslandH === 'function') h = calcIslandH(gx, gz);
+            const corr = queryTrackCorridor(gx, gz);
+            if (corr && corr.bestSmp && corr.minDist <= corr.bestSmp.halfWidth * 1.35) {
+              h = Math.max(h, corr.bestSmp.pos.y);
+            }
+            return h;
+          };
+
           if (worldHits.length > 0 && worldHits[0].distance <= 170) {
             basePos = worldHits[0].point.clone();
           } else {
-            basePos = creativeRaycaster.ray.origin.clone().addScaledVector(creativeRaycaster.ray.direction, creative.airDist);
-            if (creative.gridSnap) basePos.y = Math.round(basePos.y * 2) * 0.5;
+            const rayO = creativeRaycaster.ray.origin;
+            const rayD = creativeRaycaster.ray.direction;
+            let groundHit = null;
+            for (let step = 1.0; step <= 95.0; step += 1.5) {
+              const px = rayO.x + rayD.x * step;
+              const py = rayO.y + rayD.y * step;
+              const pz = rayO.z + rayD.z * step;
+              const th = getTerrainH(px, pz);
+              if (py <= th + 0.15) {
+                groundHit = new THREE.Vector3(px, th, pz);
+                break;
+              }
+            }
+            if (groundHit) {
+              basePos = groundHit;
+            } else {
+              const fDist = Math.min(creative.airDist, 22.0);
+              const px = rayO.x + rayD.x * fDist;
+              const pz = rayO.z + rayD.z * fDist;
+              const th = getTerrainH(px, pz);
+              basePos = new THREE.Vector3(px, Math.max(th, rayO.y + rayD.y * fDist), pz);
+            }
           }
           basePos.x = snapCoord(basePos.x);
           basePos.z = snapCoord(basePos.z);
-
+          if (pf.cat === 'nature' || pf.id === 'torii_gate' || pf.id === 'moss_arch' || pf.id === 'fence' || pf.id === 'lantern' || pf.id === 'cream_npc') {
+            basePos.y = getTerrainH(basePos.x, basePos.z);
+          }
           const placePos = basePos.clone();
           placePos.y += pf.lift * creative.scale;
           creative.hoveredPlacePos = placePos;
@@ -5744,7 +5780,7 @@
             }
 
             if (gp && gp.buttons) {
-              if (gp.buttons[4]?.pressed) btnJump = true;
+              if (src.handedness === 'right' && gp.buttons[4]?.pressed) btnJump = true;
               if (gp.buttons[5]?.pressed) {
                 btnAirAction = true;
                 if (src.handedness === 'left') {
@@ -5944,29 +5980,29 @@
       }
       state.isBoosting = wantBoost;
 
-      const maxSpd = (state.isBoosting || state.boostPadT > 0) ? 68 : 44;
+      const maxSpd = (state.isBoosting || state.boostPadT > 0 || state.isLightDashing) ? 72 : 50;
       if (wantBrake) {
-        state.speed = Math.max(0, state.speed - 52 * dt);
+        state.speed = Math.max(0, state.speed - 54 * dt);
       } else if (state.isBoosting) {
-        state.speed += 58 * dt;
+        state.speed += 64 * dt;
         state.boostEnergy = Math.max(0, state.boostEnergy - 0.20 * dt);
       } else {
-        state.speed += state.pumpDrive * 44 * dt;
-        const slopeBoost = (-smpCur.forward.y) * (state.isRolling ? 28 : 14);
+        state.speed += state.pumpDrive * 65 * dt;
+        const slopeBoost = (-smpCur.forward.y) * (state.isRolling ? 32 : 16);
         state.speed += slopeBoost * dt;
-        const drag = state.isGrinding ? 0.03 : state.isRolling ? 0.12 : state.pumpDrive > 0.14 ? 0.22 : 0.75;
+        const drag = state.isGrinding ? 0.02 : state.isRolling ? 0.08 : state.pumpDrive > 0.14 ? 0.18 : 0.70;
         state.speed -= state.speed * drag * dt;
         boostEnergyUpdate();
       }
       function boostEnergyUpdate() { state.boostEnergy = Math.min(1, state.boostEnergy + 0.08 * dt); }
-      if (state.boostPadT > 0) state.speed = Math.max(state.speed, 56);
-      if (state.isGrinding) state.speed = Math.max(state.speed, 40);
-      if (smpCur.isLoop && state.speed > 18) state.speed = Math.max(state.speed, 36);
+      if (state.boostPadT > 0) state.speed = Math.max(state.speed, 62);
+      if (state.isGrinding) state.speed = Math.max(state.speed, 44);
+      if (smpCur.isLoop && state.speed > 18) state.speed = Math.max(state.speed, 38);
       state.speed = THREE.MathUtils.clamp(state.speed, 0, maxSpd);
 
-      // Jump: A / X button or Space only (arm pumping no longer triggers accidental jumps)
+      // Jump: ONLY via Right Controller 'A' button or Space key (arm pumping never triggers jumps!)
       if ((state.grounded || state.coyote > 0 || state.isGrinding) && state.jumpCooldown <= 0 && !wristsCrossed && btnJump) {
-        state.vVel = 13.2;
+        state.vVel = 13.5;
         state.grounded = false;
         state.isGrinding = false;
         state.activeRail = null;
@@ -5974,7 +6010,7 @@
         state.heightAbove = Math.max(state.heightAbove, 0.2);
         state.jumpCooldown = 0.28;
         sfx.jump();
-        pulseGamepad(leftSrc, 0.4, 40);
+        pulseGamepad(rightSrc || leftSrc, 0.45, 40);
       }
 
       const airThrustBack = (leftVel.z > 1.55 && leftLocal.z > 0.05) || (rightVel.z > 1.55 && rightLocal.z > 0.05);
@@ -6234,11 +6270,11 @@
               }
             } else {
               state.airDashUsed = false;
-              if (smpNew.isGap || Math.abs(state.lat) > smpNew.halfWidth + 0.5) {
+              if (smpNew.isGap) {
                 state.grounded = false; state.coyote = 0.18;
               } else {
                 state.lastSafeS = Math.max(4, state.s - 12);
-                state.lat = THREE.MathUtils.clamp(state.lat, -smpNew.halfWidth, smpNew.halfWidth);
+                state.lat = THREE.MathUtils.clamp(state.lat, -smpNew.halfWidth * 0.96, smpNew.halfWidth * 0.96);
               }
             }
           }
